@@ -12,6 +12,7 @@ ghost { use Rattle.pki_der.specs.Der as der };
 ghost { use Rattle.pki_spec.specs.X509 as x };
 ghost { use Rattle.pki_spec.specs.Decode as d };
 ghost { use Rattle.pki_time.specs.Time as time };
+ghost { use Rattle.pki_spec.specs.Path as path };
 
 /// A copy of `s`.
 fn copy(s: &[u8]) -> Vec<u8>
@@ -760,5 +761,172 @@ pub fn decode_cert(c: &[u8]) -> Option<(TbsOut, u64, Vec<u8>)>
                 }
             }
         },
+    }
+}
+
+// ── The path profile (`Rattle.pki_spec.specs.Path`) ─────────────────────────────────────────
+
+/// `path.present o c es`.
+fn present(o: &[u8], c: bool, es: &[ExtOut]) -> bool
+    ensures { result ≡ path.present o.now c es.now }
+{
+    if es.len() == 0 {
+        return false;
+    }
+    if same(&es[0].oid, o) {
+        if es[0].critical { c } else { !c }
+    } else {
+        present(o, c, &es[1..])
+    }
+}
+
+/// `path.value_of o es`.
+fn value_of(o: &[u8], es: &[ExtOut]) -> Vec<u8>
+    ensures { result ≡ path.value_of o.now es.now }
+{
+    if es.len() == 0 {
+        return Vec::new();
+    }
+    if same(&es[0].oid, o) {
+        copy(&es[0].value)
+    } else {
+        value_of(o, &es[1..])
+    }
+}
+
+/// `path.mem o os`.
+fn mem(o: &[u8], os: &[Vec<u8>]) -> bool
+    ensures { result ≡ path.mem o.now os.now }
+{
+    if os.len() == 0 {
+        return false;
+    }
+    same(o, &os[0]) || mem(o, &os[1..])
+}
+
+/// `path.eku_server v`.
+fn eku_server(v: &[u8]) -> bool
+    ensures { result ≡ path.eku_server v.now }
+{
+    let body = seq_body(v);
+    match read_all(6, v.len(), &body) {
+        None => false,
+        Some(os) => mem(&[43, 6, 1, 5, 5, 7, 3, 1], &os),
+    }
+}
+
+/// `path.san_one v`.
+fn san_one(v: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ path.san_one v.now }
+{
+    let body = seq_body(v);
+    match read_all(130, v.len(), &body) {
+        None => None,
+        Some(ds) => if ds.len() == 1 { Some(copy(&ds[0])) } else { None },
+    }
+}
+
+const OID_BC: [u8; 3] = [85, 29, 19];
+const OID_KU: [u8; 3] = [85, 29, 15];
+const OID_EKU: [u8; 3] = [85, 29, 37];
+const OID_SAN: [u8; 3] = [85, 29, 17];
+const OID_SKI: [u8; 3] = [85, 29, 14];
+const OID_AKI: [u8; 3] = [85, 29, 35];
+
+/// `path.algs_ok l i`.
+fn check_algs(l: &TbsOut, i: &TbsOut) -> bool
+    ensures { result ≡ path.algs_ok l.now i.now }
+{
+    i.key_alg == 87 && i.sig_alg == 87 && l.key_alg == 65 && l.sig_alg == 87
+}
+
+/// Whether `san_one v` gives something.
+fn has_one_san(v: &[u8]) -> bool
+    ensures { result ≡ elim (path.san_one v.now) [ None ↦ false | Some _ ↦ true ] }
+{
+    match san_one(v) {
+        None => false,
+        Some(_d) => true,
+    }
+}
+
+/// `path.sets_ok l i`.
+fn check_sets(l: &TbsOut, i: &TbsOut) -> bool
+    ensures { result ≡ path.sets_ok l.now i.now }
+{
+    i.exts.len() == 4 && present(&OID_BC, true, &i.exts) && present(&OID_KU, true, &i.exts)
+        && present(&OID_SKI, false, &i.exts) && present(&OID_AKI, false, &i.exts)
+        && l.exts.len() == 5 && present(&OID_BC, true, &l.exts) && present(&OID_KU, true, &l.exts)
+        && present(&OID_EKU, false, &l.exts) && present(&OID_SAN, true, &l.exts)
+        && present(&OID_AKI, false, &l.exts) && eku_server(&value_of(&OID_EKU, &l.exts))
+        && has_one_san(&value_of(&OID_SAN, &l.exts))
+}
+
+/// `path.ca_ok l i`.
+fn check_ca(l: &TbsOut, i: &TbsOut) -> bool
+    ensures { result ≡ path.ca_ok l.now i.now }
+{
+    same(&value_of(&OID_BC, &i.exts), &[48, 6, 1, 1, 255, 2, 1, 0])
+        && same(&value_of(&OID_KU, &i.exts), &[3, 2, 1, 6])
+        && same(&value_of(&OID_BC, &l.exts), &[48, 0])
+        && same(&value_of(&OID_KU, &l.exts), &[3, 2, 7, 128])
+}
+
+/// `drop k s`.
+fn drop_copy(k: usize, s: &[u8]) -> Vec<u8>
+    ensures { result ≡ drop k s.now }
+{
+    if s.len() < k { Vec::new() } else { copy(&s[k..]) }
+}
+
+/// `path.links_ok l i`.
+fn check_links(l: &TbsOut, i: &TbsOut) -> bool
+    ensures { result ≡ path.links_ok l.now i.now }
+{
+    !same(&i.subject, &[48, 0]) && same(&l.issuer, &i.subject)
+        && same(&drop_copy(4, &value_of(&OID_AKI, &l.exts)), &drop_copy(2, &value_of(&OID_SKI, &i.exts)))
+        && same(&l.subject, &[48, 0])
+}
+
+/// `path.times_ok l i now`.
+fn check_times(l: &TbsOut, i: &TbsOut, now: u64) -> bool
+    ensures { result ≡ path.times_ok l.now i.now now }
+{
+    i.not_before <= now && now <= i.not_after && l.not_before <= now && now <= l.not_after
+}
+
+/// `path.name_ok_for l expected`.
+fn check_name(l: &TbsOut, expected: &[u8]) -> bool
+    ensures { result ≡ path.name_ok_for l.now expected.now }
+{
+    match san_one(&value_of(&OID_SAN, &l.exts)) {
+        None => false,
+        Some(d) => match pki_dns::from_wire(&d) {
+            None => false,
+            Some(n) => same(&n, expected),
+        },
+    }
+}
+
+/// `path.models_check (anchor a) l i expected now`: the first failing check, or 0 for none.
+fn models_check(a: &[u8], l: &TbsOut, i: &TbsOut, expected: &[u8], now: u64) -> Option<u8>
+    ensures { result ≡ path.models_check (specs.anchor a.now) l.now i.now expected.now now }
+{
+    if !check_algs(l, i) {
+        Some(2)
+    } else if !check_sets(l, i) {
+        Some(3)
+    } else if !check_ca(l, i) {
+        Some(4)
+    } else if !same(&i.issuer, a) {
+        Some(5)
+    } else if !check_links(l, i) {
+        Some(6)
+    } else if !check_times(l, i, now) {
+        Some(7)
+    } else if !check_name(l, expected) {
+        Some(8)
+    } else {
+        None
     }
 }
