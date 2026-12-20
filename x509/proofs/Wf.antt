@@ -1,0 +1,61 @@
+-- Facts for the preparers' `Ok → wf_tbs` (Astra conformance findings 3 and 7): a run-id of
+-- lower-case hex makes a Name of the profile, and a canonical DNS name is printable and
+-- non-empty.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+from native.List use length-append
+from Rattle.pki_x509.specs use run_ok
+from Rattle.pki_spec.specs.X509 use name_cn
+from Rattle.pki_spec.specs.Decode use issuer_ok, printable
+from Rattle.pki_spec.specs.Lemmas.DecodeRoles use issuer-of, name_cn-nonempty, name_cn-ok, printable-append
+from Rattle.pki_dns.specs.Dns use all_labels_ok, all_ldh, canonical, label_ok, ldh, push, split
+
+pub hex-printable : (l : List ℕ) → run_ok l ≡ true → printable l ≡ true
+hex-printable [] h = refl
+hex-printable (c ∷ cs) h = grind (h, hex-printable cs (grind (h)))
+
+-- The CN "<prefix><run>" of a hex run-id is a non-empty Name of the profile.
+pub run-issuer : (p run : List ℕ) → printable p ≡ true → 1 ≤ length p → length p ≤ 48
+    → length run ≡ 16 → run_ok run ≡ true → issuer_ok (name_cn (p ++ run)) ≡ true
+run-issuer p run pp p0 p1 lr hr =
+    let la = length-append p run in
+    let pr : printable (p ++ run) ≡ true = printable-append p run ∙ grind (pp, hex-printable run hr) in
+    issuer-of (name_cn (p ++ run)) (name_cn-nonempty (p ++ run)) (name_cn-ok (p ++ run) (omega only (la, p0, lr)) (omega only (la, p1, lr)) pr)
+
+-- Every octet of every label is LDH.
+abbrev pub chars : List (List ℕ) → Bool
+chars [] = true
+chars (l ∷ ls) = all_ldh l && chars ls
+
+pub labels-chars : (ls : List (List ℕ)) → all_labels_ok ls ≡ true → chars ls ≡ true
+labels-chars [] h = refl
+labels-chars (l ∷ ls) h = grind (h, labels-chars ls (grind (h)))
+
+pub push-chars : (c : ℕ) (s : List (List ℕ)) → chars (push c s) ≡ true → (ldh c ≡ true) × (chars s ≡ true)
+push-chars c [] h = (grind (h), refl)
+push-chars c (l ∷ ls) h = (grind (h), grind (h))
+
+pub split-printable : (b : List ℕ) → chars (split b) ≡ true → printable b ≡ true
+split-printable [] h = refl
+split-printable (c ∷ cs) h = go (eqb 46 c) refl (split-printable cs)
+  where
+    go : (x : Bool) → eqb 46 c ≡ x → (chars (split cs) ≡ true → printable cs ≡ true) → printable (c ∷ cs) ≡ true
+    go true q ih =
+        let h2 : chars ([] ∷ split cs) ≡ true = rw q at h in
+        grind (q, ih (grind (h2)))
+    go false q ih =
+        let h2 : chars (push c (split cs)) ≡ true = rw q at h in
+        let pc = push-chars c (split cs) h2 in
+        grind (pc.0, ih pc.1)
+
+pub canonical-printable : (b : List ℕ) → canonical b ≡ true → printable b ≡ true
+canonical-printable b h = split-printable b (labels-chars (split b) (grind (h)))
+
+pub canonical-nonempty : (b : List ℕ) → canonical b ≡ true → 1 ≤ length b
+canonical-nonempty [] h = absurd (grind (h))
+canonical-nonempty (c ∷ cs) h = omega
