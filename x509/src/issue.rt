@@ -29,6 +29,47 @@ pub enum IssueError {
     Serial,
 }
 
+/// A run-id of the profile: 16 lower-case hexadecimal octets (PROFILE.md "Names"). The
+/// preparers also check this themselves (`RunId` refusals); this type lets a caller hold the
+/// fact.
+#[derive(Clone, Copy, Drop)]
+pub struct RunId {
+    bytes: [u8; 16],
+    ghost hex: { specs.run_ok bytes ≡ true },
+}
+
+impl Model for RunId {
+    ghost Value = { List ℕ };
+    ghost RunId = { λ bytes. bytes };
+}
+
+impl RunId {
+    /// Its 16 octets.
+    pub fn bytes(&self) -> [u8; 16]
+        ensures { result ≡ self.now }
+        ensures hex { specs.run_ok result ≡ true }
+    {
+        self.bytes
+    }
+}
+
+/// The run-id of `b`, exactly when it is 16 lower-case hexadecimal octets.
+pub fn run_id(b: &[u8]) -> Option<RunId>
+    ensures some { (r : List ℕ) → result ≡ Some r → (r ≡ b.now) × (length b.now ≡ 16) × (specs.run_ok b.now ≡ true) }
+    ensures none { result ≡ None → length b.now ≡ 16 → specs.run_ok b.now ≡ false }
+{
+    if b.len() != 16usize {
+        return None;
+    }
+    let mut a: [u8; 16] = [0u8; 16];
+    a.copy_from_slice(b);
+    if run_ok(&a) {
+        Some(RunId { bytes: a })
+    } else {
+        None
+    }
+}
+
 /// Whether the run-id is lower-case hexadecimal (16 octets by its type).
 pub fn run_ok(run: &[u8; 16]) -> bool
     ensures { result ≡ specs.run_ok run.now }
