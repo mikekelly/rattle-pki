@@ -39,6 +39,12 @@ answer that no longer type-checks because the claim is false). None was caught b
 | **Mandatory (crypto consumer)** `verify_csr` accepts without its `ok` entry (`true` for the check) | `csr/src/lib.rt` | proof (`room`) |
 | **Mandatory (crypto consumer)** the Verify entry over a different message (CRI span `a + 1`) | `csr/src/lib.rt` | proof (`room`) |
 | `BadSignature` reported as `LogFull` | `csr/src/lib.rt` | proof (`room`) |
+| `bootstrap_prepare` returns a fresh ACME counter (serial 1 reused) | `x509/src/issue.rt` | proof (`ok`) |
+| the bootstrap leaf's serial taken from the root's counter | `x509/src/issue.rt` | proof (`WrongIssuer` path) |
+| bootstrap validity bound off by one | `x509/src/issue.rt` | proof (`refused`, `validity`) |
+| an extra root serial taken (the intermediate would get 3); root and intermediate serials swapped | `x509/src/issue.rt` | the linearity checker (a `SerialAlloc` cannot be dropped), not the contract |
+| `prepare_leaf` with a key other than the CSR's | `pki/src/leaf.rt` | proof (`ok`, `no_ca`) |
+| `prepare_leaf` with a fixed name instead of the CSR's | `pki/src/leaf.rt` | proof (`ok`, `no_ca`); a substitution of the order's name would pass, being the same value by `verify_csr` |
 | a wrong `refl` claim in the DNS agreement file | `dns/lemmas/Shared.antt` | proof (control) |
 
 | redundant serial `00` accepted | `decode/src/lib.rt` | proof |
