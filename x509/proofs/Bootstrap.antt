@@ -23,6 +23,6 @@ issue-bootstrap_prepare-prove-2 known =
     let rk = known.args.root_key.now in
     let p = known.in-Ok.field-0 in
     let O = known.prepare_root.ensures.ok p known.in-Ok.is in
-    let F : (ℕ × ℕ) → (List ℕ × ℕ × ℕ × List ℕ) = λ v. (encode_tbs (root_model run v.1 t0 rk), v.0, v.1, rk) in
+    let F : (ℕ × ℕ) → (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) = λ v. (encode_tbs (root_model run v.1 t0 rk), v.0, v.1, rk, 0, rk) in
     let sv : s ≡ (known.issuer-rid.result, 1) = λ i. (s0 i, s1 i) in
     O.0 ∙ ap F sv

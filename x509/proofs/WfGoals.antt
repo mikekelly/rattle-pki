@@ -16,17 +16,32 @@ from std.Path use sym
 from Rattle.pki_spec.specs.X509 use ROOT_CN_PREFIX, INT_CN_PREFIX
 from Rattle.pki_spec.specs.Decode use issuer_ok
 from RattleGenerated.Prelude use refl
-from std.Path use ap, ◌∙◌
+from std.Path use ap, subst, ◌∙◌
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
+from std.List use ◌++◌
+from std.Logic use inl, inr
+from Rattle.pki_spec.specs.X509 use encode_tbs
+from Rattle.pki_spec.specs.Decode use wf_tbs
 
 pub issue-root_info-invariant_of-result {𝓁} : issue-root_info-invariant_of-result-goal {𝓁}
-issue-root_info-invariant_of-result known = record {
+issue-root_info-invariant_of-result known =
+    let ex = known.extend_from_slice.ensures.value in
+    let c = equal_clones _ _ ex.1 in
+    let pk = ex.2 ∙ ap (λ l. l ++ ex.0) known.new-public.ensures.value ∙ c in
+    record {
+  keyed = (known.ski.ensures.value ∙ ap ski (sym pk), ap length pk ∙ known.ranges.key-length);
   sizes = (known.root_name.ensures.size, known.ski.ensures.size, omega only (known.requires.late), known.requires.late,
     ap issuer_ok known.root_name.ensures.value
       ∙ run-issuer ROOT_CN_PREFIX known.args.run.now refl (omega) (omega) known.ranges.run-length known.requires.hex);
 }
 
 pub issue-int_info-invariant_of-result {𝓁} : issue-int_info-invariant_of-result-goal {𝓁}
-issue-int_info-invariant_of-result known = record {
+issue-int_info-invariant_of-result known =
+    let ex = known.extend_from_slice.ensures.value in
+    let c = equal_clones _ _ ex.1 in
+    let pk = ex.2 ∙ ap (λ l. l ++ ex.0) known.new-public.ensures.value ∙ c in
+    record {
+  keyed = (known.ski.ensures.value ∙ ap ski (sym pk), ap length pk ∙ known.ranges.key-length);
   sizes = (known.int_name.ensures.size, known.ski.ensures.size,
     grind (known.larger-nb.ensures.value, known.invariant_of-root.sizes, known.requires.now_range),
     grind (known.smaller-na.ensures.value, known.invariant_of-root.sizes, known.requires.now_range),
@@ -74,16 +89,23 @@ issue-prepare_leaf_tbs-returns-clause-wf known = λ p h.
 pub issue-prepare_root-invariant_of-result {𝓁} : issue-prepare_root-invariant_of-result-goal {𝓁}
 issue-prepare_root-invariant_of-result known =
     let a = known.args in
+    let ex = known.extend_from_slice.ensures.value in
+    let c = equal_clones _ _ ex.1 in
+    let pk1 = ex.2 ∙ ap (λ l. l ++ ex.0) known.new-public.ensures.value ∙ c in
+    let ex2 = known.extend_from_slice-2.ensures.value in
+    let c2 = equal_clones _ _ ex2.1 in
+    let pk2 = ex2.2 ∙ ap (λ l. l ++ ex2.0) known.new-own.ensures.value ∙ c2 in
     let v = known.fields_of-value.value in
     let v1 : v ≡ 1 = grind (known.if-value-ne1.is) in
     let ls : length (ski a.key.now) ≡ 20 = ap length (sym known.ski-_kid.ensures.value) ∙ known.ski-_kid.ensures.size in
     let pr = hex-printable a.run.now (grind (known.run_ok.ensures.value, known.if-not-run_ok.is)) in
     record {
       small = known.root_tbs-tbs.ensures.size;
-      approved = (root_model a.run.now v a.t0 a.key.now,
-        root_model-wf a.run.now v a.t0 a.key.now (omega only (v1)) (omega only (v1)) (grind (known.if-t0-ge2524521600.is))
-          known.ranges.key-length ls known.ranges.run-length pr,
-        known.root_tbs-tbs.ensures.value);
+      bound = inl (refl, pk2 ∙ sym pk1,
+        (a.run.now, a.t0, known.root_tbs-tbs.ensures.value ∙ ap (λ u. encode_tbs (root_model a.run.now v a.t0 u)) (sym pk1),
+         subst (λ u. wf_tbs (root_model a.run.now v a.t0 u) ≡ true) (sym pk1)
+           (root_model-wf a.run.now v a.t0 a.key.now (omega only (v1)) (omega only (v1)) (grind (known.if-t0-ge2524521600.is))
+             known.ranges.key-length ls known.ranges.run-length pr)));
     }
 
 pub issue-prepare_intermediate-invariant_of-result {𝓁} : issue-prepare_intermediate-invariant_of-result-goal {𝓁}
@@ -95,13 +117,23 @@ issue-prepare_intermediate-invariant_of-result known =
     let ls : length (ski a.key.now) ≡ 20 = ap length (sym known.ski-_kid.ensures.value) ∙ known.ski-_kid.ensures.size in
     let pr = hex-printable a.run.now (grind (known.run_ok.ensures.value, known.if-not-run_ok.is)) in
     let I = info known.name.result.now known.key_id.result.now known.not_before-rnb.result known.not_after-rna.result in
+    let ex = known.extend_from_slice.ensures.value in
+    let c = equal_clones _ _ ex.1 in
+    let pk1 = ex.2 ∙ ap (λ l. l ++ ex.0) known.new-public.ensures.value ∙ c in
+    let ex2 = known.extend_from_slice-2.ensures.value in
+    let c2 = equal_clones _ _ ex2.1 in
+    let upk = ex2.2 ∙ ap (λ l. l ++ ex2.0) known.new-up.ensures.value ∙ c2 in
+    let kid : known.key_id.result.now ≡ ski known.borrow-extend_from_slice-2.new =
+        known.key_id.ensures.value ∙ known.public.ensures.keyed.0 ∙ ap ski (sym upk) in
     record {
       small = known.int_tbs-tbs.ensures.size;
-      approved = (int_model I a.run.now v a.now a.key.now,
-        int_model-wf I a.run.now v a.now a.key.now s0 s1 known.name.ensures.issuer known.key_id.ensures.size
-          (grind (known.if-now-ge2524608000.is)) known.not_before-rnb.ensures.range known.not_after-rna.ensures.range
-          known.ranges.key-length ls known.ranges.run-length pr,
-        known.int_tbs-tbs.ensures.value);
+      bound = inr (inl (refl,
+        (I, a.run.now, a.now, kid,
+         known.int_tbs-tbs.ensures.value ∙ ap (λ u. encode_tbs (int_model I a.run.now v a.now u)) (sym pk1),
+         subst (λ u. wf_tbs (int_model I a.run.now v a.now u) ≡ true) (sym pk1)
+           (int_model-wf I a.run.now v a.now a.key.now s0 s1 known.name.ensures.issuer known.key_id.ensures.size
+             (grind (known.if-now-ge2524608000.is)) known.not_before-rnb.ensures.range known.not_after-rna.ensures.range
+             known.ranges.key-length ls known.ranges.run-length pr))));
     }
 
 pub issue-prepare_leaf_tbs-invariant_of-result {𝓁} : issue-prepare_leaf_tbs-invariant_of-result-goal {𝓁}
@@ -113,11 +145,21 @@ issue-prepare_leaf_tbs-invariant_of-result known =
     let cn : canonical a.dns.now ≡ true = grind (known.canonical.ensures.value, known.if-not-canonical.is) in
     let tn : a.now < T2050 = grind (known.if-now-ge2524608000.is) in
     let I = info known.name.result.now known.key_id.result.now known.not_before-inb.result known.not_after-ina.result in
+    let ex = known.extend_from_slice.ensures.value in
+    let c = equal_clones _ _ ex.1 in
+    let pk1 = ex.2 ∙ ap (λ l. l ++ ex.0) known.new-public.ensures.value ∙ c in
+    let ex2 = known.extend_from_slice-2.ensures.value in
+    let c2 = equal_clones _ _ ex2.1 in
+    let upk = ex2.2 ∙ ap (λ l. l ++ ex2.0) known.new-up.ensures.value ∙ c2 in
+    let kid : known.key_id.result.now ≡ ski known.borrow-extend_from_slice-2.new =
+        known.key_id.ensures.value ∙ known.public.ensures.keyed.0 ∙ ap ski (sym upk) in
     record {
       small = known.leaf_tbs-tbs.ensures.size;
-      approved = (leaf_model I v (leaf_nb a.now) (leaf_na I a.now) a.key.now a.dns.now,
-        leaf_model-wf I v (leaf_nb a.now) (leaf_na I a.now) a.key.now a.dns.now s0 s1 known.name.ensures.issuer known.key_id.ensures.size
-          (omega only (tn)) (grind (known.not_after-ina.ensures.range)) known.ranges.key-length
-          (canonical-nonempty a.dns.now cn) known.requires.dns_length (canonical-printable a.dns.now cn),
-        known.leaf_tbs-tbs.ensures.value);
+      bound = inr (inr (refl,
+        (I, leaf_nb a.now, leaf_na I a.now, a.dns.now, kid,
+         known.leaf_tbs-tbs.ensures.value ∙ ap (λ u. encode_tbs (leaf_model I v (leaf_nb a.now) (leaf_na I a.now) u a.dns.now)) (sym pk1),
+         subst (λ u. wf_tbs (leaf_model I v (leaf_nb a.now) (leaf_na I a.now) u a.dns.now) ≡ true) (sym pk1)
+           (leaf_model-wf I v (leaf_nb a.now) (leaf_na I a.now) a.key.now a.dns.now s0 s1 known.name.ensures.issuer known.key_id.ensures.size
+             (omega only (tn)) (grind (known.not_after-ina.ensures.range)) known.ranges.key-length
+             (canonical-nonempty a.dns.now cn) known.requires.dns_length (canonical-printable a.dns.now cn)))));
     }

@@ -1,6 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
+from Rattle.pki_api.crate.needs use issue_by_root-returns-clause-issued-goal, issue_by_intermediate-returns-clause-issued-goal
 from Rattle.pki_api.crate.needs use build_csr-returns-clause-built-goal, issue_by_root-assemble-requires-clause-signed-goal, issue_by_intermediate-assemble-requires-clause-signed-goal
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back
@@ -43,9 +44,33 @@ build_csr-returns-clause-built known = λ d h.
 pub issue_by_root-assemble-requires-clause-signed {𝓁} : issue_by_root-assemble-requires-clause-signed-goal {𝓁}
 issue_by_root-assemble-requires-clause-signed known =
     let logged = (known.sign_tbs_root.ensures.signed known.in-Ok.field-0 known.in-Ok.is).1 in
-    rw (logged, known.public_key.ensures.value, known.tbs.ensures.value) (logged-last _ _ _ known.len-at.ensures.value)
+    rw (logged, known.public_key-in-Ok.ensures.value, known.tbs.ensures.value) (logged-last _ _ _ known.len-at.ensures.value)
 
 pub issue_by_intermediate-assemble-requires-clause-signed {𝓁} : issue_by_intermediate-assemble-requires-clause-signed-goal {𝓁}
 issue_by_intermediate-assemble-requires-clause-signed known =
     let logged = (known.sign_tbs_intermediate.ensures.signed known.in-Ok.field-0 known.in-Ok.is).1 in
-    rw (logged, known.public_key.ensures.value, known.tbs.ensures.value) (logged-last _ _ _ known.len-at.ensures.value)
+    rw (logged, known.public_key-in-Ok.ensures.value, known.tbs.ensures.value) (logged-last _ _ _ known.len-at.ensures.value)
+
+pub issue_by_root-returns-clause-issued {𝓁} : issue_by_root-returns-clause-issued-goal {𝓁}
+issue_by_root-returns-clause-issued known = λ c h.
+    elim known.match-sign_tbs_root.branch [
+      inl way ↦
+        let t = way.in-Ok.field-0 in
+        let logged = (known.sign_tbs_root.ensures.signed t way.in-Ok.is).1 in
+        (t,
+         cc only (h, way.value-is, way.assemble.ensures.value, known.len-at.ensures.value),
+         cc only (logged, known.end-log, known.tbs.ensures.value))
+    | inr way ↦ absurd (cc only (h, way.value-is))
+    ]
+
+pub issue_by_intermediate-returns-clause-issued {𝓁} : issue_by_intermediate-returns-clause-issued-goal {𝓁}
+issue_by_intermediate-returns-clause-issued known = λ c h.
+    elim known.match-sign_tbs_intermediate.branch [
+      inl way ↦
+        let t = way.in-Ok.field-0 in
+        let logged = (known.sign_tbs_intermediate.ensures.signed t way.in-Ok.is).1 in
+        (t,
+         cc only (h, way.value-is, way.assemble.ensures.value, known.len-at.ensures.value),
+         cc only (logged, known.end-log, known.tbs.ensures.value))
+    | inr way ↦ absurd (cc only (h, way.value-is))
+    ]

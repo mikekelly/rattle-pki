@@ -8,8 +8,8 @@ from std.Path use ap, subst, sym, ◌∙◌
 
 from Rattle.pki_spec.specs.Path use Anchor, path_check
 from Rattle.pki_decode.specs use PathView, Ties
-from Rattle.pki_decode.specs.Lemmas.Path use path-sizes
-from Rattle.pki_validate.specs use Good, PeerOk, check, e0, e1, key_of, nth, peer_ok, sig_of, tbs_span, validity_of
+from Rattle.pki_decode.specs.Lemmas.Path use path-algs, path-sizes
+from Rattle.pki_validate.specs use Good, PeerOk, check, sig_alg_of, e0, e1, key_of, nth, peer_ok, sig_of, tbs_span, validity_of
 from Rattle.rattle_http_shared.specs.Sig use entry
 from Rattle.rattle_http_shared.specs.Msg use tbs
 from Rattle.rattle_http_shared.types use CertIssue, Verify
@@ -17,7 +17,7 @@ from Rattle.pki_decode.specs use anchor
 from Rattle.pki_spec.specs.Decode use decode_cert, key_ok
 from Rattle.pki_spec.specs.Lemmas.Decode use decode_cert-exact
 from Rattle.pki_spec.specs.Lemmas.DecodeModel use wf-facts
-from Rattle.pki_spec.specs.X509 use NAME_EMPTY, Tbs, encode_tbs, same
+from Rattle.pki_spec.specs.X509 use NAME_EMPTY, Tbs, encode_tbs, same, spki
 from native.List use drop-length, get_elem?, get_or
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
 from RattleGenerated.Prelude use ◌↔◌
@@ -41,6 +41,8 @@ pub good : (a : List ℕ × List ℕ × List ℕ) (c : List (List ℕ)) (e : Lis
     → check a c e now ≡ None → Ties (nth c 0) (nth c 1) f → Good a c e now f
 good a c e now f h t =
     let S = path-sizes (anchor a.0) (nth c 0) (nth c 1) e now t.0 t.1 h t.2 t.3 in
+    let Al = path-algs (anchor a.0) (nth c 0) (nth c 1) e now t.0 t.1 h t.2 t.3 in
+    let sg : Option (Tbs × ℕ × List ℕ) → ℕ = λ o. elim o [ None ↦ 0 | Some r ↦ r.0.sig_alg ] in
     let span : Option (Tbs × ℕ × List ℕ) → List ℕ = λ o. elim o [ None ↦ [] | Some r ↦ encode_tbs r.0 ] in
     let sig : Option (Tbs × ℕ × List ℕ) → List ℕ = λ o. elim o [ None ↦ [] | Some r ↦ r.2 ] in
     let key : Option (Tbs × ℕ × List ℕ) → List ℕ = λ o. elim o [ None ↦ [] | Some r ↦ r.0.key ] in
@@ -51,7 +53,8 @@ good a c e now f h t =
       t.15 ∙ sym (ap key t.3), t.14 ∙ sym (ap key t.2),
       (λ i. (t.16 i, t.17 i)) ∙ sym (ap val t.2),
       ap length t.14 ∙ S.0, ap length t.15 ∙ S.1,
-      ap length t.8 ∙ S.2, ap length t.13 ∙ S.3 )
+      ap length t.8 ∙ S.2, ap length t.13 ∙ S.3,
+      ap sg t.2 ∙ Al.0, ap sg t.3 ∙ Al.1 )
 
 -- The two verification entries, read as the contract's e0 and e1.
 pub e0-eq : (a : List ℕ × List ℕ × List ℕ) (c : List (List ℕ)) (e : List ℕ) (now : ℕ) (f : PathView)
@@ -122,12 +125,13 @@ both-same a b c d =
 -- From validate_server's facts about the chain to the peer's own invariant.
 pub peer-inv : (a : List ℕ × List ℕ × List ℕ) (c : List (List ℕ)) (e : List ℕ) (now n : ℕ)
     (ld id lp ident anc : List ℕ) (val ent : ℕ × ℕ)
-    → check a c e now ≡ None → ld ≡ nth c 0 → id ≡ nth c 1 → ident ≡ e → ent ≡ (n, n + 1)
+    → a.2 ≡ spki 87 a.1 → check a c e now ≡ None → sig_alg_of (nth c 0) ≡ 87 → sig_alg_of (nth c 1) ≡ 87
+    → ld ≡ nth c 0 → id ≡ nth c 1 → ident ≡ e → ent ≡ (n, n + 1)
     → peer_ok a c e n (ld, id, lp, ident, anc, val, ent)
     → PeerOk ld id lp ident anc val ent
 unfolding PeerOk
-peer-inv a c e now n ld id lp ident anc val ent h e0 e1 e2 e3 P =
-    ( a, now, rw (e0, e1, e2) h,
+peer-inv a c e now n ld id lp ident anc val ent hs h g0 g1 e0 e1 e2 e3 P =
+    ( a, now, hs, rw (e0, e1, e2) h, rw (e0) g0, rw (e1) g1,
       ( refl, refl, rw (e0) P.2, refl, P.4, rw (e0) P.5, rw (e3) refl ) )
 
 pub same-eq : (a b : List ℕ) → a ≡ b → same a b ≡ true

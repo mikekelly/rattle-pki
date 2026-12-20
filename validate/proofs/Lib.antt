@@ -11,7 +11,7 @@ from Rattle.rattle_http_shared.specs.Sig use entry
 from Rattle.rattle_http_shared.specs.Msg use tbs
 from Rattle.rattle_http_shared.types use CertIssue, Verify
 from Rattle.pki_validate.crate.proofs.Support use checks-err, checks-ok, e0-eq, e1-eq, good, key87-length, peer-inv, same-check, same-empty, same-end, same-lengths, same-step, both-same, same-eq, same-true
-from Rattle.pki_spec.specs.X509 use same
+from Rattle.pki_spec.specs.X509 use same, spki
 from Rattle.pki_validate.specs use Good, check, e0, e1
 from native.List use drop-take
 from RattleGenerated.Prelude use drop, take, inl, inr, refl, true, false, ◌++◌, ◌∷◌, ◌-◌, ◌+◌, ◌≤◌
@@ -318,7 +318,10 @@ validate_server-invariant_of-result known =
     peer-inv a c e now (length old) known.copy.result known.copy-2.result known.public65.result
       known.copy-3.result known.borrow-sha384.new
       (known.fields_of-facts.leaf_not_before, known.fields_of-facts.leaf_not_after)
-      (known.len-n.result, known.len-n.result + 1) G.0
+      (known.len-n.result, known.len-n.result + 1)
+      (ap (λ x. x.2) known.fields_of-anchor.is ∙ known.invariant_of-anchor.ok
+        ∙ ap (spki 87) (sym (ap (λ x. x.1) known.fields_of-anchor.is)))
+      G.0 G.18 G.19
       (known.copy.ensures.value ∙ l0) (known.copy-2.ensures.value ∙ l1) known.copy-3.ensures.value
       (ap (λ m. (m, m + 1)) known.len-n.ensures.value)
       ( known.copy.ensures.value ∙ l0

@@ -49,11 +49,17 @@ issue-prepare_intermediate-returns-clause-ok known = λ p h.
     let ex = known.extend_from_slice.ensures.value in
     let c = equal_clones _ _ ex.1 in
     let pub_key = ex.2 ∙ ap (λ l. l ++ ex.0) known.new-public.ensures.value ∙ c in
-    cc only (h, known.name.ensures.value, known.key_id.ensures.value, known.not_before-rnb.ensures.value, known.not_after-rna.ensures.value, known.int_tbs-tbs.ensures.value, known.fields_of-value.is, pub_key)
+    let ex2 = known.extend_from_slice-2.ensures.value in
+    let c2 = equal_clones _ _ ex2.1 in
+    let up_key = ex2.2 ∙ ap (λ l. l ++ ex2.0) known.new-up.ensures.value ∙ c2 in
+    cc only (h, known.name.ensures.value, known.key_id.ensures.value, known.not_before-rnb.ensures.value, known.not_after-rna.ensures.value, known.int_tbs-tbs.ensures.value, known.fields_of-value.is, pub_key, up_key, known.public.ensures.value)
 
 pub issue-prepare_leaf_tbs-returns-clause-ok {𝓁} : issue-prepare_leaf_tbs-returns-clause-ok-goal {𝓁}
 issue-prepare_leaf_tbs-returns-clause-ok known = λ p h.
     let ex = known.extend_from_slice.ensures.value in
     let c = equal_clones _ _ ex.1 in
     let pub_key = ex.2 ∙ ap (λ l. l ++ ex.0) known.new-public.ensures.value ∙ c in
-    cc only (h, known.name.ensures.value, known.key_id.ensures.value, known.not_before-inb.ensures.value, known.not_after-ina.ensures.value, known.leaf_tbs-tbs.ensures.value, known.fields_of-value.is, pub_key)
+    let ex2 = known.extend_from_slice-2.ensures.value in
+    let c2 = equal_clones _ _ ex2.1 in
+    let up_key = ex2.2 ∙ ap (λ l. l ++ ex2.0) known.new-up.ensures.value ∙ c2 in
+    cc only (h, known.name.ensures.value, known.key_id.ensures.value, known.not_before-inb.ensures.value, known.not_after-ina.ensures.value, known.leaf_tbs-tbs.ensures.value, known.fields_of-value.is, pub_key, up_key, known.public.ensures.value)
