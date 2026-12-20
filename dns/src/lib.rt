@@ -1,0 +1,121 @@
+//! Canonical DNS names (rattle-http INTERFACES.md §0, PROFILE.md "DNS names"): the test
+//! `canonical` and the reader of presented names `from_wire`, each proved against the twin
+//! `specs/Dns.antt`.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// Whether `c` is a lower-case letter, a digit or `-`.
+fn ldh(c: u8) -> bool
+    ensures { result ≡ specs.Dns.ldh c }
+{
+    (97 <= c && c <= 122) || (48 <= c && c <= 57) || 45 == c
+}
+
+/// Whether `c` is a digit.
+fn digit(c: u8) -> bool
+    ensures { result ≡ specs.Dns.digit c }
+{
+    48 <= c && c <= 57
+}
+
+/// `specs.Dns.label_ok` of a label with `n` octets, given whether it begins with `-`
+/// (`hyphen_first`), ends with `-` (`hyphen_last`), is all LDH (`letters`) and begins with
+/// `xn--` (`xn`).
+fn label_ok(n: usize, hyphen_first: bool, hyphen_last: bool, letters: bool, xn: bool) -> bool
+    ensures {
+        result ≡ (leb 1 n && leb n 63 && letters && not hyphen_first && not hyphen_last && not xn)
+    }
+{
+    1 <= n && n <= 63 && letters && !hyphen_first && !hyphen_last && !xn
+}
+
+/// Whether `b` is a canonical DNS name of the profile (`specs.Dns.canonical`).
+///
+/// It reads `b` from the end, keeping what the twin's tests need of the labels of what it has
+/// read: of the first of them, its length, whether it begins with `-`, `--`, `n--` or `xn--`,
+/// whether it ends with `-`, and whether it is all LDH or all digits; of the others, whether
+/// they are all labels of the profile, how many there are, and whether the last is all digits.
+pub fn canonical(b: &[u8]) -> bool
+    ensures { result ≡ specs.Dns.canonical b.now }
+{
+    if b.len() > 253 {
+        return false;
+    }
+    let mut i = b.len();
+    let mut n: usize = 0;
+    let mut p1 = false;
+    let mut p2 = false;
+    let mut p3 = false;
+    let mut p4 = false;
+    let mut eh = false;
+    let mut letters = true;
+    let mut dig = true;
+    let mut rest_ok = true;
+    let mut count: usize = 0;
+    let mut last_dig = true;
+    while i > 0 {
+        i -= 1;
+        let c = b[i];
+        if 46 == c {
+            rest_ok = label_ok(n, p1, eh, letters, p4) && rest_ok;
+            if count == 0 {
+                last_dig = dig;
+            }
+            count += 1;
+            n = 0;
+            p1 = false;
+            p2 = false;
+            p3 = false;
+            p4 = false;
+            eh = false;
+            letters = true;
+            dig = true;
+        } else {
+            if n == 0 {
+                eh = 45 == c;
+            }
+            p4 = 120 == c && p3;
+            p3 = 110 == c && p2;
+            p2 = 45 == c && p1;
+            p1 = 45 == c;
+            letters = ldh(c) && letters;
+            dig = digit(c) && dig;
+            n += 1;
+        }
+    }
+    let first_ok = label_ok(n, p1, eh, letters, p4);
+    let tld_digits = if count == 0 { dig } else { last_dig };
+    1 <= count && first_ok && rest_ok && !tld_digits
+}
+
+/// ASCII A–Z to a–z.
+fn low(c: u8) -> u8
+    ensures { result ≡ specs.Dns.low c }
+{
+    if 65 <= c && c <= 90 { c + 32 } else { c }
+}
+
+/// `b` with ASCII A–Z lower-cased.
+fn lower(b: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.Dns.lower b.now }
+{
+    let mut out = Vec::new();
+    for &c in b {
+        out.push(low(c));
+    }
+    out
+}
+
+/// A presented name (a SAN or SNI) as a canonical name: lower-cased (RFC 9525 §6), then
+/// accepted only if canonical.
+pub fn from_wire(b: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ specs.Dns.from_wire b.now }
+{
+    let n = lower(b);
+    if canonical(n.as_slice()) {
+        Some(n)
+    } else {
+        None
+    }
+}

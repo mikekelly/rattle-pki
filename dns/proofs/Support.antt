@@ -1,0 +1,74 @@
+-- The first label and the others, and how split takes one more octet.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_dns.specs.Dns use canonical, ends_hyphen, last_label, push, split
+
+abbrev pub hd : List (List ℕ) → List ℕ
+hd [] = []
+hd (l ∷ _) = l
+
+abbrev pub tl : List (List ℕ) → List (List ℕ)
+tl [] = []
+tl (_ ∷ ls) = ls
+
+pub hd-push : (c : ℕ) (ls : List (List ℕ)) → hd (push c ls) ≡ c ∷ hd ls
+hd-push c [] = refl
+hd-push c (l ∷ ls) = refl
+
+pub tl-push : (c : ℕ) (ls : List (List ℕ)) → tl (push c ls) ≡ tl ls
+tl-push c [] = refl
+tl-push c (l ∷ ls) = refl
+
+pub push-cons : (c : ℕ) (ls : List (List ℕ)) → push c ls ≡ hd (push c ls) ∷ tl (push c ls)
+push-cons c [] = refl
+push-cons c (l ∷ ls) = refl
+
+pick-cons : (x : Bool) (c : ℕ) (r : List (List ℕ))
+    → cond x ([] ∷ r) (push c r) ≡ hd (cond x ([] ∷ r) (push c r)) ∷ tl (cond x ([] ∷ r) (push c r))
+pick-cons true c r = refl
+pick-cons false c r = push-cons c r
+
+-- split never gives an empty list of labels.
+pub split-cons : (b : List ℕ) → split b ≡ hd (split b) ∷ tl (split b)
+split-cons [] = refl
+split-cons (c ∷ cs) = pick-cons (eqb 46 c) c (split cs)
+
+pick-dot : (x : Bool) (c : ℕ) (r : List (List ℕ)) → x ≡ true
+    → (hd (cond x ([] ∷ r) (push c r)) ≡ []) × (tl (cond x ([] ∷ r) (push c r)) ≡ r)
+pick-dot true c r _ = (refl, refl)
+pick-dot false c r e = grind
+
+pick-octet : (x : Bool) (c : ℕ) (r : List (List ℕ)) → x ≡ false
+    → (hd (cond x ([] ∷ r) (push c r)) ≡ c ∷ hd r) × (tl (cond x ([] ∷ r) (push c r)) ≡ tl r)
+pick-octet true c r e = grind
+pick-octet false c r _ = (hd-push c r, tl-push c r)
+
+-- A `.` starts a new first label.
+pub split-dot : (c : ℕ) (cs : List ℕ) → eqb 46 c ≡ true
+    → (hd (split (c ∷ cs)) ≡ []) × (tl (split (c ∷ cs)) ≡ hd (split cs) ∷ tl (split cs))
+split-dot c cs e =
+    let p = pick-dot (eqb 46 c) c (split cs) e in
+    (p.0, p.1 ∙ split-cons cs)
+
+-- Any other octet goes in front of the first label.
+pub split-octet : (c : ℕ) (cs : List ℕ) → eqb 46 c ≡ false
+    → (hd (split (c ∷ cs)) ≡ c ∷ hd (split cs)) × (tl (split (c ∷ cs)) ≡ tl (split cs))
+split-octet c cs e = pick-octet (eqb 46 c) c (split cs) e
+
+pub ends_hyphen-cons : (c : ℕ) (l : List ℕ)
+    → ends_hyphen (c ∷ l) ≡ cond (eqb (length l) 0) (eqb 45 c) (ends_hyphen l)
+ends_hyphen-cons c [] = refl
+ends_hyphen-cons c (d ∷ ds) = grind
+
+pub last_label-cons : (l : List ℕ) (ls : List (List ℕ))
+    → last_label (l ∷ ls) ≡ cond (eqb (length ls) 0) l (last_label ls)
+last_label-cons l [] = refl
+last_label-cons l (m ∷ ms) = grind
+
+pub canonical-long : (b : List ℕ) → 253 < length b → canonical b ≡ false
+canonical-long b h = grind

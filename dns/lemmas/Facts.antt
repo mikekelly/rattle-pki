@@ -1,0 +1,52 @@
+-- from_wire gives only canonical names, and is the identity on them (lower-casing changes no
+-- canonical name).
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_dns.specs.Dns use
+    all_labels_ok, all_ldh, canonical, from_wire, label_ok, ldh, low, lower, push, split
+
+-- What a test that gives Some held.
+picked : (x : Bool) (v n : List ℕ) → cond x (Some v) None ≡ Some n → (x ≡ true) × (v ≡ n)
+picked true v n h = (refl, grind)
+picked false v n h = grind
+
+pub from_wire-canonical : (b n : List ℕ) → from_wire b ≡ Some n → canonical n ≡ true
+from_wire-canonical b n h =
+    let p = picked (canonical (lower b)) (lower b) n h in
+    subst (λ v. canonical v ≡ true) p.1 p.0
+
+-- Every label is LDH.
+labels_ldh : List (List ℕ) → Bool
+labels_ldh [] = true
+labels_ldh (l ∷ ls) = all_ldh l && labels_ldh ls
+
+labels_ldh-ok : (ls : List (List ℕ)) → all_labels_ok ls ≡ true → labels_ldh ls ≡ true
+unfolding labels_ldh
+labels_ldh-ok [] _ = refl
+labels_ldh-ok (l ∷ ls) h = grind (labels_ldh-ok ls)
+
+labels_ldh-push : (c : ℕ) (ls : List (List ℕ)) → labels_ldh (push c ls) ≡ (ldh c && labels_ldh ls)
+unfolding labels_ldh
+labels_ldh-push c [] = grind
+labels_ldh-push c (l ∷ ls) = grind
+
+lower-ldh : (n : List ℕ) → labels_ldh (split n) ≡ true → lower n ≡ n
+unfolding labels_ldh
+lower-ldh [] _ = refl
+lower-ldh (c ∷ cs) h =
+    let cases : (eqb 46 c ≡ true) ⊎ (eqb 46 c ≡ false) = grind in
+    elim cases [
+      inl e ↦ grind (lower-ldh cs (grind))
+    | inr e ↦ grind (lower-ldh cs (grind (labels_ldh-push c (split cs))), labels_ldh-push c (split cs))
+    ]
+
+pub lower-canonical : (n : List ℕ) → canonical n ≡ true → lower n ≡ n
+lower-canonical n h = lower-ldh n (labels_ldh-ok (split n) (grind))
+
+pub canonical-from_wire : (n : List ℕ) → canonical n ≡ true → from_wire n ≡ Some n
+canonical-from_wire n h = rw (lower-canonical n h, h) refl

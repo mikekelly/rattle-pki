@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Canonical DNS names (rattle-http INTERFACES.md §0, PROFILE.md "DNS names"): the twin
+# (specs/Dns.antt), `canonical` and `from_wire`. The local stand-in for I0's DnsName.
+rattle_library(
+    name = "pki_dns",
+    deps = ["@rattle//library/std"],
+    visibility = ["//visibility:public"],
+)
