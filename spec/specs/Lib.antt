@@ -4,5 +4,6 @@ pub mod Envelope
 pub use Rattle.pki_spec.specs.Envelope as Envelope
 pub mod Csr
 pub use Rattle.pki_spec.specs.Csr as Csr
+pub mod Lemmas
 pub mod Decode
 pub use Rattle.pki_spec.specs.Decode as Decode

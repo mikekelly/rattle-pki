@@ -1,0 +1,27 @@
+-- What `split` and its helpers (src/lib.rt) return, read as the twin's values: an index into
+-- the buffer `d` stands for the octets of `d` from that index on.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take,
+    true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+
+-- The signature, from index c to the end.
+abbrev pub lift_sig : List ℕ → ℕ → List ℕ → Option ℕ → Option (List ℕ × ℕ × List ℕ)
+lift_sig _ _ _ None = None
+lift_sig t a d (Some c) = Some (t, a, drop c d)
+
+-- The algorithm, and the signature from index p.1.
+abbrev pub lift_alg : List ℕ → List ℕ → Option (ℕ × ℕ) → Option (List ℕ × ℕ × List ℕ)
+lift_alg _ _ None = None
+lift_alg t d (Some p) = Some (t, p.0, drop p.1 d)
+
+-- The signed object from index `at` to index p.0, the algorithm, and the signature from p.2.
+abbrev pub lift_first : ℕ → List ℕ → Option (ℕ × ℕ × ℕ) → Option (List ℕ × ℕ × List ℕ)
+lift_first _ _ None = None
+lift_first at d (Some p) = Some (take (p.0 - at) (drop at d), p.1, drop p.2 d)
+
+-- The signed object from index p.0 to index p.1, the algorithm p.2, and the signature from p.3.
+abbrev pub lift_split : List ℕ → Option (ℕ × ℕ × ℕ × ℕ) → Option (List ℕ × ℕ × List ℕ)
+lift_split _ None = None
+lift_split d (Some p) = Some (take (p.1 - p.0) (drop p.0 d), p.2, drop p.3 d)
