@@ -11,7 +11,9 @@ from RattleGenerated.Prelude use cond
 from Rattle.pki_spec.specs.X509 use OID_SAN, NAME_EMPTY, encode_ext, spki, alg_id, IssuerInfo, Tbs, encode_cert, encode_tbs, int_model, root_model, ski, DER_CAP, sig_len
 from Rattle.pki_spec.specs.Decode use decode_cert, issuer_ok, name_ok, printable
 from Rattle.pki_spec.specs.Path use sets_ok
-from Rattle.pki_spec.specs.Lemmas.DecodeModel use decode_cert-model
+from Rattle.pki_spec.specs.Lemmas.DecodeModel use decode_cert-model, decode_tbs-model
+from Rattle.pki_spec.specs.Decode use decode_tbs, wf_tbs
+from std.Option use some-injective
 from Rattle.pki_spec.specs.Lemmas.DecodeRoles use alg_id-le, ext-le, int_model-wf, tlv-le
 from Rattle.pki_spec.specs.Csr use OID_EXT_REQ, accepts, csr_parts, encode_cri, encode_csr, read_csr, san_req
 from Rattle.pki_spec.specs.Envelope use envelope
@@ -20,7 +22,7 @@ from Rattle.pki_spec.specs.Lemmas.Csr use decode_cri-encode
 from Rattle.pki_der.specs.Lemmas.Tlv use le-append-l, tlv-inner
 from Rattle.pki_dns.specs.Dns use canonical
 from RattleGenerated.Prelude use inl
-from std.Path use ap, ◌∙◌
+from std.Path use ap, sym, ◌∙◌
 from Rattle.pki_der.specs.Der use be_octets, bits0, high_first, int_pos, len_octets, seq, set, tlv
 from native.Nat use pow-succ'
 from RattleGenerated.Prelude use eqb, ◌*◌, ◌/◌, ◌%◌
@@ -169,3 +171,9 @@ int_pos-le8 n h =
     go false q b =
         let b2 : length (be_octets 8 n) + 0 ≤ 8 = rw q at b in
         rw q (omega only (b2))
+
+-- Injectivity of `encode_tbs` on well-formed models (INTERFACES.md I2's "injectivity of
+-- encode_tbs on every field"), as the corollary of the decoder's model theorem.
+pub encode_tbs-injective : (m n : Tbs) → wf_tbs m ≡ true → wf_tbs n ≡ true → encode_tbs m ≡ encode_tbs n → m ≡ n
+encode_tbs-injective m n wm wn e =
+    some-injective m n (sym (decode_tbs-model m wm) ∙ ap decode_tbs e ∙ decode_tbs-model n wn)

@@ -10,8 +10,8 @@ shared crate's I1 `CryptoLog` wrappers.
 structural checks) and M3 (the programme's first milestone: the offline mixed chain made through
 I1 by the proved driver and verified by OpenSSL 3.5.5, and an OpenSSL-generated chain validated by
 B's `validate_server`) are met, and every I2 function is provided with a proved contract. Astra's
-conformance review (B-R2, `docs/REVIEWS.md`) found contract obligations still missing; they are
-listed as Open rows below until fixed. Plan: `docs/PLAN.md` revision 2;
+conformance reviews (B-R2, B-R3, `docs/REVIEWS.md`) found obligations still missing for phase-1
+exit; they are in the "Open" table. Plan: `docs/PLAN.md` revision 2;
 review: `docs/REVIEWS.md`; how to resume: `docs/HANDOFF.md`.
 
 ## Crates
@@ -37,71 +37,91 @@ tools/b build //cli:pkicli                 # verdict: slice-lock 24-31, Bazel, R
 python3 -I tests/i1_chain.py               # chain made through I1, verified by OpenSSL 3.5.5
 python3 -I tests/offline_chain.py          # interim checkpoint and the OpenSSL encoder differential
 python3 -I tests/spans.py                  # signed spans against OpenSSL's signature checks
+python3 -I tests/validate.py               # validate_server on B's and OpenSSL's chains (M3)
+python3 -I tests/csr.py; python3 -I tests/decode.py; python3 -I tests/issue.py; python3 -I tests/protocol.py
 ```
 
 ## Claims
 
 Statuses as in rattle-http CONVENTIONS.md. "Proved" means AnTT checks it in a library that the
-proved driver `//cli:pkicli` links (its `tools/b build` verdict exits 0).
+proved driver `//cli:pkicli` links (its `tools/b build` verdict exits 0). Log equations above the
+I1 wrappers are proved unconditionally; reading an `ok` entry as "ML-DSA accepted" or "ML-DSA
+produced this signature" needs the bridges H-WRAP-SIGN, H-WRAP-VERIFY, H-WRAP-KEYGEN (shared
+crate: **Tested only**, independent review Open) and the hypotheses H-MLDSA-SIGN,
+H-MLDSA-VERIFY, H-MLDSA-KEYGEN (rattle-http THEOREM.md). SHA-384 is proved in rattle-sha2.
+
+### Encoding, decoding and spans
 
 | Claim | Status | Where |
 |---|---|---|
-| DER: `read_tlv (tlv t c ++ r) ≡ Some (t, c, r)` (round trip) and `read_tlv s ≡ Some x → s ≡ tlv x.0 x.1 ++ x.2` (exactness), offsets | Proved | `der/lemmas/Tlv.antt` |
-| `push_len`, `push_tlv`, `push_int_pos` write the twin's octets; `read_tlv` is two-sided against the twin with offsets | Proved | `der/src/lib.rt` |
-| `utc_time`, `parse_utc` exact; `parse_utc (utc t) ≡ Some t` for t < 2050 | Proved | `time/src/lib.rt`, `time/lemmas/RoundTrip.antt` |
-| `canonical`, `from_wire` equal the DNS twin; `from_wire` gives canonical names | Proved | `dns/` |
-| I0 refinement: the local DNS twin agrees with the shared crate's on every input (`canonical-agree`; `from_wire-agree` against `dns_name_from_wire`'s model) | Proved | `dns/lemmas/Shared.antt` |
-| TBS writers for root, intermediate and leaf equal `encode_tbs (role_model …)`; `encode_cert`, `encode_cri`, `encode_csr` equal the twin; SKI = first 20 octets of SHA-384(key) (RFC 7093 method 2) | Proved (SHA-384 by rattle-sha2's proof) | `x509/src/lib.rt` |
-| Every prepared TBS is at most 3,543 octets, and so every certificate assembled from it with an ML-DSA-87 signature is at most 8,192 (`cert-cap`) | Proved | `x509/src/lib.rt`, `issue.rt`, `spec/lemmas/Ir.antt` |
-| `prepare_root`, `prepare_intermediate`, `prepare_leaf_tbs`: the TBS of the role model with the token's serial and issuer, from a validated `RunId` (16 lower-case hex octets) and, for leaves, a canonical DNS name; `prepare_root` takes only root serial 1; refused exactly when the token is another issuer's or the window is empty or not UTCTime-representable; every `Ok` is well formed (`wf_tbs` of its model, B-R2 finding 7); `PreparedCertificate` carries the invariant "its TBS is `encode_tbs m` for a well-formed model m" (finding 3) | Proved | `x509/src/issue.rt` |
-| Serial tokens from one counter: strictly increasing from 1, never past 2^63 − 1 (`take` is `None` exactly then, the counter unchanged), carrying their issuer id; `IssuerIds::issuer` hands out fresh ids, each with one counter | Proved | `x509/src/issue.rt` |
-| Process-wide: one `IssuerIds` per process (`IssuerIds::take` succeeds once), so no two counters share an id | Tested only (a run fact, like the shared crate's `LogIds`, F-CR1; the contract cannot say "first call") | `x509/src/issue.rt` |
-| `bootstrap_prepare` (B's half of I2 `bootstrap`): the root's and intermediate's ids are the next two; the root TBS takes root serial 1, the intermediate's root serial 2, the `cat.test` leaf the intermediate's serial 1; the intermediate's one counter is returned at 2 for ACME; each TBS is its role model's; refused exactly on the validity conditions or exhausted ids, with the ids untouched | Proved | `x509/src/issue.rt` |
-| `prepare_leaf` (I2) from a `VerifiedCsr`: the TBS is `leaf_model` with the CSR's key and name and the issuer's information, and (`no_ca`) its extension list is always `leaf_exts name issuer_key_id` whatever the CSR's DER requested; refusal kinds exactly `prepare_leaf_tbs`'s; the certificate is at most 8,192 octets | Proved | `pki/src/leaf.rt` |
-| **The programme's first milestone (M3).** B's `validate_server` (through I1's `verify_tbs`) accepts B's chain made through I1 and an **OpenSSL-generated** conforming chain (OpenSSL-encoded, OpenSSL-signed), and OpenSSL's default-recipe chain with the leaf SKI suppressed (random 20-octet serials, SHA-1 key identifiers, OpenSSL's extension order); and OpenSSL 3.5.5 accepts B's chain. Refusals with their kinds: expired and not yet valid (endpoints inclusive), other name, name prefix, bootstrap leaf for another name, wrong anchor name, another root key with the same names (`BadSignature` at e0), changed leaf and intermediate signatures, two dNSNames, SAN not critical, EKU without serverAuth, leaf cA TRUE, AKI ≠ SKI, a leaf SKI, a non-empty leaf subject, the wrong issuer, algorithm mismatch, the root as intermediate; accepted: mixed-case SAN, reordered extensions, EKU with two purposes | Tested only | `tests/validate.py` |
-| The CA side of a finalize through I1: an OpenSSL-made CSR with a fresh key → `verify_csr` → `prepare_leaf` → `issue_by_intermediate`; OpenSSL verifies the leaf under B's root; the key is the CSR's, the extensions the profile's (criticality not copied), serial 2; CA requests and other names refused | Tested only | `tests/issue.py` |
-| A CSR cannot grant CA privileges: a leaf's extension list is the constant list with only the name and the issuer's key identifier varying | Proved (equation of `leaf_exts`/`leaf_tbs`) | `x509/src/lib.rt`, `spec/specs/X509.antt` |
-| Exact signed-span extraction: `split` is two-sided against `envelope`; the span is the whole first SEQUENCE TLV at its exact offset, the signature excludes the BIT STRING header, the outer SEQUENCE is the whole input, ≤ 8,192 octets; envelope theorems (completeness and exactness) | Proved | `span/src/lib.rt`, `spec/lemmas/Envelope.antt` |
-| `decode_tbs`, `decode_cert` are two-sided against the twin decoder | Proved | `decode/src/lib.rt` |
-| The decoder on B's and OpenSSL's certificates, and field-level refusals beyond re-encoding: redundant, negative and zero serials, 21-octet serial, explicit DEFAULT FALSE, duplicate and unknown extensions, non-minimal OID component, wrong KU unused bits, short key, key unused bits, parameters present (SPKI and TBS), inner/outer algorithm mismatch, PrintableString and 65-octet CNs, 1969, GeneralizedTime, no seconds, month 13, version v2; accepted: 20-octet serial, reordered extensions, EKU with two purposes | Tested only | `tests/decode.py` |
-| Decoder twin: exactness (`decode_tbs b ≡ Some m → encode_tbs m ≡ b × wf_tbs m`), the model theorem, `wf_tbs` of the role models | Proved | `spec/lemmas/Decode*.antt` |
+| DER: for `small_tag t ≡ true` and `length c < 65536`, `read_tlv (tlv t c ++ r) ≡ Some (t, c, r)`; and `read_tlv s ≡ Some x → s ≡ tlv x.0 x.1 ++ x.2` with `small_tag`, the length bound and the offsets | Proved | `der/lemmas/Tlv.antt` |
+| `push_len`, `push_tlv`, `push_int_pos` write the twin's octets; `read_tlv` is two-sided against the twin, with offsets | Proved | `der/src/lib.rt` |
+| `utc_time`, `parse_utc` exact; `parse_utc (utc t) ≡ Some t` for t < 2050 | Proved | `time/` |
+| `canonical`, `from_wire` equal the local DNS twin, which equals the shared crate's on every input (I0 refinement) | Proved | `dns/`, `dns/lemmas/Shared.antt` |
+| TBS writers for the three roles, `encode_cert`, `encode_cri`, `encode_csr` and SKI (first 20 octets of SHA-384 of the key, RFC 7093 method 2) equal the twin | Proved | `x509/src/lib.rt` |
+| Sizes: every prepared TBS ≤ 3,543 octets and its certificate with an ML-DSA-87 signature ≤ 8,192 (`cert-cap`); every CSR `build_csr` writes ≤ 5,617 (`csr-max`); `int_pos n` ≤ 8 octets below 2^63 (`int_pos-le8`, a lemma not yet exported by the preparers) | Proved | `x509/`, `spec/lemmas/Ir.antt` |
+| Signed spans: `split` is two-sided against `envelope`: the span is the whole first SEQUENCE TLV at its exact offset, the signature excludes the BIT STRING header, the outer SEQUENCE is the whole input, ≤ 8,192 octets; envelope completeness and exactness | Proved | `span/`, `spec/lemmas/Envelope.antt` |
+| Decoder twin: `decode_tbs b ≡ Some m → encode_tbs m ≡ b × wf_tbs m`; for `wf_tbs m`, `decode_tbs (encode_tbs m) ≡ Some m`; `encode_tbs` injective on well-formed models (`encode_tbs-injective`); `wf_tbs` of the three role models under their premises (run-id printable, issuer Name non-empty, key and identifier lengths, times < 2050, a 1–253-octet printable name) | Proved | `spec/lemmas/Decode*.antt`, `spec/lemmas/Ir.antt` |
+| `decode_tbs`, `decode_cert` (and the extension-relaxed `*_core`) two-sided against the twin | Proved | `decode/src/lib.rt` |
+| CSR twin: `decode_cri` exact and complete; `csr-accepts` (what `build_csr` writes is read back exactly) | Proved | `spec/lemmas/Csr.antt`, `spec/lemmas/Ir.antt` |
+| OpenSSL 3.5.5 builds the same root, intermediate and leaf TBS, and the same CRI, octet for octet | Tested only | `tests/offline_chain.py` |
+| `split` agrees with an independent reading; OpenSSL's ML-DSA verification accepts the signature over exactly B's span and refuses the span plus one octet; refusals of trailing octets, parameters present, unused bits, wrong signature length, non-minimal and indefinite lengths, 8,193 octets | Tested only | `tests/spans.py` |
+| The decoder on B's and OpenSSL's certificates, and field-level refusals beyond re-encoding (serials, DEFAULT FALSE written, duplicate and unknown extensions, OID components, KU unused bits, key lengths, parameters, CN type and length, 1969, GeneralizedTime, version) | Tested only | `tests/decode.py` |
+
+### Issuance
+
+| Claim | Status | Where |
+|---|---|---|
+| `prepare_root`, `prepare_intermediate`, `prepare_leaf_tbs`: the TBS of the role model with the token's serial and issuer; refused exactly when the token is another issuer's (`WrongIssuer`), the run-id is not 16 lower-case hex octets (`RunId`; the preparers take raw `[u8; 16]` and check it), the leaf's name is not canonical (`Name`), the root's token is not serial 1 (`Serial`), or the window is empty or not UTCTime-representable (`Validity`); every `Ok` is `wf_tbs` of its model; `PreparedCertificate` keeps "its TBS encodes a well-formed model" | Proved | `x509/src/issue.rt` |
+| Serial tokens from one counter: strictly increasing from 1, `take` is `None` exactly from 2^63, carrying their issuer id; `IssuerIds::issuer` gives fresh ids, each with one counter | Proved | `x509/src/issue.rt` |
+| One `IssuerIds` per process (`IssuerIds::take` succeeds once) | Tested only (a run fact, as F-CR1) | `tests/protocol.py` |
+| `bootstrap_prepare`: the next two ids for root and intermediate; root serials 1 and 2, the `cat.test` leaf at the intermediate's serial 1, the intermediate's counter returned at 2; each TBS its role model's; refusals exact, ids untouched | Proved | `x509/src/issue.rt` |
+| `prepare_leaf` (I2) from a `VerifiedCsr`: the TBS is `leaf_model` with the CSR's key and name; its extension list is always `leaf_exts name issuer_key_id` (cA FALSE, digitalSignature), whatever the CSR requested (`no_ca`) | Proved | `pki/src/leaf.rt` |
+| `assemble`: the DER is `encode_cert p.tbs 87 sig`, given the caller's `ok` Sign/CertIssue entry over exactly that TBS under the issuer key (I2's `requires`, a proved caller obligation); `IssuedCertificate` keeps the whole prepared certificate | Proved | `pki/src/lib.rt` |
+| `issue_by_root`, `issue_by_intermediate`: one signing through I1 and the assembly; the log gains exactly the Sign entry at the recorded index; `LogFull` exactly at capacity, log unchanged; any other signing error appends exactly the one unsuccessful entry; no refusal after a successful signing. O1: M is the TBS, the key role-typed; O2 proved above the wrapper; O3 given H-MLDSA-SIGN | Proved, given H-MLDSA-SIGN | `pki/src/lib.rt` |
+| `build_csr`: a canonical name (`Name` exactly otherwise, log unchanged); `Ok d` is `encode_csr (encode_cri k true dns) t` for the `t` of the one `ok` CsrSelf Sign entry over exactly that CRI, `read_csr d ≡ Some (cri, t, k, true, dns)` (so `Accepts`), `length d ≤ 5,617`; error framing as above | Proved, given H-MLDSA-SIGN | `pki/src/lib.rt` |
+| B's root (87), intermediate (87), leaves (65) and CSR made by the proved driver through I1 are accepted by OpenSSL 3.5.5 (`x509 -text`, `verify -x509_strict -purpose sslserver -verify_hostname`, `req -verify`); their keys equal OpenSSL's ML-DSA KeyGen of the same seeds | Tested only | `tests/i1_chain.py`, `testdata/chain2/` |
+| The CA side of a finalize: an OpenSSL CSR with a fresh key → `verify_csr` → `prepare_leaf` → `issue_by_intermediate`; OpenSSL verifies the leaf; the key is the CSR's, the extensions the profile's; CA requests and other names refused | Tested only | `tests/issue.py` |
+
+### Verification and validation
+
+| Claim | Status | Where |
+|---|---|---|
 | `check_csr` equals the CSR twin's check, every structural refusal kind in order | Proved | `csr/src/lib.rt` |
-| `assemble`: the DER is `encode_cert p.tbs 87 sig`, given the caller's `ok` Sign/CertIssue entry over exactly that TBS under the issuer key (I2's `requires`). O1: the precondition names the TBS as M and the issuer key; O2: the precondition is the caller's proved obligation (`issue_by_*` discharge it from the wrapper's suffix); O3: H-MLDSA-SIGN when the entry is read as a signature | Proved | `pki/src/lib.rt` |
-| `issue_by_root`, `issue_by_intermediate`: one signing through I1 and the assembled certificate (`IssuedCertificate` keeps the whole prepared certificate); the log gains exactly that entry, at the recorded index; `LogFull` exactly at capacity with the log unchanged, any other signing error with exactly the one unsuccessful Sign entry, and no refusal after a successful signing (B-R2 finding 6). O1 proved (the wrapper builds M from the TBS; role-typed key); O2 proved; O3 **Proved, given H-MLDSA-SIGN**; inside the wrapper the bridge H-WRAP-SIGN (shared crate: **Tested only**, independent review Open). The binding of the signing key to the `IssuerInfo` the TBS was prepared under is B-CR6 (Open) | Proved, given H-MLDSA-SIGN | `pki/src/lib.rt` |
-| Every CSR `build_csr` writes is at most 8,192 octets (`csr-cap`) | Proved | `spec/lemmas/Ir.antt` |
-| `build_csr`: takes a canonical name (`BuildError::Name` exactly otherwise, log unchanged); on `Ok d`, `d ≡ encode_csr (encode_cri k true dns) t` for the `t` of the one `ok` CsrSelf Sign entry appended over exactly that CRI, `read_csr d ≡ Some (cri, t, k, true, dns)` (so `Accepts d`, and its key and name are `k` and `dns`), and `length d ≤ 5,617`; error paths: `LogFull` exactly at capacity with the log unchanged, any other signing error with exactly the one unsuccessful Sign entry (B-R2 findings 1, 6, 16). O1/O2 proved; O3 **Proved, given H-MLDSA-SIGN** | Proved, given H-MLDSA-SIGN | `pki/src/lib.rt`, `spec/lemmas/Ir.antt` |
-| `check_enrolled(&ValidatedPeer, expected_der, &Public65)`: true exactly when the validated peer's leaf DER and key are the expected ones (I2); called by the driver after validation | Proved | `validate/src/lib.rt` |
-| The offline mixed chain (root and intermediate ML-DSA-87, leaves ML-DSA-65) and CSR made by the proved driver through I1 are accepted by OpenSSL 3.5.5 (`x509 -text`, `verify -x509_strict -purpose sslserver -verify_hostname`, `req -verify`); its keys equal OpenSSL's ML-DSA KeyGen of the same seeds | Tested only | `tests/i1_chain.py`, `testdata/chain2/` |
-| OpenSSL 3.5.5 builds the same root, intermediate and leaf TBS, and the same CRI, octet for octet, from a configuration of PLAN §3 | Tested only | `tests/offline_chain.py`, `testdata/chain1/` |
-| `split` agrees with an independent reading, and OpenSSL's ML-DSA verification accepts the signature over exactly B's span (and refuses it over the span plus one octet), for B's and OpenSSL's certificates and CSRs; refusals of trailing octets, parameters present, unused bits, wrong signature length, non-minimal and indefinite lengths, and the 8,192/8,193 boundary | Tested only | `tests/spans.py` |
-| `check_path` is two-sided against `path_check` (the first failing kind: ChainShape, Malformed, Algorithm, Extensions, CaConstraints, WrongAnchor, Linkage, Expired, WrongName; an unknown, duplicate or ill-formed extension is `Extensions`, B-R2 finding 9), and on success gives each certificate's TBS span, signature and key as decoded; issuers are never empty (finding 13); EKU any non-empty list of purposes (finding 8) | Proved | `decode/src/lib.rt`, `spec/specs/Path.antt`, `spec/lemmas/DecodeCore.antt` |
-| `validate_server` (I2 with W0-D2-1): `ChainShape` first; each structural kind exactly when `path_check` gives it, log unchanged; otherwise exactly one of the five framings (`LogFull` at no slot; `BadSignature` at e0; `LogFull` after e0 with one slot; `BadSignature` at e1; `Ok` with `[e0 true, e1 true]`), with e0 = (Verify, CertIssue, anchor key, intermediate's TBS span, its signature) and e1 = (Verify, CertIssue, intermediate's key, leaf's TBS span, its signature); `Ok p` gives the leaf and intermediate DER, the leaf's decoded key and validity, the identity (`≡ expected`), SHA-384 of the anchor's SPKI and the entries' indices, and every `ValidatedPeer` carries these facts as its invariant (`PeerOk`, B-R2 finding 3); `anchor_from_root` requires an ML-DSA-87 key and a non-empty subject. O1 proved (messages are the decoded spans; keys are the anchor's and the decoded intermediate's); O2 proved (Ok only with both `ok` entries appended in this call); O3 **Proved, given H-MLDSA-VERIFY**; inside the wrapper the bridge H-WRAP-VERIFY (shared crate: **Tested only**, independent review Open) | Proved, given H-MLDSA-VERIFY | `validate/src/lib.rt`, `validate/specs/Lib.antt` |
-| `verify_csr` over I1: structural refusals (in order) with the log unchanged; `LogFull` distinct, log unchanged; with room, exactly one CsrSelf Verify entry over exactly the CSR's key, CRI span and signature, and `Ok` iff its ok bit (no hidden refusal); `Ok` carries the DER, the key, the order's name and the entry's index, and every `VerifiedCsr` carries `read_csr der ≡ Some p` with its key and name as invariant (B-R2 finding 3). O1 proved (the wrapper's M is the CRI span; key from the CSR); O2 proved; O3 **Proved, given H-MLDSA-VERIFY**; inside the wrapper the bridge H-WRAP-VERIFY (shared crate: **Tested only**, independent review Open) | Proved, given H-MLDSA-VERIFY | `csr/src/lib.rt`, `csr/lemmas/Check.antt` |
-| CSR twin: `decode_cri` exact and complete (`decode_cri (encode_cri k b n) ≡ Some (k, b, n)`); the key at offset 31 | Proved | `spec/lemmas/Csr.antt` |
-| `verify_csr` on B's and OpenSSL's CSRs, and refusals with their kinds: other name, prohibited key, changed signature or key, trailing octet, truncation, non-minimal length, parameters present (signature and SPKI), unused bits, CA or keyUsage requested, non-empty subject, two names, upper case, wildcard, A-label, numeric TLD, 64-octet label, iPAddress, ML-DSA-87 key | Tested only | `tests/csr.py` |
-| The issuance-to-validation round trip, **structural half**: the generated intermediate and leaf certificates (prepared at independent times) (any ML-DSA-87-length signatures) pass `path_check` under the root's anchor, for the leaf's canonical name, at any time inside both validities (`path-ok`, `chain-ok`) | Proved | `spec/lemmas/ChainOk.antt` |
-| I-R (B's part): the root's TBS never meets the intermediate role; the generated intermediate decodes to its own model and key | Proved | `spec/lemmas/Ir.antt` |
-| The issuance-to-validation round trip through `validate_server` (`round-trip`): every chain from `prepare_intermediate` and `prepare_leaf_tbs`, each prepared at its own time (any ML-DSA-87-length signatures) passes `validate_server`'s structural check under the root's anchor, for the leaf's canonical name, at any time inside both validities; its `signed` clause then gives, with room for two entries, `Ok` exactly when both appended Verify entries are `ok`. Completeness also needs H-MLDSA-VERIFY on signatures that `sign_tbs_*` made (correctness of ML-DSA), which is the programme's O3 | Proved (structure and framing); `Ok` for genuine signatures **given H-MLDSA-SIGN and H-MLDSA-VERIFY** | `validate/lemmas/RoundTrip.antt`, `spec/lemmas/ChainOk.antt`, `validate/src/lib.rt` |
+| `verify_csr`: structural refusals with the log unchanged; `LogFull` distinct, log unchanged; with room, exactly one CsrSelf Verify entry over exactly the CSR's key, CRI span and signature, and `Ok` iff its ok bit; every `VerifiedCsr` carries `read_csr der ≡ Some p` with its key and canonical name. O1, O2 proved; O3 given H-MLDSA-VERIFY | Proved, given H-MLDSA-VERIFY | `csr/` |
+| `check_path` is two-sided against `path_check` (first failing kind: Malformed, Algorithm, Extensions, CaConstraints, WrongAnchor, Linkage, Expired, WrongName; `ChainShape` is `validate_server`'s, before these); unknown or duplicate extensions are `Extensions`; issuers non-empty; EKU any non-empty list containing serverAuth | Proved | `decode/src/lib.rt`, `spec/specs/Path.antt`, `spec/lemmas/DecodeCore.antt` |
+| `validate_server` (I2 with W0-D2-1): `ChainShape`, then each structural kind with the log unchanged, then exactly one of the five framings, with e0 = (anchor key, intermediate's TBS span, its signature) and e1 = (intermediate's decoded key, leaf's TBS span, its signature); `Ok p` gives both DERs, the leaf's decoded key and validity, identity = expected, SHA-384 of the anchor's SPKI and indices (n, n + 1). O1, O2 proved; O3 given H-MLDSA-VERIFY | Proved, given H-MLDSA-VERIFY | `validate/` |
+| Every `ValidatedPeer` carries `PeerOk` (its DERs pass the path check for its identity under some anchor and time, with `peer_ok`); `anchor_from_root` needs an ML-DSA-87 key and a non-empty subject; `check_enrolled(&ValidatedPeer, der, &Public65)` is exactly DER and key equality | Proved | `validate/` |
+| Issuance-to-validation, structural: every chain from `prepare_intermediate` and `prepare_leaf_tbs`, each at its own time, with any ML-DSA-87-length signatures, passes `validate_server`'s structural check under the root's anchor, for the leaf's canonical name, at any time inside both validities, under the role-model premises (`round-trip`, `path-ok`, `chain-ok`); I-R: the root's TBS never meets the intermediate role, and the intermediate decodes to its own key | Proved | `validate/lemmas/RoundTrip.antt`, `spec/lemmas/ChainOk.antt`, `spec/lemmas/Ir.antt` |
+| **M3, the programme's first milestone.** B's `validate_server` accepts B's chain made through I1, an OpenSSL-generated conforming chain, and OpenSSL's default-recipe chain with the leaf SKI suppressed (random 20-octet serials, SHA-1 identifiers, OpenSSL's order); refusals with their exact kinds (validity, names, anchors, signatures at e0 and e1, SAN shape and criticality, EKU, CA bits, AKI ≠ SKI, leaf SKI, subject, issuer, algorithms, 1- and 3-certificate chains, unknown critical extension, IP SAN, root as intermediate); the five W0-D2-1 framings at the log's capacity; the peer's fields; `check_enrolled` | Tested only | `tests/validate.py` |
+| `verify_csr` on B's and OpenSSL's CSRs, every refusal kind, and its framing at capacity | Tested only | `tests/csr.py` |
 
-**Hypotheses relied on** (rattle-http THEOREM.md ledger): H-MLDSA-SIGN, H-MLDSA-VERIFY,
-H-MLDSA-KEYGEN (key generation in the driver); the bridges H-WRAP-SIGN, H-WRAP-VERIFY and
-H-WRAP-KEYGEN, whose status in the shared crate is **Tested only** with independent review Open
-(rattle-http `shared/README.md`); SHA-384 is proved in rattle-sha2. The log equations above the
-wrappers are proved unconditionally; reading an `ok` entry as "ML-DSA accepts / produced this
-signature" is what needs H-WRAP-* and H-MLDSA-*.
+### Open
 
-## Test counts (revision of this README; driver SHA-256 in docs/HANDOFF.md)
+| Obligation | First goal and file |
+|---|---|
+| Issuer binding (B-CR6, Astra B-R3 finding 1): the signing key is the key whose identifier the `IssuerInfo` of the preparation carries, and the preparation's role matches the signer | `IssuerInfo` with the issuer's public key and role; `issue_by_*` requiring them (`x509/src/issue.rt`, `pki/src/lib.rt`) — in progress at hand-off, see `docs/REVIEWS.md` "B-R3" |
+| Durable invariants as strong as the constructors: `PreparedCertificate` with its role-model equation; `PeerOk` with the anchor's SPKI tied to its key (the log entries stay operation-specific in `Framed`) | `x509/src/issue.rt`, `validate/specs/Lib.antt` |
+| Refusal categories for arbitrary inputs: an unsupported algorithm identifier as `Algorithm`, a malformed extension OID as `Malformed`, an absent extensions field as `Extensions` (B-R3 finding 4) | `spec/specs/Decode.antt`, `spec/specs/Path.antt` |
+| The round trip over the Rattle producers (preparation, `issue_by_*`, `anchor_from_root`, `validate_server` with room and `ok` entries) as one theorem; `prepare_leaf`'s `Ok → wf_tbs` | `validate/lemmas/RoundTrip.antt` |
+| I0 types at the API surface (`DnsName`, `Public65`/`Public87` in place of bytes) | every public signature |
+| Profile decisions: B-CR1..B-CR8 (rattle-http WORKSTREAMS.md) | orchestrator |
 
-`offline_chain` 21, `i1_chain` 19, `spans` 48, `csr` 34, `decode` 38, `validate` 51, `issue` 8,
-`protocol` 12: 231 checks, all passing, against OpenSSL 3.5.5. Planted bugs: `docs/PROOFS.md`
-(every mandatory B and crypto-consumer plant is caught by proof).
+## Test counts
+
+`offline_chain` 21, `i1_chain` 19, `spans` 48, `csr` 34, `decode` 38, `validate` 58, `issue` 8,
+`protocol` 13: 239 checks, all passing against OpenSSL 3.5.5 at the revision in
+`docs/HANDOFF.md`. Planted bugs and their outcomes, implementation and twin separately:
+`docs/PROOFS.md`.
 
 ## What is not claimed
 
 - No general X.509, PKCS#10 or DER conformance: only PROFILE.md's subset; input outside it is
   refused. Names are compared byte for byte (PROFILE.md deviation 3). No revocation.
-- Validity is limited to 1970–2049 (UTCTime years 1950–1969 refused; proposed D-X3) and CN
-  values to printable ASCII of at most 64 octets (proposed D-X4).
+- Accepted-input restrictions pending profile decisions (B-CR2, B-CR7): validity 1970–2049
+  (UTCTime years 1950–1969 refused), CN values UTF8String of printable ASCII, at most 64 octets,
+  20-octet key identifiers, pathLen below 128, one-octet keyUsage. The validator's acceptance is
+  exact only within these.
 - OpenSSL 3.5.5 refuses a certificate at exactly its notAfter second (RFC 5280: inclusive); B's
   validator is inclusive. A measured peer behaviour, not a claim about OpenSSL.
 - Signatures in `testdata/chain1/` are OpenSSL's (pre-I1 external signer); `chain2/` is B's
