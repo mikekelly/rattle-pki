@@ -162,9 +162,13 @@ V3 = [ 160, 3, 2, 1, 2 ]
 abbrev pub validity : ℕ → ℕ → List ℕ
 validity nb na = seq (tlv 23 (utc nb) ++ tlv 23 (utc na))
 
--- RFC 5280 §4.1's order; no unique identifiers; extensions [3] EXPLICIT.
+-- The TBSCertificate of its fields, with the extensions already encoded: RFC 5280 §4.1's
+-- order; no unique identifiers; extensions [3] EXPLICIT.
+abbrev pub tbs_of : List ℕ → ℕ → List ℕ → ℕ → ℕ → List ℕ → ℕ → List ℕ → List ℕ → List ℕ
+tbs_of serial sig_alg issuer nb na subject key_alg key exts = seq (V3 ++ tlv 2 serial ++ alg_id sig_alg ++ issuer ++ validity nb na ++ subject ++ spki key_alg key ++ tlv 163 (seq exts))
+
 abbrev pub encode_tbs : Tbs → List ℕ
-encode_tbs m = seq (V3 ++ tlv 2 m.serial ++ alg_id m.sig_alg ++ m.issuer ++ validity m.not_before m.not_after ++ m.subject ++ spki m.key_alg m.key ++ tlv 163 (seq (encode_exts m.exts)))
+encode_tbs m = tbs_of m.serial m.sig_alg m.issuer m.not_before m.not_after m.subject m.key_alg m.key (encode_exts m.exts)
 
 -- Certificate (§4.1.1): the TBS's own octets, the algorithm and the signature's BIT STRING.
 abbrev pub encode_cert : List ℕ → ℕ → List ℕ → List ℕ
@@ -213,3 +217,39 @@ leaf_nb now = now - 60
 
 abbrev pub leaf_na : IssuerInfo → ℕ → ℕ
 leaf_na issuer now = min (now + 86400) issuer.not_after
+
+-- The issuer's information for a root, as the intermediate's prepare sees it.
+abbrev pub info : List ℕ → List ℕ → ℕ → ℕ → IssuerInfo
+info n k nb na = record { name = n; key_id = k; not_before = nb; not_after = na }
+
+-- The extension lists of the three roles, encoded.
+abbrev pub root_exts : List ℕ → List ℕ
+root_exts key = encode_exts (bc_ca 1 ∷ (KU_CA ∷ (ski_ext (ski key) ∷ [])))
+
+abbrev pub int_exts : List ℕ → List ℕ → List ℕ
+int_exts key root_id = encode_exts (bc_ca 0 ∷ (KU_CA ∷ (ski_ext (ski key) ∷ (aki_ext root_id ∷ []))))
+
+abbrev pub leaf_exts : List ℕ → List ℕ → List ℕ
+leaf_exts dns int_id = encode_exts (BC_LEAF ∷ (KU_LEAF ∷ (EKU_SERVER ∷ (san_ext dns ∷ (aki_ext int_id ∷ [])))))
+
+-- ── Splitting a signed envelope ─────────────────────────────────────────────────────────────
+
+-- Whether two octet strings are equal.
+abbrev pub same : List ℕ → List ℕ → Bool
+same [] [] = true
+same [] (_ ∷ _) = false
+same (_ ∷ _) [] = false
+same (x ∷ xs) (y ∷ ys) = eqb x y && same xs ys
+
+-- The parameter set of an AlgorithmIdentifier's contents (the octets inside its SEQUENCE):
+-- 65 or 87, or 0 for anything else, parameters included.
+abbrev pub alg_of : List ℕ → ℕ
+alg_of c = cond (same c (tlv 6 OID_MLDSA65)) 65 (cond (same c (tlv 6 OID_MLDSA87)) 87 0)
+
+-- The ML-DSA signature length of a parameter set (FIPS 204 Table 2).
+abbrev pub sig_len : ℕ → ℕ
+sig_len a = cond (eqb a 65) 3309 (cond (eqb a 87) 4627 0)
+
+-- The largest certificate or CSR accepted (rattle-http PROFILE.md "Size limits").
+abbrev pub DER_CAP : ℕ
+DER_CAP = 8192

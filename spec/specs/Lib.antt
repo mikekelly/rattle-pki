@@ -1,1 +1,4 @@
 pub mod X509
+pub use Rattle.pki_spec.specs.X509 as X509
+pub mod Envelope
+pub use Rattle.pki_spec.specs.Envelope as Envelope

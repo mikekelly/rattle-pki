@@ -1,0 +1,46 @@
+-- The signed envelope shared by Certificate (RFC 5280 §4.1.1) and CertificationRequest
+-- (RFC 2986 §4.2): SEQUENCE { the signed object, AlgorithmIdentifier, BIT STRING }, read
+-- exactly. `envelope d ≡ Some (t, a, s)` says that d is, octet for octet, the DER SEQUENCE of
+-- t (one whole SEQUENCE TLV: the signed span, tag and length included), the ML-DSA-a
+-- AlgorithmIdentifier with parameters absent, and a BIT STRING with no unused bits holding the
+-- sig_len a octets s; that nothing follows; and that d is at most DER_CAP octets.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take,
+    true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.pki_der.specs.Der use read_tlv, tlv
+from Rattle.pki_spec.specs.X509 use DER_CAP, alg_of, sig_len
+
+-- Whether a list is empty.
+abbrev pub is_nil : List ℕ → Bool
+is_nil [] = true
+is_nil (_ ∷ _) = false
+
+-- The BIT STRING's contents: the unused-bits octet 0, then exactly sig_len a octets.
+abbrev pub env_bits : List ℕ → ℕ → List ℕ → Option (List ℕ × ℕ × List ℕ)
+env_bits _ _ [] = None
+env_bits t a (u ∷ s) = cond (eqb u 0 && eqb (length s) (sig_len a)) (Some (t, a, s)) None
+
+-- The BIT STRING, last.
+abbrev pub env_sig : List ℕ → ℕ → Option (ℕ × List ℕ × List ℕ) → Option (List ℕ × ℕ × List ℕ)
+env_sig _ _ None = None
+env_sig t a (Some x) = cond (eqb x.0 3 && is_nil x.2) (env_bits t a x.1) None
+
+-- The AlgorithmIdentifier: ML-DSA-65 or ML-DSA-87, nothing else.
+abbrev pub env_alg : List ℕ → Option (ℕ × List ℕ × List ℕ) → Option (List ℕ × ℕ × List ℕ)
+env_alg _ None = None
+env_alg t (Some x) = cond (eqb x.0 48 && not (eqb (alg_of x.1) 0)) (env_sig t (alg_of x.1) (read_tlv x.2)) None
+
+-- The signed object: one SEQUENCE TLV, kept whole.
+abbrev pub env_first : Option (ℕ × List ℕ × List ℕ) → Option (List ℕ × ℕ × List ℕ)
+env_first None = None
+env_first (Some x) = cond (eqb x.0 48) (env_alg (tlv 48 x.1) (read_tlv x.2)) None
+
+-- The outer SEQUENCE, which must be all of the input.
+abbrev pub env_outer : Option (ℕ × List ℕ × List ℕ) → Option (List ℕ × ℕ × List ℕ)
+env_outer None = None
+env_outer (Some x) = cond (eqb x.0 48 && is_nil x.2) (env_first (read_tlv x.1)) None
+
+abbrev pub envelope : List ℕ → Option (List ℕ × ℕ × List ℕ)
+envelope d = cond (leb (length d) DER_CAP) (env_outer (read_tlv d)) None
