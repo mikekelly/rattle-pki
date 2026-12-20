@@ -64,3 +64,12 @@ same_wide = record {
 
 abbrev pub encode_exts-size : slice-RefSlice-Value ExtOut-Value → ℕ
 encode_exts-size s = length s.now
+
+abbrev pub present-size : slice-RefSlice-Value ℕ → Bool → slice-RefSlice-Value ExtOut-Value → ℕ
+present-size _ _ s = length s.now
+
+abbrev pub value_of-size : slice-RefSlice-Value ℕ → slice-RefSlice-Value ExtOut-Value → ℕ
+value_of-size _ s = length s.now
+
+abbrev pub mem-size : slice-RefSlice-Value ℕ → slice-RefSlice-Value (vec-Vec-Value ℕ alloc-Global-Value) → ℕ
+mem-size _ s = length s.now

@@ -1,0 +1,127 @@
+-- The I0 refinement obligation (docs/PLAN.md §1 "I0 stand-ins"): this crate's DNS twin
+-- (specs/Dns.antt) agrees with the shared crate's (rattle_http_shared specs/Dns.antt) on every
+-- input, so B's contracts read the same with I0's `DnsName`.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+from std.List use append-nil, append_assoc
+from native.List use get_elem?
+from Rattle.pki_dns.specs.Dns use
+    XN, all_digits, all_labels_ok, all_ldh, canonical, digit, ends_hyphen, from_wire, label_ok, labels_ok,
+    last_label, ldh, low, lower, push, split, starts_with
+use Rattle.rattle_http_shared.specs.Dns as sh
+
+-- ── Octets ──────────────────────────────────────────────────────────────────────────────────
+
+pub ldh-agree : (c : ℕ) → ldh c ≡ sh.is_ldh c
+ldh-agree c = grind
+
+pub all_ldh-agree : (l : List ℕ) → all_ldh l ≡ sh.all sh.is_ldh l
+all_ldh-agree [] = refl
+all_ldh-agree (c ∷ cs) = grind (ldh-agree c, all_ldh-agree cs)
+
+pub all_digits-agree : (l : List ℕ) → all_digits l ≡ sh.all sh.is_digit l
+all_digits-agree [] = refl
+all_digits-agree (c ∷ cs) = grind (all_digits-agree cs)
+
+-- ── Labels ──────────────────────────────────────────────────────────────────────────────────
+
+pub ends-agree : (c : ℕ) (cs : List ℕ) → ends_hyphen (c ∷ cs) ≡ sh.is_at (c ∷ cs) (length cs) 45
+ends-agree c [] = grind
+ends-agree c (d ∷ ds) = ends-agree d ds
+
+pub xn-agree : (l : List ℕ) → starts_with XN l ≡ (sh.is_at l 0 120 && (sh.is_at l 1 110 && (sh.is_at l 2 45 && sh.is_at l 3 45)))
+xn-agree [] = refl
+xn-agree (a ∷ []) = grind
+xn-agree (a ∷ (b ∷ [])) = grind
+xn-agree (a ∷ (b ∷ (c ∷ []))) = grind
+xn-agree (a ∷ (b ∷ (c ∷ (d ∷ r)))) = grind
+
+pub label_ok-agree : (l : List ℕ) → label_ok l ≡ sh.label_ok l
+label_ok-agree [] = refl
+label_ok-agree (c ∷ cs) =
+    let e : length (c ∷ cs) - 1 ≡ length cs = omega in
+    let en : sh.is_at (c ∷ cs) (length (c ∷ cs) - 1) 45 ≡ ends_hyphen (c ∷ cs) =
+        ap (λ k. sh.is_at (c ∷ cs) k 45) e ∙ sym (ends-agree c cs) in
+    grind (all_ldh-agree (c ∷ cs), en, xn-agree (c ∷ cs))
+
+-- ── Splitting ───────────────────────────────────────────────────────────────────────────────
+
+-- cur joined to the front of the first label.
+abbrev pub prep : List ℕ → List (List ℕ) → List (List ℕ)
+prep cur [] = [ cur ]
+prep cur (l ∷ ls) = (cur ++ l) ∷ ls
+
+pub prep-push : (cur : List ℕ) (c : ℕ) (s : List (List ℕ)) → prep cur (push c s) ≡ prep (cur ++ [ c ]) s
+prep-push cur c [] = refl
+prep-push cur c (l ∷ ls) = ap (λ u. u ∷ ls) (sym (append_assoc cur [ c ] l))
+
+pub prep-nil : (b : List ℕ) → prep [] (split b) ≡ split b
+prep-nil [] = refl
+prep-nil (c ∷ cs) = go (eqb 46 c) refl
+  where
+    go : (x : Bool) → eqb 46 c ≡ x → prep [] (split (c ∷ cs)) ≡ split (c ∷ cs)
+    go true q = rw q refl
+    go false q = rw q (go2 (split cs))
+      where
+        go2 : (s : List (List ℕ)) → prep [] (push c s) ≡ push c s
+        go2 [] = refl
+        go2 (l ∷ ls) = refl
+
+pub split_from-split : (cur b : List ℕ) → sh.split_from cur b ≡ prep cur (split b)
+split_from-split cur [] = ap (λ u. [ u ]) (sym (append-nil cur))
+split_from-split cur (c ∷ cs) =
+    go (eqb 46 c) refl (split_from-split [] cs) (split_from-split (cur ++ [ c ]) cs)
+  where
+    go : (x : Bool) → eqb 46 c ≡ x → sh.split_from [] cs ≡ prep [] (split cs)
+        → sh.split_from (cur ++ [ c ]) cs ≡ prep (cur ++ [ c ]) (split cs)
+        → sh.split_from cur (c ∷ cs) ≡ prep cur (split (c ∷ cs))
+    go true q ih1 ih2 =
+        let q2 : eqb c 46 ≡ true = grind (q) in
+        rw (q, q2) (ap (λ u. cur ∷ u) (ih1 ∙ prep-nil cs) ∙ ap (λ u. u ∷ split cs) (sym (append-nil cur)))
+    go false q ih1 ih2 =
+        let q2 : eqb c 46 ≡ false = grind (q) in
+        rw (q, q2) (ih2 ∙ sym (prep-push cur c (split cs)))
+
+pub labels-agree : (b : List ℕ) → sh.labels b ≡ split b
+labels-agree b = split_from-split [] b ∙ prep-nil b
+
+-- ── Names ───────────────────────────────────────────────────────────────────────────────────
+
+pub labels_ok-agree : (ls : List (List ℕ)) → sh.labels_ok ls ≡ all_labels_ok ls
+labels_ok-agree [] = refl
+labels_ok-agree (l ∷ ls) = grind (label_ok-agree l, labels_ok-agree ls)
+
+pub last-agree : (ls : List (List ℕ)) → sh.last_label ls ≡ last_label ls
+last-agree [] = refl
+last-agree (l ∷ []) = refl
+last-agree (l ∷ (m ∷ ms)) =
+    let e : length (l ∷ (m ∷ ms)) - 1 ≡ suc (length (m ∷ ms) - 1) = omega in
+    let g : get_elem? (l ∷ (m ∷ ms)) (length (l ∷ (m ∷ ms)) - 1) ≡ get_elem? (m ∷ ms) (length (m ∷ ms) - 1) =
+        ap (get_elem? (l ∷ (m ∷ ms))) e in
+    ap (λ o. elim o as (λ _. List ℕ) [ None ↦ [] | Some x ↦ x ]) g ∙ last-agree (m ∷ ms)
+
+-- The shared crate's `canonical` is this crate's.
+pub canonical-agree : (b : List ℕ) → canonical b ≡ sh.canonical b
+canonical-agree b =
+    let L = labels-agree b in
+    let ok : sh.labels_ok (sh.labels b) ≡ all_labels_ok (split b) = ap sh.labels_ok L ∙ labels_ok-agree (split b) in
+    let ln : length (sh.labels b) ≡ length (split b) = ap length L in
+    let la : sh.all sh.is_digit (sh.last_label (sh.labels b)) ≡ all_digits (last_label (split b)) =
+        ap (λ u. sh.all sh.is_digit (sh.last_label u)) L ∙ ap (sh.all sh.is_digit) (last-agree (split b))
+        ∙ sym (all_digits-agree (last_label (split b))) in
+    grind (ok, ln, la)
+
+pub lower-agree : (b : List ℕ) → lower b ≡ sh.lowered b
+lower-agree [] = refl
+lower-agree (c ∷ cs) = ap (λ u. low c ∷ u) (lower-agree cs)
+
+-- `from_wire` is the shared crate's `dns_name_from_wire` model.
+pub from_wire-agree : (b : List ℕ)
+    → from_wire b ≡ cond (sh.canonical (sh.lowered b)) (Some (sh.lowered b)) None
+from_wire-agree b =
+    ap (λ u. cond (canonical u) (Some u) None) (lower-agree b) ∙ ap (λ x. cond x (Some (sh.lowered b)) None) (canonical-agree (sh.lowered b))

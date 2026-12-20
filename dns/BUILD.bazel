@@ -4,6 +4,10 @@ load("@rattle//bazel:rules.bzl", "rattle_library")
 # (specs/Dns.antt), `canonical` and `from_wire`. The local stand-in for I0's DnsName.
 rattle_library(
     name = "pki_dns",
-    deps = ["@rattle//library/std"],
+    deps = [
+        "@rattle//library/std",
+        # specs only: lemmas/Shared.antt proves this twin equal to the shared crate's.
+        "@rattle_http_shared//rattle_http_shared",
+    ],
     visibility = ["//visibility:public"],
 )

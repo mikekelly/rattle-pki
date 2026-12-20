@@ -4,7 +4,9 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
 from std.List use append-nil, append_assoc
 from std.Path use ◌∙◌
-from Rattle.pki_decode.crate.needs use decode_cert-returns-goal, same_rev-returns-goal
+from Rattle.pki_decode.crate.needs use decode_cert-returns-goal, eku_server-returns-goal, same_rev-returns-goal, san_one-returns-goal
+from Rattle.pki_spec.specs.Path use algs_ok, ca_ok, eku_server, links_ok, name_ok_for, san_one, sets_ok, times_ok
+from Rattle.pki_decode.crate.needs use check_algs-returns-goal, check_ca-returns-goal, check_links-returns-goal, check_name-returns-goal, check_sets-returns-goal, check_times-returns-goal
 from std.Path use ap, sym
 from Rattle.pki_span.specs use lift_split
 from RattleGenerated.Prelude use List, None, Some, cond, drop, eqb, false, take, true, ℕ, inl, inr, ◌-◌, ◌≡◌
@@ -58,3 +60,35 @@ decode_cert-returns known =
             ]
         ]
     ]
+
+pub eku_server-returns {𝓁} : eku_server-returns-goal {𝓁}
+unfolding eku_server
+eku_server-returns known = grind_qf
+
+pub san_one-returns {𝓁} : san_one-returns-goal {𝓁}
+unfolding san_one
+san_one-returns known = grind_qf
+
+pub check_algs-returns {𝓁} : check_algs-returns-goal {𝓁}
+unfolding algs_ok
+check_algs-returns known = grind_qf
+
+pub check_sets-returns {𝓁} : check_sets-returns-goal {𝓁}
+unfolding sets_ok
+check_sets-returns known = grind_qf
+
+pub check_ca-returns {𝓁} : check_ca-returns-goal {𝓁}
+unfolding ca_ok
+check_ca-returns known = grind_qf
+
+pub check_links-returns {𝓁} : check_links-returns-goal {𝓁}
+unfolding links_ok
+check_links-returns known = grind_qf
+
+pub check_times-returns {𝓁} : check_times-returns-goal {𝓁}
+unfolding times_ok
+check_times-returns known = grind_qf
+
+pub check_name-returns {𝓁} : check_name-returns-goal {𝓁}
+unfolding name_ok_for
+check_name-returns known = grind_qf
