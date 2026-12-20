@@ -1,0 +1,24 @@
+-- Facts about the twin's tests that the code's proofs use.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from native.List use drop-length, get_elem?
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_spec.specs.X509 use same
+
+pub same-lengths : (a b : List ℕ) → length a ≢ length b → same a b ≡ false
+same-lengths [] [] h = absurd (h refl)
+same-lengths [] (_ ∷ _) _ = refl
+same-lengths (_ ∷ _) [] _ = refl
+same-lengths (x ∷ xs) (y ∷ ys) h = grind (same-lengths xs ys)
+
+pub same-step : (u b : List ℕ) (i x y : ℕ) → get_elem? u i ≡ Some x → get_elem? b i ≡ Some y
+    → same (drop i u) (drop i b) ≡ (eqb x y && same (drop (i + 1) u) (drop (i + 1) b))
+same-step u b i x y hu hb = rw (drop_next u i hu, drop_next b i hb) refl
+
+pub same-end : (u b : List ℕ) → length u ≡ length b → same (drop (length u) u) (drop (length u) b) ≡ true
+same-end u b e = rw (drop-length u, e, drop-length b) refl

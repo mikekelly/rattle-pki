@@ -1,0 +1,41 @@
+-- What the decoder's types stand for: the twin's models (Rattle.pki_spec.specs.X509).
+
+from Prim.Native.Nat use zero
+from RattleGenerated.Prelude use List, None, Option, Some, drop, length, ℕ
+from Rattle.pki_der.specs.Der use read_tag, seq
+from Rattle.pki_time.specs.Time use parse_utc
+from Rattle.pki_spec.specs.X509 use Ext, Tbs, alg_of
+from Rattle.pki_spec.specs.Decode use bind, read_exts
+
+abbrev pub mk_tbs : List ℕ → ℕ → List ℕ → ℕ → ℕ → List ℕ → ℕ → List ℕ → List Ext → Tbs
+mk_tbs s a i nb na sub ka k es = record {
+  serial = s; sig_alg = a; issuer = i; not_before = nb; not_after = na; subject = sub;
+  key_alg = ka; key = k; exts = es }
+
+-- `read_fields` of the twin, cut into stages that pass on what they have read (the same function:
+-- `read_fields-stages` in proofs/ is `refl`).
+abbrev pub fields6 : List ℕ → ℕ → List ℕ → ℕ → ℕ → List ℕ → ℕ → List ℕ → List ℕ → Option Tbs
+fields6 serial sa issuer nb na subject ka key r7 =
+    bind (read_tag 163 r7) (λ e3. bind (read_tag 48 e3.0) (λ es.
+      bind (read_exts (length es.0) es.0) (λ exts. Some (mk_tbs serial sa issuer nb na subject ka key exts))))
+
+abbrev pub fields5 : List ℕ → ℕ → List ℕ → ℕ → ℕ → List ℕ → Option Tbs
+fields5 serial sa issuer nb na r5 =
+    bind (read_tag 48 r5) (λ sub. bind (read_tag 48 sub.1) (λ sp. bind (read_tag 48 sp.0) (λ ka.
+      bind (read_tag 3 ka.1) (λ bits.
+        fields6 serial sa issuer nb na (seq sub.0) (alg_of ka.0) (drop 1 bits.0) sp.1))))
+
+abbrev pub fields4 : List ℕ → ℕ → List ℕ → List ℕ → List ℕ → Option Tbs
+fields4 serial sa issuer vc r5 =
+    bind (read_tag 23 vc) (λ u1. bind (read_tag 23 u1.1) (λ u2.
+      bind (parse_utc u1.0) (λ nb. bind (parse_utc u2.0) (λ na. fields5 serial sa issuer nb na r5))))
+
+abbrev pub fields3 : List ℕ → ℕ → List ℕ → Option Tbs
+fields3 serial sa r3 =
+    bind (read_tag 48 r3) (λ i. bind (read_tag 48 i.1) (λ v. fields4 serial sa (seq i.0) v.0 v.1))
+
+abbrev pub fields2 : List ℕ → Option Tbs
+fields2 r1 = bind (read_tag 2 r1) (λ s. bind (read_tag 48 s.1) (λ a. fields3 s.0 (alg_of a.0) a.1))
+
+abbrev pub fields1 : List ℕ → Option Tbs
+fields1 c0 = bind (read_tag 160 c0) (λ v. fields2 v.1)

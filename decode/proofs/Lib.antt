@@ -1,0 +1,10 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from std.List use append-nil, append_assoc
+from Rattle.pki_decode.crate.proofs.Support use same-end, same-lengths, same-step
+
+pub mod Support
+
+pub ruleset default_tactic = (with_elements, append-nil, append_assoc, same-lengths, same-step, same-end)

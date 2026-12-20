@@ -1,0 +1,14 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The exact X.509 decoder of rattle-pki (docs/PLAN.md §4.3): `decode_tbs` and `decode_cert`,
+# each proved equal to the twin `Rattle.pki_spec.specs.Decode`.
+rattle_library(
+    name = "pki_decode",
+    deps = [
+        "//der:pki_der",
+        "//spec:pki_spec",
+        "//time:pki_time",
+        "@rattle//library/std",
+    ],
+    visibility = ["//visibility:public"],
+)

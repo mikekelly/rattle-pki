@@ -1,0 +1,22 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.pki_decode.crate.given use same-given
+from Rattle.pki_spec.specs.X509 use same as same_octets
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleGenerated.Prelude use drop, length, ◌≡◌, ◌≤◌, ◌-◌
+from Rattle.core.crate.declarations use slice-RefSlice-Value
+
+-- The recursive readers end: the fuel goes down by one each call.
+abbrev pub read_exts-size : ℕ → slice-RefSlice-Value ℕ → ℕ
+read_exts-size f _ = f
+
+abbrev pub read_all-size : ℕ → ℕ → slice-RefSlice-Value ℕ → ℕ
+read_all-size _ f _ = f
+
+abbrev pub same {𝓁} : same-given {𝓁, _}
+same = record {
+  loop-i = λ now. (length now.a.now ≡ length now.b.now) × (now.i ≤ length now.a.now) ×
+      (same_octets now.a.now now.b.now ≡ same_octets (drop now.i now.a.now) (drop now.i now.b.now));
+  loop-i-measure = λ now. length now.a - now.i;
+}
