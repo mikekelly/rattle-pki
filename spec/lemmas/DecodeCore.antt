@@ -8,14 +8,16 @@ from RattleGenerated.Prelude use
 from std.Path use ap, subst, sym, ◌∙◌
 from std.Option use none-ne-some, some-injective
 from Rattle.pki_der.specs.Der use read_tag
-from Rattle.pki_spec.specs.X509 use DER_CAP, Tbs, encode_tbs, same
+from Rattle.pki_spec.specs.X509 use
+    DER_CAP, Ext, OID_AKI, OID_BC, OID_EKU, OID_KU, OID_SAN, OID_SKI, Tbs, encode_tbs, same
 from Rattle.pki_spec.specs.Envelope use envelope
 from Rattle.pki_time.specs.Time use T2050
 from Rattle.pki_spec.specs.Decode use
     accept_core, accept_tbs, alg_ok, bind, decode_cert, decode_cert_core, decode_tbs, decode_tbs_core,
-    exts_ok, issuer_ok, key_ok, name_ok, read_fields, serial_ok, some_exts, wf_core, wf_tbs
+    ext_oids_ok, ext_value_ok, exts_ok, issuer_ok, key_ok, name_ok, oid_ok, read_fields, serial_ok, some_exts,
+    wf_base, wf_core, wf_tbs
 from Rattle.pki_spec.specs.Path use Anchor, algs_ok, decoded_check, models_check, path_check
-from Rattle.pki_spec.specs.Lemmas.Decode use bind-some, decode_cert-exact
+from Rattle.pki_spec.specs.Lemmas.Decode use bind-some, decode_cert-exact, same-true
 from Rattle.pki_spec.specs.Lemmas.DecodeModel use wf-facts
 
 -- wf_tbs is wf_core and exts_ok (the same tests, exts_ok moved last).
@@ -23,35 +25,55 @@ bools-split : (a b c d e f g h x j : Bool)
     → (a && b && c && d && e && f && g && h && x && j) ≡ ((a && b && c && d && e && f && g && h && j) && x)
 bools-split a b c d e f g h x j = grind_qf
 
-pub wf-split : (m : Tbs) → wf_tbs m ≡ (wf_core m && exts_ok m.exts)
+pub wf-split : (m : Tbs) → wf_tbs m ≡ (wf_base m && exts_ok m.exts)
 wf-split m =
     bools-split (serial_ok m.serial) (alg_ok m.sig_alg) (issuer_ok m.issuer) (ltb m.not_before T2050)
       (ltb m.not_after T2050) (name_ok m.subject) (key_ok m.key_alg m.key) (some_exts m.exts)
       (exts_ok m.exts) (leb (length (encode_tbs m)) DER_CAP)
 
+-- A supported extension's OID is one of the six, all well formed.
+pub value-oid : (o v : List ℕ) → ext_value_ok o v ≡ true → oid_ok o ≡ true
+value-oid o v h =
+    grind only (h, same-true o OID_BC, same-true o OID_KU, same-true o OID_EKU, same-true o OID_SAN,
+      same-true o OID_SKI, same-true o OID_AKI)
+
+pub exts-oids : (es : List Ext) → exts_ok es ≡ true → ext_oids_ok es ≡ true
+exts-oids [] _ = refl
+exts-oids (e ∷ es) h =
+    let a : ext_value_ok e.oid e.value ≡ true = grind only (h) in
+    let b : exts_ok es ≡ true = grind only (h) in
+    rw (value-oid e.oid e.value a, exts-oids es b) refl
+
 -- The last step, both ways.
-acc-core : (w x s : Bool) (m m' : Tbs) → cond ((w && x) && s) (Some m) None ≡ Some m'
+acc-parts : (w s : Bool) (m m' : Tbs) → cond (w && s) (Some m) None ≡ Some m'
+    → (w ≡ true) × (s ≡ true) × (m ≡ m')
+acc-parts w s m m' h = grind
+
+acc-build : (w s : Bool) (m m' : Tbs) → w ≡ true → s ≡ true → m ≡ m'
     → cond (w && s) (Some m) None ≡ Some m'
-acc-core w x s m m' h = grind
+acc-build w s m m' hw hs e = rw (hw, hs, e) refl
 
-acc-strict : (w x s : Bool) (m m' : Tbs) → cond (w && s) (Some m) None ≡ Some m' → x ≡ true
-    → cond ((w && x) && s) (Some m) None ≡ Some m'
-acc-strict w x s m m' h e = grind
+and-parts : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
+and-parts a b h = grind
 
-acc-m : (w s : Bool) (m m' : Tbs) → cond (w && s) (Some m) None ≡ Some m' → m ≡ m'
-acc-m w s m m' h = grind
+and-build : (a b : Bool) → a ≡ true → b ≡ true → (a && b) ≡ true
+and-build a b ha hb = rw (ha, hb) refl
 
 pub accept-core-of : (b : List ℕ) (m m' : Tbs) → accept_tbs b m ≡ Some m' → accept_core b m ≡ Some m'
 accept-core-of b m m' h =
-    acc-core (wf_core m) (exts_ok m.exts) (same (encode_tbs m) b) m m'
-      (ap (λ w. cond (w && same (encode_tbs m) b) (Some m) None) (sym (wf-split m)) ∙ h)
+    let P = acc-parts (wf_tbs m) (same (encode_tbs m) b) m m' h in
+    let W = and-parts (wf_base m) (exts_ok m.exts) (sym (wf-split m) ∙ P.0) in
+    acc-build (wf_core m) (same (encode_tbs m) b) m m'
+      (and-build (wf_base m) (ext_oids_ok m.exts) W.0 (exts-oids m.exts W.1)) P.1 P.2
 
 pub accept-strict-of : (b : List ℕ) (m m' : Tbs) → accept_core b m ≡ Some m' → exts_ok m'.exts ≡ true
     → accept_tbs b m ≡ Some m'
 accept-strict-of b m m' h x =
-    let e : m ≡ m' = acc-m (wf_core m) (same (encode_tbs m) b) m m' h in
-    ap (λ w. cond (w && same (encode_tbs m) b) (Some m) None) (wf-split m)
-      ∙ acc-strict (wf_core m) (exts_ok m.exts) (same (encode_tbs m) b) m m' h (ap (λ y. exts_ok y.exts) e ∙ x)
+    let P = acc-parts (wf_core m) (same (encode_tbs m) b) m m' h in
+    let W = and-parts (wf_base m) (ext_oids_ok m.exts) P.0 in
+    let ex : exts_ok m.exts ≡ true = ap (λ y. exts_ok y.exts) P.2 ∙ x in
+    acc-build (wf_tbs m) (same (encode_tbs m) b) m m'
+      (wf-split m ∙ and-build (wf_base m) (exts_ok m.exts) W.0 ex) P.1 P.2
 
 -- The TBS and the certificate.
 pub tbs-core-of : (b : List ℕ) (m : Tbs) → decode_tbs b ≡ Some m → decode_tbs_core b ≡ Some m

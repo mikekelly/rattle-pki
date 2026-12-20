@@ -73,3 +73,6 @@ value_of-size _ s = length s.now
 
 abbrev pub mem-size : slice-RefSlice-Value ℕ → slice-RefSlice-Value (vec-Vec-Value ℕ alloc-Global-Value) → ℕ
 mem-size _ s = length s.now
+
+abbrev pub ext_oids_ok-size : slice-RefSlice-Value ExtOut-Value → ℕ
+ext_oids_ok-size s = length s.now
