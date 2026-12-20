@@ -86,14 +86,14 @@ OID_EKU, OID_SKI = bytes.fromhex("551d25"), bytes.fromhex("551d0e")
 def main():
     data = os.path.join(ROOT, "testdata")
     for f in ("chain1/root", "chain1/int", "chain1/leaf", "chain1/boot", "chain1/o-root", "chain1/o-int", "chain1/o-leaf", "chain2/root", "chain2/int", "chain2/leaf", "chain2/boot"):
-        check(decode(open(os.path.join(data, f + ".der"), "rb").read()) == "valid 00087", "accepted: " + f)
+        check(decode(open(os.path.join(data, f + ".der"), "rb").read()) == "valid 00087 00087", "accepted: " + f)
     c = Cert(open(os.path.join(data, "chain2", "leaf.der"), "rb").read())
-    check(decode(c.der()) == "valid 00087", "the test-side rebuild of the leaf is accepted (sanity)")
+    check(decode(c.der()) == "valid 00087 00087", "the test-side rebuild of the leaf is accepted (sanity)")
     # Field canonicality beyond re-encoding.
     check(decode(c.der(serial=tlv(2, b"\x00\x02"))) == "invalid", "serial with a redundant leading 00: refused")
     check(decode(c.der(serial=tlv(2, b"\x80"))) == "invalid", "negative serial: refused")
     check(decode(c.der(serial=tlv(2, b"\x00"))) == "invalid", "serial 0: refused")
-    check(decode(c.der(serial=tlv(2, b"\x01" * 20))) == "valid 00087", "a 20-octet serial: accepted (RFC 5280 §4.1.2.2)")
+    check(decode(c.der(serial=tlv(2, b"\x01" * 20))) == "valid 00087 00087", "a 20-octet serial: accepted (RFC 5280 §4.1.2.2)")
     check(decode(c.der(serial=tlv(2, b"\x01" * 21))) == "invalid", "a 21-octet serial: refused")
     eku = [e for e in c.ext_list if contents(e).startswith(tlv(6, OID_EKU))][0]
     i = c.ext_list.index(eku)
@@ -104,9 +104,9 @@ def main():
     unknown = ext(bytes.fromhex("551d20"), tlv(0x30, b""))
     check(decode(c.der(ext_list=c.ext_list + [unknown])) == "invalid", "an unknown non-critical extension (certificatePolicies): refused")
     check(decode(c.der(ext_list=c.ext_list + [ext(bytes.fromhex("551d20"), tlv(0x30, b""), critical=True)])) == "invalid", "an unknown critical extension: refused")
-    check(decode(c.der(ext_list=list(reversed(c.ext_list)))) == "valid 00087", "the leaf's extensions in another order: accepted by the decoder (sets are the path check's)")
+    check(decode(c.der(ext_list=list(reversed(c.ext_list)))) == "valid 00087 00087", "the leaf's extensions in another order: accepted by the decoder (sets are the path check's)")
     eku2 = ext(OID_EKU, tlv(0x30, tlv(6, bytes.fromhex("2b06010505070301")) + tlv(6, bytes.fromhex("2b06010505070302"))))
-    check(decode(c.der(ext_list=c.ext_list[:i] + [eku2] + c.ext_list[i + 1 :])) == "valid 00087", "an EKU with serverAuth and clientAuth: accepted")
+    check(decode(c.der(ext_list=c.ext_list[:i] + [eku2] + c.ext_list[i + 1 :])) == "valid 00087 00087", "an EKU with serverAuth and clientAuth: accepted")
     bad_oid = ext(OID_EKU, tlv(0x30, tlv(6, bytes.fromhex("2b0601050507800301"))))
     check(decode(c.der(ext_list=c.ext_list[:i] + [bad_oid] + c.ext_list[i + 1 :])) == "invalid", "an EKU OID with a non-minimal component (0x80): refused")
     ku = [e for e in c.ext_list if contents(e).startswith(tlv(6, bytes.fromhex("551d0f")))][0]
@@ -133,7 +133,7 @@ def main():
     check(decode(c.der(version=bytes.fromhex("a003020101"))) == "invalid", "version v2: refused")
     # OpenSSL's default-style leaf (with SKI): the decoder accepts it; the path check refuses the set.
     ski = ext(OID_SKI, tlv(4, b"\x11" * 20))
-    check(decode(c.der(ext_list=c.ext_list + [ski])) == "valid 00087", "a leaf with an SKI: accepted by the decoder")
+    check(decode(c.der(ext_list=c.ext_list + [ski])) == "valid 00087 00087", "a leaf with an SKI: accepted by the decoder")
     print("%d failure(s)" % len(failures))
     return 1 if failures else 0
 

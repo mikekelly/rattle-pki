@@ -35,6 +35,25 @@ def openssl(*args):
     return subprocess.run(["openssl"] + list(args), capture_output=True)
 
 
+def header(d, at):
+    """(contents start, contents length) of the TLV at `at` (test-side reader)."""
+    n = d[at + 1]
+    if n < 128:
+        return at + 2, n
+    k = n & 127
+    return at + 2 + k, int.from_bytes(d[at + 2 : at + 2 + k], "big")
+
+
+def tbs_and_signature(cert):
+    """The TBSCertificate TLV and the signatureValue octets of a certificate (independent reading)."""
+    s, _ = header(cert, 0)
+    ts, tn = header(cert, s)
+    a_s, a_n = header(cert, ts + tn)
+    b_s, b_n = header(cert, a_s + a_n)
+    assert cert[b_s] == 0
+    return cert[s : ts + tn], cert[b_s + 1 : b_s + b_n]
+
+
 def issue(csr, dns="example.test"):
     p = subprocess.run([DRIVER], input=("issue %s %d 0123456789abcdef %s\n" % (csr.hex(), T0, dns)).encode(), capture_output=True)
     return p.stdout.decode().split()
@@ -54,9 +73,17 @@ def main():
         return open(path(name), "rb").read()
 
     out = issue(csr("a.der", ["subjectAltName=critical,DNS:example.test"]))
-    check(len(out) == 5 and out[3] == "00002" and out[4] == "00001", "OpenSSL's CSR (fresh key) accepted; root, intermediate and leaf returned; the leaf at serial 2, its Sign entry at index 1 of the finalize's own log (after the CSR's Verify entry)")
-    if len(out) == 5:
+    check(len(out) == 6 and out[3] == "00002" and out[4] == "00001", "OpenSSL's CSR (fresh key) accepted; root, intermediate and leaf returned; the leaf at serial 2, its Sign entry at index 1 of the finalize's own log (after the CSR's Verify entry)")
+    if len(out) == 6:
         root, inter, leaf = (bytes.fromhex(x) for x in out[:3])
+        tbs, sig = tbs_and_signature(leaf)
+        check(out[5] == sig.hex() and len(sig) == 4627, "signature(): the leaf's signatureValue octets (4,627)")
+        open(path("tbs.der"), "wb").write(tbs)
+        open(path("sig.bin"), "wb").write(bytes.fromhex(out[5]))
+        open(path("int.pem"), "w").write(pem(inter))
+        openssl("x509", "-in", path("int.pem"), "-noout", "-pubkey", "-out", path("int.pub"))
+        v = openssl("pkeyutl", "-verify", "-rawin", "-pubin", "-inkey", path("int.pub"), "-in", path("tbs.der"), "-sigfile", path("sig.bin"))
+        check(v.returncode == 0, "OpenSSL verifies signature() over the leaf's TBS under the intermediate's key")
         for n, der in (("root", root), ("int", inter), ("leaf", leaf)):
             open(path(n + ".pem"), "w").write(pem(der))
         v = openssl("verify", "-x509_strict", "-purpose", "sslserver", "-no-CApath", "-no-CAstore", "-CAfile", path("root.pem"), "-untrusted", path("int.pem"), "-attime", str(T0), "-verify_hostname", "example.test", path("leaf.pem"))
@@ -69,10 +96,10 @@ def main():
         check(openssl("x509", "-in", path("leaf.pem"), "-noout", "-serial").stdout.decode().strip() == "serial=02", "the leaf takes the intermediate's serial 2 (1 went to the bootstrap leaf)")
     # The request's criticality is not copied, and requests for more are refused.
     out = issue(csr("b.der", ["subjectAltName=DNS:example.test"]))
-    if len(out) == 5:
+    if len(out) == 6:
         open(path("leaf2.pem"), "w").write(pem(bytes.fromhex(out[2])))
         txt = openssl("x509", "-in", path("leaf2.pem"), "-noout", "-text").stdout.decode()
-    check(len(out) == 5 and "X509v3 Subject Alternative Name: critical" in txt, "a non-critical SAN request: issued with the profile's critical SAN")
+    check(len(out) == 6 and "X509v3 Subject Alternative Name: critical" in txt, "a non-critical SAN request: issued with the profile's critical SAN")
     check(issue(csr("c.der", ["subjectAltName=critical,DNS:example.test", "basicConstraints=critical,CA:TRUE"])) == ["badcsr"], "a CSR asking for CA:TRUE: refused")
     check(issue(csr("d.der", ["subjectAltName=critical,DNS:other.test"])) == ["badcsr"], "a CSR for another name: refused")
     print("%d failure(s)" % len(failures))

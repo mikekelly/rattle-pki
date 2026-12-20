@@ -168,9 +168,12 @@ fn same_bytes(a: &[u8], b: &[u8]) -> bool
 
 /// The root key's signature of the prepared TBS `p` through `sign_tbs_root`, and the certificate
 /// assembled from it (the root's self-certificate and the intermediate; I2 `bootstrap`, B's half
-/// of it). Refused with `Binding` unless `p` is the root's self-certificate or an intermediate
-/// prepared under this key (its issuer key is `k`'s public key). The log gains exactly the one
-/// Sign entry, whose index the certificate records.
+/// of it). Refused with `Binding`, before any signing and with the log unchanged, exactly when
+/// `p` is not the root's self-certificate or an intermediate prepared under this key (its issuer
+/// key is `k`'s public key) (`mismatch`); every other result, `Ok` or `Signing(e)`, implies that
+/// binding (`binds`, `signing_bound`). The log gains exactly the one Sign entry, whose index the
+/// certificate records. `same_issuer`: the caller's `issuer` is the preparation's numeric issuer
+/// id (the id `assemble` records).
 #[partial]
 pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, issuer: u64, rnd: Rnd32) -> Result<IssuedCertificate, IssueRefusal>
     requires same_issuer { p.1 ≡ issuer }
@@ -188,6 +191,12 @@ pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, i
         → (log.new.entries ≡ log.old.entries) × ((p.5 ≡ k.now) → ((p.4 ≡ 0) ⊎ (p.4 ≡ 1)) → ⊥)
     }
     ensures bound { p.5 ≡ k.now → ((p.4 ≡ 0) ⊎ (p.4 ≡ 1)) → result ≡ Err types.IssueRefusal.Binding → ⊥ }
+    ensures mismatch {
+        (result ≡ Err types.IssueRefusal.Binding) ↔ (((p.5 ≡ k.now) × ((p.4 ≡ 0) ⊎ (p.4 ≡ 1))) → ⊥)
+    }
+    ensures signing_bound {
+        (e : st.SignError) → result ≡ Err (types.IssueRefusal.Signing e) → (p.5 ≡ k.now) × ((p.4 ≡ 0) ⊎ (p.4 ≡ 1))
+    }
     ensures full {
         p.5 ≡ k.now → ((p.4 ≡ 0) ⊎ (p.4 ≡ 1))
         → ((result ≡ Err (types.IssueRefusal.Signing st.LogFull)) ↔ (st.LOG_LIMIT ≤ length log.old.entries))
@@ -212,9 +221,11 @@ pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, i
 
 /// The intermediate key's signature of the prepared leaf TBS `p` through
 /// `sign_tbs_intermediate`, and the certificate assembled from it (the bootstrap leaf, and every
-/// ACME leaf: what F's signer does with a `SignAuthorization`). Refused with `Binding` unless `p`
-/// is a leaf prepared under this key. The log gains exactly the one Sign entry, whose index the
-/// certificate records.
+/// ACME leaf: what F's signer does with a `SignAuthorization`). Refused with `Binding`, before
+/// any signing and with the log unchanged, exactly when `p` is not a leaf prepared under this key
+/// (`mismatch`); every other result, `Ok` or `Signing(e)`, implies that binding (`binds`,
+/// `signing_bound`). The log gains exactly the one Sign entry, whose index the certificate
+/// records. `same_issuer` as for `issue_by_root`.
 #[partial]
 pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: PreparedCertificate, issuer: u64, rnd: Rnd32) -> Result<IssuedCertificate, IssueRefusal>
     requires same_issuer { p.1 ≡ issuer }
@@ -232,6 +243,12 @@ pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: Prepar
         → (log.new.entries ≡ log.old.entries) × ((p.5 ≡ k.now) → (p.4 ≡ 2) → ⊥)
     }
     ensures bound { p.5 ≡ k.now → (p.4 ≡ 2) → result ≡ Err types.IssueRefusal.Binding → ⊥ }
+    ensures mismatch {
+        (result ≡ Err types.IssueRefusal.Binding) ↔ (((p.5 ≡ k.now) × (p.4 ≡ 2)) → ⊥)
+    }
+    ensures signing_bound {
+        (e : st.SignError) → result ≡ Err (types.IssueRefusal.Signing e) → (p.5 ≡ k.now) × (p.4 ≡ 2)
+    }
     ensures full {
         p.5 ≡ k.now → (p.4 ≡ 2)
         → ((result ≡ Err (types.IssueRefusal.Signing st.LogFull)) ↔ (st.LOG_LIMIT ≤ length log.old.entries))

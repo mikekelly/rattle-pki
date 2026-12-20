@@ -8,14 +8,19 @@
 #   NOT-CAUGHT        the trial passed;
 #   INCONCLUSIVE      a timeout (exit 124), a signal, a Bazel analysis/loading/server or slice
 #                     lock failure (checked first), or anything else: never counted as a catch.
-# The first refusal line is printed after the verdict. Run only when no other build reads this
-# checkout (CONVENTIONS.md, "Planting bugs").
+# The first refusal line is printed after the verdict. Each run also writes a record,
+# docs/plants/NAME-SLUG.txt (or under $PLANT_RECORDS): the target, the verdict, the exact diff of
+# the plant against the committed file, and the trial's refusal diagnostic (its first 40 `error`
+# lines with their context), so that every outcome can be reproduced and re-read (B-R4 finding
+# 13). Run only in a disposable worktree that no other build reads (CONVENTIONS.md, "Planting
+# bugs").
 set -uo pipefail
 cd "$(dirname "$0")/.."
 file="$1"; target="$2"; old="$3"; new="$4"; name="$5"
 git diff --quiet -- "$file" || { echo "plant: $file has local changes" >&2; exit 2; }
 python3 -I -c 'import sys; p,o,n=sys.argv[1:4]; s=open(p).read(); assert s.count(o)==1, "old text must occur once"; open(p,"w").write(s.replace(o,n))' "$file" "$old" "$new" || exit 2
 out=$(timeout 1200 tools/b run "$target.dev" 2>&1); code=$?
+diff=$(git diff -- "$file")
 git checkout -- "$file"
 first=$(echo "$out" | grep -E '^error' | head -1 | cut -c1-200)
 if [ "$code" -eq 124 ] || [ "$code" -ge 126 ] || echo "$out" | grep -qE "^(ERROR: .*(Analysis|Loading|repository|server|fetch)|FATAL|slice-lock:)"; then
@@ -29,4 +34,19 @@ elif echo "$out" | grep -qE "^error: (a value that can't be dropped|mismatched t
 else
   verdict="INCONCLUSIVE (exit $code)"
 fi
+records="${PLANT_RECORDS:-docs/plants}"
+mkdir -p "$records"
+slug=$(echo "$name" | tr -c 'A-Za-z0-9' '-' | tr -s '-' | cut -c1-60 | sed 's/-$//')
+{
+  echo "plant: $name"
+  echo "target: $target.dev (tools/b run), exit $code"
+  echo "verdict: $verdict"
+  echo "commit: $(git rev-parse --short HEAD)"
+  echo
+  echo "## Exact diff (reverted after the run)"
+  echo "$diff"
+  echo
+  echo "## Refusal diagnostic"
+  echo "$out" | grep -v '^\(INFO\|Loading\|Analyzing\|\[\|Computing\|WARNING: Build options\)' | grep -A12 -E '^error' | head -160
+} > "$records/$slug.txt"
 echo "$verdict | $name | $file | $first"

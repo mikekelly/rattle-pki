@@ -242,6 +242,10 @@ def main():
     check(out[3:6] == ["validity", "%016x" % (T0 - 60), "%016x" % (T0 + 86400)], "peer: the leaf's validity [t0 - 60, t0 + 86400]")
     check(out[6:8] == ["identity", "example.test"], "peer: identity is the expected name")
     check(out[8:10] == ["anchor", hashlib.sha384(root_spki).hexdigest()], "peer: anchor is SHA-384 of the root's SPKI (hashlib)")
+    check(out[10:12] == ["spki", root_spki.hex()], "anchor: spki() is the root's SPKI TLV")
+    check(out[12:14] == ["leaf", leaf.hex()], "peer: leaf_der() is the leaf given")
+    check(out[14:16] == ["int", inter.hex()], "peer: intermediate_der() is the intermediate given")
+    check(out[16:18] == ["key", leaf_key.hex()] and len(out) == 18, "peer: leaf_public() is the leaf certificate's key")
     # The validation refusal kinds, exactly, for the root as intermediate and the IP SAN.
     check(validate(root, leaf, root) == "extensions", "the root presented as the intermediate: extensions (three extensions, not four)")
     check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:san_i] + [ip_san] + c.ext_list[san_i + 1 :])), inter) == "extensions", "a SAN with an iPAddress: extensions")
@@ -250,6 +254,22 @@ def main():
     bad_i[-1] ^= 1
     line = "validatelog 200 %s %s %s example.test %d\n" % (root.hex(), leaf.hex(), bytes(bad_i).hex(), T0)
     check(subprocess.run([DRIVER], input=line.encode(), capture_output=True).stdout.decode().strip() == "badsignature 00201", "200 before, bad intermediate signature: BadSignature at e0, only e0 appended")
+    # The shape-based precedence of path_check (README; Decode.antt `refused_kind`, B-R4 finding 8):
+    # a certificate the decoder refuses is Algorithm or Extensions from its shape alone, so a
+    # second fault that would be Malformed on its own is not reported.
+    ml44 = bytes.fromhex("300b0609608648016503040311")
+    no_exts = lambda **kw: tlv(0x30, b"".join(kw.get(k, getattr(c, k)) for k in ("version", "serial", "sigalg", "issuer", "validity", "subject", "spki")))
+    bad_serial = tlv(2, b"\x00\x02")
+    check(validate(root, isign.cert(c.tbs(serial=bad_serial)), inter) == "malformed", "mixed faults, control: a serial with a redundant leading 00 alone: malformed")
+    check(validate(root, isign.cert(c.tbs(serial=bad_serial, sigalg=ml44), alg=ml44), inter) == "algorithm", "mixed faults: id-ml-dsa-44 and a non-minimal serial: algorithm (the serial is not reached)")
+    junk87 = tlv(0x30, bytes.fromhex("0609608648016503040313") + b"\xff")
+    check(validate(root, isign.cert(c.tbs(sigalg=junk87), alg=junk87), inter) == "algorithm", "mixed faults: ML-DSA-87 OID followed by a non-DER octet inside the AlgorithmIdentifier: algorithm (parameters unread)")
+    gen_after = tlv(0x30, elements(contents(c.validity))[0] + tlv(0x18, b"20500101000000Z"))
+    check(validate(root, isign.cert(no_exts(validity=gen_after)), inter) == "extensions", "mixed faults: no extensions field and a GeneralizedTime notAfter: extensions (validity not reached)")
+    spki_parts = elements(contents(c.spki))
+    bad_bits = tlv(0x30, spki_parts[0] + tlv(3, b"\x01" + contents(spki_parts[1])[1:]))
+    check(validate(root, isign.cert(no_exts(spki=bad_bits)), inter) == "extensions", "mixed faults: no extensions field and a key BIT STRING with unused bits 1: extensions")
+    check(validate(root, isign.cert(c.tbs(spki=bad_bits)), inter) == "malformed", "mixed faults, control: the key BIT STRING with unused bits 1 alone: malformed")
     print("%d failure(s)" % len(failures))
     return 1 if failures else 0
 

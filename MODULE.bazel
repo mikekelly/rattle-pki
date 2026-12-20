@@ -24,8 +24,9 @@ git_override(
 )
 
 # The shared crate (rattle-http/shared: role-typed ML-DSA keys, the CryptoLog and its signing
-# and verification wrappers, INTERFACES.md I0/I1), unpublished, at the committed revision that
-# passed the I1 demonstrator gate (rattle-http e8a359b; WORKSTREAMS.md F-I1-GATE).
+# and verification wrappers, INTERFACES.md I0/I1), unpublished, from the sibling checkout. The
+# final pins: shared/ as committed at rattle-http fbe939b (the F-R1 fixes after the I1 gate
+# e8a359b; CR-3), clean. docs/HANDOFF.md records the revision of each recorded result.
 bazel_dep(name = "rattle_http_shared")
 local_path_override(
     module_name = "rattle_http_shared",

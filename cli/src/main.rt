@@ -407,17 +407,20 @@ fn answer_split(f1: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-/// `decode DER`: `valid ALG` if `pki_decode::decode_cert` accepts the certificate, else `invalid`.
+/// `decode DER`: `valid ALG TBSALG` if `pki_decode::decode_cert` accepts the certificate (the
+/// outer signature algorithm, and the TBS's own from `TbsOut::sig_alg`), else `invalid`.
 fn answer_decode(f1: &[u8]) -> Option<Vec<u8>> {
     let der = match text::unhex_up_to(f1, 32768) {
         Some(b) => b,
         None => return None,
     };
     match pki_decode::decode_cert(der.as_slice()) {
-        Some((_m, alg, _sig)) => {
+        Some((m, alg, _sig)) => {
             let mut line: Vec<u8> = Vec::new();
             line.extend_from_slice(b"valid ");
             line.extend_from_slice(decimal_text((alg % 100) as usize).as_slice());
+            line.push(b' ');
+            line.extend_from_slice(decimal_text((m.sig_alg() % 100) as usize).as_slice());
             line.push(b'\n');
             Some(line)
         }
@@ -524,8 +527,9 @@ fn answer_chain(log_ids: &mut LogIds, f1: &[u8], f2: &[u8], f3: &[u8]) -> Option
 /// bootstrap of `chain` (keys, `bootstrap_prepare`, the root and intermediate signed through I1),
 /// then `pki_csr::verify_csr` of CSR for the order's name DNS, with the root, intermediate and
 /// bootstrap keys prohibited, `pki_api::leaf::prepare_leaf` at the intermediate's serial 2, and
-/// `pki_api::issue_by_intermediate`. Prints the root, intermediate and issued leaf DERs in hex, or
-/// the CSR's refusal kind, or `invalid`.
+/// `pki_api::issue_by_intermediate`. Prints the root, intermediate and issued leaf DERs in hex, the
+/// leaf's serial and signing-entry index, and the leaf's signature octets in hex
+/// (`IssuedCertificate::signature`); or the CSR's refusal kind, or `invalid`.
 #[partial]
 fn answer_issue(log_ids: &mut LogIds, f1: &[u8], f2: &[u8], f3: &[u8], f4: &[u8]) -> Option<Vec<u8>> {
     let csr = match text::unhex_up_to(f1, 32768) { Some(b) => b, None => return None };
@@ -587,7 +591,9 @@ fn answer_issue(log_ids: &mut LogIds, f1: &[u8], f2: &[u8], f3: &[u8], f4: &[u8]
     line.extend_from_slice(decimal_text(leaf_cert.prepared().serial() as usize).as_slice());
     line.push(b' ');
     line.extend_from_slice(decimal_text(leaf_cert.sig_entry()).as_slice());
-    line.push(b'\n');
+    line.push(b' ');
+    let h = text::hex_line(leaf_cert.signature());
+    line.extend_from_slice(h.as_slice());
     Some(line)
 }
 
@@ -746,8 +752,9 @@ fn answer_verifycsrlog(log_ids: &mut LogIds, f1: &[u8], f2: &[u8], f3: &[u8]) ->
 }
 
 /// `peer ROOT LEAF INT NAME NOW`: `validate_server` as in `validate`; on `Ok p`, the peer's fields:
-/// `entries E0 E1`, `validity NB NA`, `identity NAME`, `anchor HEX` (SHA-384 of the root's SPKI);
-/// otherwise `refused`.
+/// `entries E0 E1`, `validity NB NA`, `identity NAME`, `anchor HEX` (SHA-384 of the root's SPKI),
+/// `spki HEX` (`TrustAnchor::spki`), `leaf HEX`, `int HEX` and `key HEX` (`leaf_der`,
+/// `intermediate_der`, `leaf_public`); otherwise `refused`.
 #[partial]
 fn answer_peer(log_ids: &mut LogIds, f: &[Vec<u8>]) -> Option<Vec<u8>> {
     if f.len() != 6 {
@@ -783,7 +790,16 @@ fn answer_peer(log_ids: &mut LogIds, f: &[Vec<u8>]) -> Option<Vec<u8>> {
             line.extend_from_slice(b"identity ");
             line.extend_from_slice(p.identity());
             line.extend_from_slice(b" anchor ");
-            let h = text::hex_line(p.anchor());
+            push_hex(&mut line, p.anchor());
+            line.extend_from_slice(b"spki ");
+            push_hex(&mut line, anchor.spki());
+            line.extend_from_slice(b"leaf ");
+            push_hex(&mut line, p.leaf_der());
+            line.extend_from_slice(b"int ");
+            push_hex(&mut line, p.intermediate_der());
+            line.extend_from_slice(b"key ");
+            let k: [u8; 1952] = p.leaf_public().to_bytes();
+            let h = text::hex_line(&k);
             line.extend_from_slice(h.as_slice());
         }
         Err(_) => line.extend_from_slice(b"refused\n"),
