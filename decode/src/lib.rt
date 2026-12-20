@@ -930,3 +930,105 @@ fn models_check(a: &[u8], l: &TbsOut, i: &TbsOut, expected: &[u8], now: u64) -> 
         None
     }
 }
+
+/// Where a valid path's signed spans, signatures and keys are, and the leaf's validity.
+#[derive(Drop)]
+pub struct PathFacts {
+    pub leaf_tbs_start: usize,
+    pub leaf_tbs_end: usize,
+    pub leaf_sig_start: usize,
+    pub int_tbs_start: usize,
+    pub int_tbs_end: usize,
+    pub int_sig_start: usize,
+    pub leaf_key: Vec<u8>,
+    pub int_key: Vec<u8>,
+    pub leaf_not_before: u64,
+    pub leaf_not_after: u64,
+}
+
+impl Model for PathFacts {
+    ghost Value = { specs.PathView };
+    ghost PathFacts = {
+        λ leaf_tbs_start leaf_tbs_end leaf_sig_start int_tbs_start int_tbs_end int_sig_start leaf_key
+          int_key leaf_not_before leaf_not_after.
+            specs.mk_view leaf_tbs_start leaf_tbs_end leaf_sig_start int_tbs_start int_tbs_end
+              int_sig_start leaf_key int_key leaf_not_before leaf_not_after
+    };
+}
+
+/// A copy of the TBS's key.
+fn key_of(m: &TbsOut) -> Vec<u8>
+    ensures { result ≡ m.now.key }
+{
+    copy(&m.key)
+}
+
+/// The TBS's validity.
+fn validity_of(m: &TbsOut) -> (u64, u64)
+    ensures { result ≡ (m.now.not_before, m.now.not_after) }
+{
+    (m.not_before, m.not_after)
+}
+
+/// The facts of two decoded certificates: their splits, keys and the leaf's validity.
+fn facts_of(leaf: &[u8], int: &[u8], l: &TbsOut, la: u64, ls: &[u8], i: &TbsOut, ia: u64, is: &[u8])
+    -> Option<PathFacts>
+    requires leaf_decodes { d.decode_cert leaf.now ≡ Some (l.now, la, ls.now) }
+    requires int_decodes { d.decode_cert int.now ≡ Some (i.now, ia, is.now) }
+    ensures some { result ≡ None → ⊥ }
+    ensures ties { (f : specs.PathView) → result ≡ Some f → specs.Ties leaf.now int.now f }
+{
+    let (lts, lte, _a, lss) = match pki_span::split(leaf) {
+        None => return None,
+        Some(p) => p,
+    };
+    let (its, ite, _b, iss) = match pki_span::split(int) {
+        None => return None,
+        Some(p) => p,
+    };
+    let (nb, na) = validity_of(l);
+    Some(PathFacts {
+        leaf_tbs_start: lts,
+        leaf_tbs_end: lte,
+        leaf_sig_start: lss,
+        int_tbs_start: its,
+        int_tbs_end: ite,
+        int_sig_start: iss,
+        leaf_key: key_of(l),
+        int_key: key_of(i),
+        leaf_not_before: nb,
+        leaf_not_after: na,
+    })
+}
+
+/// The path profile on [leaf, intermediate] under the anchor's subject Name (I2's
+/// `specs.path.Valid` without signatures, `path.path_check`): `Err k` for the first failing
+/// kind k (1 Malformed, 2 Algorithm, 3 Extensions, 4 CaConstraints, 5 WrongAnchor, 6 Linkage,
+/// 7 Expired, 8 WrongName), else where each certificate's signed span and signature lie, the
+/// two keys and the leaf's validity.
+pub fn check_path(anchor_subject: &[u8], leaf: &[u8], int: &[u8], expected: &[u8], now: u64)
+    -> Result<PathFacts, u8>
+    ensures checks {
+        elim (path.path_check (specs.anchor anchor_subject.now) leaf.now int.now expected.now now) [
+          None ↦ (f : specs.PathView) × (result ≡ Ok f)
+        | Some k ↦ result ≡ Err k
+        ]
+    }
+    ensures facts { (f : specs.PathView) → result ≡ Ok f → specs.Ties leaf.now int.now f }
+{
+    let (l, la, ls) = match decode_cert(leaf) {
+        None => return Err(1),
+        Some(x) => x,
+    };
+    let (i, ia, is) = match decode_cert(int) {
+        None => return Err(1),
+        Some(x) => x,
+    };
+    match models_check(anchor_subject, &l, &i, expected, now) {
+        Some(k) => Err(k),
+        None => match facts_of(leaf, int, &l, la, &ls, &i, ia, &is) {
+            None => Err(1),
+            Some(f) => Ok(f),
+        },
+    }
+}

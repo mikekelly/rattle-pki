@@ -1,12 +1,12 @@
 -- What the decoder's types stand for: the twin's models (Rattle.pki_spec.specs.X509).
 
 from Prim.Native.Nat use zero
-from RattleGenerated.Prelude use List, None, Option, Some, [], drop, length, ℕ
+from RattleGenerated.Prelude use List, None, Option, Some, [], drop, length, take, ℕ, ◌-◌, ◌≡◌, ◌≤◌
 from Rattle.pki_spec.specs.Path use Anchor
 from Rattle.pki_der.specs.Der use read_tag, seq
 from Rattle.pki_time.specs.Time use parse_utc
-from Rattle.pki_spec.specs.X509 use Ext, Tbs, alg_of
-from Rattle.pki_spec.specs.Decode use bind, read_exts
+from Rattle.pki_spec.specs.X509 use Ext, Tbs, alg_of, encode_tbs
+from Rattle.pki_spec.specs.Decode use bind, decode_cert, read_exts
 
 abbrev pub mk_tbs : List ℕ → ℕ → List ℕ → ℕ → ℕ → List ℕ → ℕ → List ℕ → List Ext → Tbs
 mk_tbs s a i nb na sub ka k es = record {
@@ -63,3 +63,21 @@ abbrev pub mk_view : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List ℕ �
 mk_view a b c d e f g h i j = record {
   leaf_tbs_start = a; leaf_tbs_end = b; leaf_sig_start = c; int_tbs_start = d; int_tbs_end = e;
   int_sig_start = f; leaf_key = g; int_key = h; leaf_not_before = i; leaf_not_after = j }
+
+-- What `check_path`'s facts say of the two certificates: each decodes; its signed span (tag
+-- and length included) is the encoding of its TBS, and its signature runs from sig_start to the
+-- end; the keys and the leaf's validity are the decoded ones.
+abbrev pub Ties : List ℕ → List ℕ → PathView → Type 0
+Ties leaf int f =
+    (l : Tbs × ℕ × List ℕ) × (i : Tbs × ℕ × List ℕ)
+    × (decode_cert leaf ≡ Some l) × (decode_cert int ≡ Some i)
+    × (f.leaf_tbs_start ≤ f.leaf_tbs_end) × (f.leaf_tbs_end ≤ f.leaf_sig_start)
+    × (f.leaf_sig_start ≤ length leaf)
+    × (take (f.leaf_tbs_end - f.leaf_tbs_start) (drop f.leaf_tbs_start leaf) ≡ encode_tbs l.0)
+    × (drop f.leaf_sig_start leaf ≡ l.2)
+    × (f.int_tbs_start ≤ f.int_tbs_end) × (f.int_tbs_end ≤ f.int_sig_start)
+    × (f.int_sig_start ≤ length int)
+    × (take (f.int_tbs_end - f.int_tbs_start) (drop f.int_tbs_start int) ≡ encode_tbs i.0)
+    × (drop f.int_sig_start int ≡ i.2)
+    × (f.leaf_key ≡ l.0.key) × (f.int_key ≡ i.0.key)
+    × (f.leaf_not_before ≡ l.0.not_before) × (f.leaf_not_after ≡ l.0.not_after)

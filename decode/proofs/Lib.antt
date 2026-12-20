@@ -6,11 +6,18 @@ from std.List use append-nil, append_assoc
 from std.Path use ◌∙◌
 from Rattle.pki_decode.crate.needs use decode_cert-returns-goal, eku_server-returns-goal, same_rev-returns-goal, san_one-returns-goal
 from Rattle.pki_spec.specs.Path use algs_ok, ca_ok, eku_server, links_ok, name_ok_for, san_one, sets_ok, times_ok
-from Rattle.pki_decode.crate.needs use check_algs-returns-goal, check_ca-returns-goal, check_links-returns-goal, check_name-returns-goal, check_sets-returns-goal, check_times-returns-goal
+from Rattle.pki_decode.crate.needs use check_path-returns-clause-checks-goal, facts_of-returns-clause-ties-goal, check_algs-returns-goal, check_ca-returns-goal, check_links-returns-goal, check_name-returns-goal, check_sets-returns-goal, check_times-returns-goal
 from std.Path use ap, sym
 from Rattle.pki_span.specs use lift_split
 from RattleGenerated.Prelude use List, None, Some, cond, drop, eqb, false, take, true, ℕ, inl, inr, ◌-◌, ◌≡◌
 from Rattle.pki_spec.specs.X509 use Tbs
+from Rattle.pki_spec.specs.Envelope use envelope
+from Rattle.pki_decode.specs use PathView, Ties, anchor, mk_view
+from Rattle.pki_spec.specs.Path use Anchor, path_check
+from RattleGenerated.Prelude use Option, Ok, Err, ◌⊎◌
+from Rattle.pki_decode.crate.proofs.Support use tie-one
+from std.Option use some-injective
+from std.Path use subst
 from native.List use drop-take
 from Rattle.pki_spec.specs.Decode use bind, decode_cert, decode_tbs
 from Rattle.pki_decode.crate.proofs.Support use decode_cert-none, decode_cert-split, same-end, same-lengths, same-step, same-sym
@@ -92,3 +99,56 @@ check_times-returns known = grind_qf
 pub check_name-returns {𝓁} : check_name-returns-goal {𝓁}
 unfolding name_ok_for
 check_name-returns known = grind_qf
+
+pub facts_of-returns-clause-ties {𝓁} : facts_of-returns-clause-ties-goal {𝓁}
+facts_of-returns-clause-ties known f h =
+    let leaf : List ℕ = known.args.leaf.now in
+    let int : List ℕ = known.args.int.now in
+    let p = known.in-Some.field-0 in
+    let q = known.in-Some-split.field-0 in
+    let Lp : lift_split leaf (Some p) ≡ envelope leaf =
+        ap (lift_split leaf) (sym known.in-Some.is) ∙ known.split.ensures.value in
+    let Lq : lift_split int (Some q) ≡ envelope int =
+        ap (lift_split int) (sym known.in-Some-split.is) ∙ known.split-2.ensures.value in
+    let lv : Tbs × ℕ × List ℕ = (known.args.l.now, known.args.la, known.args.ls.now) in
+    let iv : Tbs × ℕ × List ℕ = (known.args.i.now, known.args.ia, known.args.is.now) in
+    let Tl = tie-one leaf lv p known.requires.leaf_decodes Lp in
+    let Ti = tie-one int iv q known.requires.int_decodes Lq in
+    let Rl = known.split.ensures.read (take (p.1 - p.0) (drop p.0 leaf), p.2, drop p.3 leaf) (sym Lp) in
+    let Ri = known.split-2.ensures.read (take (q.1 - q.0) (drop q.0 int), q.2, drop q.3 int) (sym Lq) in
+    let pe : Rl.0 ≡ p = some-injective Rl.0 p (sym Rl.1 ∙ known.in-Some.is) in
+    let qe : Ri.0 ≡ q = some-injective Ri.0 q (sym Ri.1 ∙ known.in-Some-split.is) in
+    let fe = some-injective _ f h in
+    let T0 : Ties leaf int (mk_view p.0 p.1 p.3 q.0 q.1 q.3 known.key_of.result known.key_of-2.result
+          known.validity_of-nb.result.0 known.validity_of-nb.result.1) =
+        ( lv, iv, known.requires.leaf_decodes, known.requires.int_decodes,
+          grind only (pe, Rl.3), grind only (pe, Rl.4), grind only (pe, Rl.5), Tl.0, Tl.1,
+          grind only (qe, Ri.3), grind only (qe, Ri.4), grind only (qe, Ri.5), Ti.0, Ti.1,
+          known.key_of.ensures.value, known.key_of-2.ensures.value,
+          ap (λ x. x.0) known.validity_of-nb.ensures.value, ap (λ x. x.1) known.validity_of-nb.ensures.value ) in
+    subst (λ g. Ties leaf int g) fe T0
+
+pub check_path-returns-clause-checks {𝓁} : check_path-returns-clause-checks-goal {𝓁}
+check_path-returns-clause-checks known =
+    let A : Anchor = anchor known.args.anchor_subject.now in
+    let leaf : List ℕ = known.args.leaf.now in
+    let int : List ℕ = known.args.int.now in
+    let V = known.match-models_check.value in
+    let x = known.in-Some.field-0 in
+    let y = known.in-Some-decode_cert.field-0 in
+    let dl : decode_cert leaf ≡ Some x = sym known.decode_cert.ensures.value ∙ known.in-Some.is in
+    let di : decode_cert int ≡ Some y = sym known.decode_cert-2.ensures.value ∙ known.in-Some-decode_cert.is in
+    let pc : path_check A leaf int known.args.expected.now known.args.now ≡ known.models_check.result =
+        rw (dl, di) (sym known.models_check.ensures.value) in
+    let F = λ (o : Option ℕ). elim o as (λ _. Type 0) [
+          None ↦ (f : PathView) × (V ≡ Ok f)
+        | Some k ↦ V ≡ Err k
+        ] in
+    let X : F known.models_check.result = elim known.match-models_check.branch [
+          inl way ↦ subst F (sym way.in-Some-models_check.is) way.value-is
+        | inr way ↦ subst F (sym way.in-None-models_check.is) (elim way.match-facts_of.branch [
+              inl w2 ↦ absurd (way.facts_of.ensures.some w2.in-None-facts_of.is)
+            | inr w2 ↦ (w2.in-Some-facts_of.field-0, way.value-is ∙ w2.value-is)
+            ])
+        ] in
+    subst F (sym pc) X
