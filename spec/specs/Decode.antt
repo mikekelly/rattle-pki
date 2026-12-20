@@ -247,11 +247,20 @@ decode_cert d =
 -- `wf_tbs` without `exts_ok`: everything but the extensions' OIDs, grammars and distinctness.
 -- A certificate that passes this and re-encodes exactly, but fails `exts_ok`, is well framed
 -- with unsupported extensions: `path_check` refuses it as Extensions (3), not Malformed (1).
-abbrev pub wf_core : Tbs → Bool
-wf_core m =
+abbrev pub wf_base : Tbs → Bool
+wf_base m =
     serial_ok m.serial && alg_ok m.sig_alg && issuer_ok m.issuer && ltb m.not_before T2050 &&
     ltb m.not_after T2050 && name_ok m.subject && key_ok m.key_alg m.key && some_exts m.exts &&
     leb (length (encode_tbs m)) DER_CAP
+
+-- Every extension's extnID is a well-formed OBJECT IDENTIFIER (X.690 §8.19): DER syntax, so a
+-- malformed or empty OID is Malformed, not Extensions (review B-R2 finding 4).
+abbrev pub ext_oids_ok : List Ext → Bool
+ext_oids_ok [] = true
+ext_oids_ok (e ∷ es) = oid_ok e.oid && ext_oids_ok es
+
+abbrev pub wf_core : Tbs → Bool
+wf_core m = wf_base m && ext_oids_ok m.exts
 
 abbrev pub accept_core : List ℕ → Tbs → Option Tbs
 accept_core b m = cond (wf_core m && same (encode_tbs m) b) (Some m) None
@@ -263,3 +272,50 @@ abbrev pub decode_cert_core : List ℕ → Option (Tbs × ℕ × List ℕ)
 decode_cert_core d =
     bind (envelope d) (λ e. bind (decode_tbs_core e.0) (λ m.
       cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None))
+
+-- ── The kind of a certificate that the core decoder refuses (review B-R2 finding 4) ────────
+
+-- An AlgorithmIdentifier's contents whose OID is well formed (parameters, if any, unread).
+abbrev pub alg_shape : List ℕ → Bool
+alg_shape c = elim (read_tag 6 c) [ None ↦ false | Some o ↦ oid_ok o.0 ]
+
+-- A certificate's DER shape down to its three AlgorithmIdentifiers (outer, TBS signature,
+-- SPKI) and whether its TBS has anything after the SPKI (the extensions field).
+abbrev pub shape_rest : List ℕ → List ℕ → Option (List ℕ × List ℕ × Bool)
+shape_rest sa r =
+    bind (read_tag 48 r) (λ i. bind (read_tag 48 i.1) (λ va. bind (read_tag 48 va.1) (λ su.
+    bind (read_tag 48 su.1) (λ sp. bind (read_tag 48 sp.0) (λ ka.
+      Some (sa, ka.0, not (is_nil sp.1)))))))
+
+abbrev pub shape_tbs : List ℕ → Option (List ℕ × List ℕ × Bool)
+shape_tbs tc =
+    bind (read_tag 160 tc) (λ v. bind (read_tag 2 v.1) (λ s. bind (read_tag 48 s.1) (λ sa.
+      shape_rest sa.0 sa.1)))
+
+abbrev pub cert_shape : List ℕ → Option (List ℕ × List ℕ × List ℕ × Bool)
+cert_shape d =
+    bind (read_tag 48 d) (λ o. bind (read_tag 48 o.0) (λ t. bind (read_tag 48 t.1) (λ oa.
+    bind (read_tag 3 oa.1) (λ _b. bind (shape_tbs t.0) (λ x. Some (oa.0, x.0, x.1, x.2))))))
+
+-- Well-formed AlgorithmIdentifiers of which one is not ML-DSA-65/87 with parameters absent, or
+-- whose outer and TBS signature algorithms differ: Algorithm.
+abbrev pub alg_unsupported : List ℕ → Bool
+alg_unsupported d =
+    elim (cert_shape d) [
+      None ↦ false
+    | Some s ↦
+        alg_shape s.0 && alg_shape s.1 && alg_shape s.2 &&
+          (eqb (alg_of s.0) 0 || eqb (alg_of s.1) 0 || eqb (alg_of s.2) 0 ||
+            not (eqb (alg_of s.0) (alg_of s.1)))
+    ]
+
+-- No extensions field ([3] absent): Extensions.
+abbrev pub exts_absent : List ℕ → Bool
+exts_absent d = elim (cert_shape d) [ None ↦ false | Some s ↦ not s.3 ]
+
+-- The kind of a certificate that `decode_cert_core` refuses: Algorithm (2) if its algorithm
+-- identifiers are well formed but unsupported; else Extensions (3) if it has the shape of a
+-- TBS without its extensions field; else Malformed (1). The field checks that depend on the
+-- algorithm or follow the missing field are not reached, so those come first.
+abbrev pub refused_kind : List ℕ → ℕ
+refused_kind d = cond (alg_unsupported d) 2 (cond (exts_absent d) 3 1)

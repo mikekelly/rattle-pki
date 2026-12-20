@@ -17,13 +17,13 @@
 
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take,
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, min, not, take,
     true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
 from Rattle.pki_der.specs.Der use seq, tlv
 from Rattle.pki_dns.specs.Dns use from_wire
 from Rattle.pki_spec.specs.X509 use
     Ext, NAME_EMPTY, OID_AKI, OID_BC, OID_EKU, OID_KU, OID_SAN, OID_SERVER_AUTH, OID_SKI, Tbs, same
-from Rattle.pki_spec.specs.Decode use CRITICAL, decode_cert, decode_cert_core, exts_ok, read_all, seq_body
+from Rattle.pki_spec.specs.Decode use CRITICAL, decode_cert, decode_cert_core, exts_ok, read_all, refused_kind, seq_body
 
 -- The trust anchor: the root's subject Name (its whole TLV) and its ML-DSA-87 key.
 pub record Anchor : Type 0 where
@@ -149,14 +149,23 @@ decoded_check a l i expected now =
     (cond (not (exts_ok l.exts && exts_ok i.exts)) (Some 3)
     (models_check a l i expected now))
 
--- The first failing check on [leaf, intermediate] as octets: Malformed (1) for any DER,
--- envelope or field failure; an unknown, duplicate or ill-formed extension is Extensions (3).
+-- The first failing check on [leaf, intermediate] as octets, in the order Malformed (1),
+-- Algorithm (2), Extensions (3), then the rest. A certificate that the core decoder refuses
+-- counts as `refused_kind` (Decode.antt): exactly
+--   Algorithm (2): well-formed AlgorithmIdentifiers SEQUENCE { OID, params } in the DER shape of a
+--     certificate, one of them not ML-DSA-65/87 with parameters absent (or outer ≠ TBS);
+--   Extensions (3): otherwise, the shape of a certificate whose TBS ends at the SPKI;
+--   Malformed (1): every other refused input (DER, envelope, field rules, malformed OIDs).
+-- When both are refused, the smaller kind; when both decode, `decoded_check`.
 abbrev pub path_check : Anchor → List ℕ → List ℕ → List ℕ → ℕ → Option ℕ
 path_check a leaf int expected now =
     elim (decode_cert_core leaf) [
-      None ↦ Some 1
+      None ↦ elim (decode_cert_core int) [
+        None ↦ Some (min (refused_kind leaf) (refused_kind int))
+      | Some _ ↦ Some (refused_kind leaf)
+      ]
     | Some l ↦ elim (decode_cert_core int) [
-        None ↦ Some 1
+        None ↦ Some (refused_kind int)
       | Some i ↦ decoded_check a l.0 i.0 expected now
       ]
     ]

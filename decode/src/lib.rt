@@ -12,6 +12,7 @@ ghost { use Rattle.pki_der.specs.Der as der };
 ghost { use Rattle.pki_spec.specs.X509 as x };
 ghost { use Rattle.pki_spec.specs.Decode as d };
 ghost { use Rattle.pki_time.specs.Time as time };
+ghost { from RattleGenerated.Prelude use min };
 ghost { use Rattle.pki_spec.specs.Path as path };
 
 /// A copy of `s`.
@@ -748,12 +749,23 @@ fn wf_core_fields(m: &TbsOut) -> bool
     ensures {
         result ≡ (d.serial_ok m.now.serial && d.alg_ok m.now.sig_alg && d.issuer_ok m.now.issuer
           && ltb m.now.not_before time.T2050 && ltb m.now.not_after time.T2050
-          && d.name_ok m.now.subject && d.key_ok m.now.key_alg m.now.key && d.some_exts m.now.exts)
+          && d.name_ok m.now.subject && d.key_ok m.now.key_alg m.now.key && d.some_exts m.now.exts
+          && d.ext_oids_ok m.now.exts)
     }
 {
     serial_ok(&m.serial) && alg_ok(m.sig_alg) && issuer_ok(&m.issuer) && m.not_before < 2524608000
         && m.not_after < 2524608000 && name_ok(&m.subject) && key_ok(m.key_alg, &m.key)
-        && m.exts.len() != 0
+        && m.exts.len() != 0 && ext_oids_ok(&m.exts)
+}
+
+/// `d.ext_oids_ok es`.
+fn ext_oids_ok(es: &[ExtOut]) -> bool
+    ensures { result ≡ d.ext_oids_ok es.now }
+{
+    if es.len() == 0 {
+        return true;
+    }
+    oid_ok(&es[0].oid) && ext_oids_ok(&es[1..])
 }
 
 /// `d.wf_core m && x.same (x.encode_tbs m) b`.
@@ -804,6 +816,95 @@ pub fn decode_cert_core(c: &[u8]) -> Option<(TbsOut, u64, Vec<u8>)>
                 }
             }
         },
+    }
+}
+
+/// `d.alg_shape c`.
+fn alg_shape(c: &[u8]) -> bool
+    ensures { result ≡ d.alg_shape c.now }
+{
+    match read_tag(6, c) {
+        None => false,
+        Some((o, _r)) => oid_ok(&o),
+    }
+}
+
+/// `d.shape_rest sa r`.
+fn shape_rest(sa: Vec<u8>, r: &[u8]) -> Option<(Vec<u8>, Vec<u8>, bool)>
+    ensures { result ≡ d.shape_rest sa r.now }
+{
+    let (_i, r1) = match read_tag(48, r) { None => return None, Some(p) => p };
+    let (_va, r2) = match read_tag(48, &r1) { None => return None, Some(p) => p };
+    let (_su, r3) = match read_tag(48, &r2) { None => return None, Some(p) => p };
+    let (sp, r4) = match read_tag(48, &r3) { None => return None, Some(p) => p };
+    let (ka, _r5) = match read_tag(48, &sp) { None => return None, Some(p) => p };
+    let has = r4.len() != 0;
+    Some((sa, ka, has))
+}
+
+/// `d.shape_tbs tc`.
+fn shape_tbs(tc: &[u8]) -> Option<(Vec<u8>, Vec<u8>, bool)>
+    ensures { result ≡ d.shape_tbs tc.now }
+{
+    let (_v, r1) = match read_tag(160, tc) { None => return None, Some(p) => p };
+    let (_s, r2) = match read_tag(2, &r1) { None => return None, Some(p) => p };
+    let (sa, r3) = match read_tag(48, &r2) { None => return None, Some(p) => p };
+    shape_rest(sa, &r3)
+}
+
+/// `d.cert_shape c`.
+fn cert_shape(c: &[u8]) -> Option<(Vec<u8>, Vec<u8>, Vec<u8>, bool)>
+    ensures { result ≡ d.cert_shape c.now }
+{
+    let (o, _r0) = match read_tag(48, c) { None => return None, Some(p) => p };
+    let (t, r1) = match read_tag(48, &o) { None => return None, Some(p) => p };
+    let (oa, r2) = match read_tag(48, &r1) { None => return None, Some(p) => p };
+    let (_b, _r3) = match read_tag(3, &r2) { None => return None, Some(p) => p };
+    match shape_tbs(&t) {
+        None => None,
+        Some((sa, ka, has)) => Some((oa, sa, ka, has)),
+    }
+}
+
+/// `d.refused_kind c`: Algorithm (2), Extensions (3) or Malformed (1).
+fn refused_kind(c: &[u8]) -> u8
+    ensures { result ≡ d.refused_kind c.now }
+{
+    match cert_shape(c) {
+        None => 1,
+        Some((oa, sa, ka, has)) => {
+            let a0 = alg_of(&oa);
+            let a1 = alg_of(&sa);
+            let a2 = alg_of(&ka);
+            if alg_shape(&oa) && alg_shape(&sa) && alg_shape(&ka)
+                && (a0 == 0 || a1 == 0 || a2 == 0 || a0 != a1)
+            {
+                2
+            } else if !has {
+                3
+            } else {
+                1
+            }
+        }
+    }
+}
+
+/// The kind when the leaf is refused by the core decoder: with the intermediate's, the smaller.
+fn leaf_refused(leaf: &[u8], int: &[u8]) -> u8
+    ensures {
+        result ≡ elim (d.decode_cert_core int.now) [
+          None ↦ min (d.refused_kind leaf.now) (d.refused_kind int.now)
+        | Some _ ↦ d.refused_kind leaf.now
+        ]
+    }
+{
+    let k = refused_kind(leaf);
+    match decode_cert_core(int) {
+        None => {
+            let j = refused_kind(int);
+            if j < k { j } else { k }
+        }
+        Some(_x) => k,
     }
 }
 
@@ -1103,11 +1204,11 @@ pub fn check_path(anchor_subject: &[u8], leaf: &[u8], int: &[u8], expected: &[u8
     ensures facts { (f : specs.PathView) → result ≡ Ok f → specs.Ties leaf.now int.now f }
 {
     let (l, la, ls) = match decode_cert_core(leaf) {
-        None => return Err(1),
+        None => return Err(leaf_refused(leaf, int)),
         Some(x) => x,
     };
     let (i, ia, is) = match decode_cert_core(int) {
-        None => return Err(1),
+        None => return Err(refused_kind(int)),
         Some(x) => x,
     };
     match kinds(anchor_subject, &l, &i, expected, now) {
