@@ -1,5 +1,8 @@
 -- The vocabulary of validate_server's contract (docs/PLAN.md §5.3; docs/REVIEWS.md W0-D2-1).
 
+
+pub mod Lemmas
+
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, Result, Ok, Err, [], cond, drop, eqb, false, leb, length, ltb, take, true, ℕ,

@@ -7,8 +7,10 @@ rattle_library(
     name = "pki_validate",
     deps = [
         "//decode:pki_decode",
+        "//dns:pki_dns",
         "//der:pki_der",
         "//spec:pki_spec",
+        "//time:pki_time",
         "@rattle//library/std",
         "@rattle_http_shared//rattle_http_shared",
         "@rattle_sha2//fips180",
