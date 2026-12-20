@@ -158,7 +158,9 @@ def main():
     other_issuer = tlv(0x30, tlv(0x31, tlv(0x30, tlv(6, bytes.fromhex("550403")) + tlv(0x0C, b"someone else"))))
     check(validate(root, isign.cert(c.tbs(issuer=other_issuer)), inter) == "linkage", "the leaf's issuer not the intermediate's subject: linkage")
     check(validate(root, isign.cert(c.tbs(spki=Cert(boot).spki)), inter, "example.test") == "valid", "the leaf with another ML-DSA-65 key: valid (the key is the CSR's business)")
-    check(validate(root, isign.cert(c.tbs(), alg=bytes.fromhex("300b0609608648016503040312")), inter) == "malformed", "outer algorithm 65 with an 87 TBS: malformed")
+    check(validate(root, isign.cert(c.tbs(), alg=bytes.fromhex("300b0609608648016503040312")), inter) == "algorithm", "outer algorithm 65 with an 87 TBS (RFC 5280 §4.1.1.2): algorithm")
+    check(validate(root, isign.cert(c.tbs(sigalg=bytes.fromhex("300b0609608648016503040311")), alg=bytes.fromhex("300b0609608648016503040311")), inter) == "algorithm", "an id-ml-dsa-44 signature algorithm (well formed, unsupported): algorithm")
+    check(validate(root, isign.cert(c.tbs(sigalg=bytes.fromhex("300d06096086480165030403130500")), alg=bytes.fromhex("300d06096086480165030403130500")), inter) == "algorithm", "ML-DSA-87 with parameters present (RFC 9881): algorithm")
     # A second intermediate under another root with the same names: the anchor signature fails.
     rsign = Signer(d, "root", "ML-DSA-87")
     ci = Cert(inter)
