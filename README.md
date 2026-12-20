@@ -63,7 +63,9 @@ proved driver `//cli:pkicli` links (its `tools/b build` verdict exits 0).
 | `split` agrees with an independent reading, and OpenSSL's ML-DSA verification accepts the signature over exactly B's span (and refuses it over the span plus one octet), for B's and OpenSSL's certificates and CSRs; refusals of trailing octets, parameters present, unused bits, wrong signature length, non-minimal and indefinite lengths, and the 8,192/8,193 boundary | Tested only | `tests/spans.py` |
 | `validate_server` (I2, with W0-D2-1 framing) and the path structure check against `spec/specs/Path.antt` | **Open**: first goal the Rattle decoder `decode_cert` (W-time, `decode/src/lib.rt`) | `spec/specs/Path.antt` |
 | `verify_csr` over I1 | **Open**: in progress (W-der, `csr/`) on `check_csr` | `csr/` |
-| The issuance-to-validation round trip | **Open**: needs `validate_server` | — |
+| The issuance-to-validation round trip, **structural half**: the generated intermediate and leaf certificates (any ML-DSA-87-length signatures) pass `path_check` under the root's anchor, for the leaf's canonical name, at any time inside both validities (`path-ok`, `chain-ok`) | Proved | `spec/lemmas/ChainOk.antt` |
+| I-R (B's part): the root's TBS never meets the intermediate role; the generated intermediate decodes to its own model and key | Proved | `spec/lemmas/Ir.antt` |
+| The issuance-to-validation round trip through `validate_server` (the two Verify entries) | **Open**: needs `validate_server` | — |
 | The CSR completeness lemma `decode_cri (encode_cri k b n) ≡ Some (k, b, n)` | **Open** at hand-off unless `spec/lemmas/Csr.antt` says otherwise | `spec/lemmas/Csr.antt` |
 
 **Hypotheses relied on** (rattle-http THEOREM.md ledger): H-MLDSA-SIGN, H-MLDSA-KEYGEN (key
