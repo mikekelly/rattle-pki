@@ -6,9 +6,10 @@ exactly the certificates and CSRs of rattle-http's `PROFILE.md` "PKI profile": a
 and intermediate, ML-DSA-65 leaves and CSRs (RFC 9881), and provides INTERFACES.md I2 over the
 shared crate's I1 `CryptoLog` wrappers.
 
-**Status (20 Dec 2026, session 1).** Interim encoder checkpoint (M1) met; the offline mixed chain
-is now made through I1 by the proved driver and verified by OpenSSL 3.5.5 (first half of M3).
-`validate_server` and `verify_csr` are in progress (see "Open"). Plan: `docs/PLAN.md` revision 2;
+**Status (20 Dec 2026, session 1).** M1 (interim encoder checkpoint), M2 (exact decoders and
+structural checks) and M3 (the programme's first milestone: the offline mixed chain made through
+I1 by the proved driver and verified by OpenSSL 3.5.5, and an OpenSSL-generated chain validated by
+B's `validate_server`) are met; every I2 function is provided and proved. See "Open" rows. Plan: `docs/PLAN.md` revision 2;
 review: `docs/REVIEWS.md`; how to resume: `docs/HANDOFF.md`.
 
 ## Crates
@@ -54,6 +55,7 @@ proved driver `//cli:pkicli` links (its `tools/b build` verdict exits 0).
 | Serial tokens: from one counter, strictly increasing from 1, never past 2^63 − 1, carrying their issuer; each issuer id comes with exactly one counter | Proved, given the run fact that `IssuerIds::take` succeeds once per process (as F-CR1) | `x509/src/issue.rt` |
 | `bootstrap_prepare` (B's half of I2 `bootstrap`): the root's and intermediate's ids are the next two; the root TBS takes root serial 1, the intermediate's root serial 2, the `cat.test` leaf the intermediate's serial 1; the intermediate's one counter is returned at 2 for ACME; each TBS is its role model's; refused exactly on the validity conditions or exhausted ids, with the ids untouched | Proved | `x509/src/issue.rt` |
 | `prepare_leaf` (I2) from a `VerifiedCsr`: the TBS is `leaf_model` with the CSR's key and name and the issuer's information, and (`no_ca`) its extension list is always `leaf_exts name issuer_key_id` whatever the CSR's DER requested; refusal kinds exactly `prepare_leaf_tbs`'s; the certificate is at most 8,192 octets | Proved | `pki/src/leaf.rt` |
+| **The programme's first milestone (M3).** B's `validate_server` (through I1's `verify_tbs`) accepts B's chain made through I1 and an **OpenSSL-generated** conforming chain (OpenSSL-encoded, OpenSSL-signed), and OpenSSL's default-recipe chain with the leaf SKI suppressed (random 20-octet serials, SHA-1 key identifiers, OpenSSL's extension order); and OpenSSL 3.5.5 accepts B's chain. Refusals with their kinds: expired and not yet valid (endpoints inclusive), other name, name prefix, bootstrap leaf for another name, wrong anchor name, another root key with the same names (`BadSignature` at e0), changed leaf and intermediate signatures, two dNSNames, SAN not critical, EKU without serverAuth, leaf cA TRUE, AKI ≠ SKI, a leaf SKI, a non-empty leaf subject, the wrong issuer, algorithm mismatch, the root as intermediate; accepted: mixed-case SAN, reordered extensions, EKU with two purposes | Tested only | `tests/validate.py` |
 | The CA side of a finalize through I1: an OpenSSL-made CSR with a fresh key → `verify_csr` → `prepare_leaf` → `issue_by_intermediate`; OpenSSL verifies the leaf under B's root; the key is the CSR's, the extensions the profile's (criticality not copied), serial 2; CA requests and other names refused | Tested only | `tests/issue.py` |
 | A CSR cannot grant CA privileges: a leaf's extension list is the constant list with only the name and the issuer's key identifier varying | Proved (equation of `leaf_exts`/`leaf_tbs`) | `x509/src/lib.rt`, `spec/specs/X509.antt` |
 | Exact signed-span extraction: `split` is two-sided against `envelope`; the span is the whole first SEQUENCE TLV at its exact offset, the signature excludes the BIT STRING header, the outer SEQUENCE is the whole input, ≤ 8,192 octets; envelope theorems (completeness and exactness) | Proved | `span/src/lib.rt`, `spec/lemmas/Envelope.antt` |

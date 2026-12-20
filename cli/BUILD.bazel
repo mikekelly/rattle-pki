@@ -13,6 +13,7 @@ rattle_binary(
         "//pki:pki_api",
         "//span:pki_span",
         "//time:pki_time",
+        "//validate:pki_validate",
         "//x509:pki_x509",
         "@rattle//library/std",
         "@rattle_http_shared//rattle_http_shared",

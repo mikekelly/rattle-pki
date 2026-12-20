@@ -117,7 +117,10 @@ def main():
     o_root, o_int, o_leaf = load("chain1/o-root"), load("chain1/o-int"), load("chain1/o-leaf")
     # OpenSSL's own chain (OpenSSL-signed, OpenSSL-encoded): the programme's milestone check.
     check(validate(o_root, o_leaf, o_int) == "valid", "OpenSSL-generated conforming chain: valid (B's validate_server)")
-    check(validate(root, o_leaf, o_int) == "wronganchor", "OpenSSL's chain under B's root: wronganchor")
+    check(validate(root, o_leaf, o_int) == "badsignature", "OpenSSL's chain under B's root (same names, other key): badsignature at e0")
+    p = subprocess.run([DRIVER], input=("chain %d fedcba9876543210 example.test\n" % T0).encode(), capture_output=True)
+    other_root = bytes.fromhex(p.stdout.decode().split()[0])
+    check(validate(other_root, leaf, inter) == "wronganchor", "B's chain under a root with another name: wronganchor")
     check(validate(root, leaf, inter + b"\x00") == "malformed", "a trailing octet on the intermediate: malformed")
     check(validate(root, leaf, root) in ("algorithm", "extensions", "caconstraints", "linkage"), "the root presented as the intermediate: refused (%s)" % validate(root, leaf, root))
     # Signatures (part B).
