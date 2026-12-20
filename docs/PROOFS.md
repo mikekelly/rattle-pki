@@ -113,3 +113,13 @@ fails (the code no longer equals the twin) or a twin lemma or KAT fails.
 | **Mandatory (B)** the anchor signature skipped: `Framed`'s Ok case without e0 | `validate/specs/Lib.antt` | caught-by-proof (`validate_server`) |
 | **Mandatory (crypto consumer)** a decision without its ok entry: `Framed`'s Ok case with e1 false | `validate/specs/Lib.antt` | caught-by-proof |
 | a full log after e0 framed as `BadSignature` | `validate/specs/Lib.antt` | caught-by-proof |
+
+## Plants of the B-R3 round
+
+| Bug | Intended effect | Where | Outcome |
+|---|---|---|---|
+| `issue_by_root` no longer compares the issuer key | sign a preparation made under another key | `pki/src/lib.rt` | caught by proof (`binds`) |
+| `issue_by_intermediate` accepts any role | the intermediate key signs a root or intermediate TBS | `pki/src/lib.rt` | caught by proof |
+| `prepare_intermediate` records its own key as issuer key | the AKI no longer identifies the recorded issuer key | `x509/src/issue.rt` | caught by proof (hand proofs no longer apply; the claim is false) |
+| `root_info` stores an all-zero key | `key_id` no longer the identifier of `public` | `x509/src/issue.rt` | caught by proof (`returns`, invariant) |
+| category plants (unsupported algorithm as 1; absent extensions as 1) | TLS alert changes for those inputs | `spec/specs/Decode.antt`, `decode/src/lib.rt` | caught by KATs and proof (W-time) |
