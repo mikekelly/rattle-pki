@@ -122,4 +122,12 @@ fails (the code no longer equals the twin) or a twin lemma or KAT fails.
 | `issue_by_intermediate` accepts any role | the intermediate key signs a root or intermediate TBS | `pki/src/lib.rt` | caught by proof |
 | `prepare_intermediate` records its own key as issuer key | the AKI no longer identifies the recorded issuer key | `x509/src/issue.rt` | caught by proof (hand proofs no longer apply; the claim is false) |
 | `root_info` stores an all-zero key | `key_id` no longer the identifier of `public` | `x509/src/issue.rt` | caught by proof (`returns`, invariant) |
-| category plants (unsupported algorithm as 1; absent extensions as 1) | TLS alert changes for those inputs | `spec/specs/Decode.antt`, `decode/src/lib.rt` | caught by KATs and proof (W-time) |
+| twin `refused_kind d = cond (exts_absent d) 3 1` | an unsupported algorithm becomes Malformed | `spec/specs/Decode.antt` | caught by proof (KATs `kind-ml-dsa-44`, `kind-ecdsa`) |
+| twin `refused_kind d = cond (alg_unsupported d) 2 1` | an absent extensions field becomes Malformed | `spec/specs/Decode.antt` | caught by proof (KATs `kind-no-extensions`, `path-alg-before-extensions`) |
+| twin `wf_core m = wf_base m` | a malformed extension OID reaches Extensions | `spec/specs/Decode.antt` | caught by proof (`accept-core-of`, `accept-strict-of`) |
+| twin path `min` → `max` | Extensions before Algorithm | `spec/specs/Path.antt` | caught by proof (KATs `path-alg-before-extensions`, `path-malformed-first`) |
+| twin `models_check` WrongAnchor `Some 5` → `Some 1` | a decoded check returns Malformed | `spec/specs/Path.antt` | caught by proof (`decoded_check-not-1`) |
+| code `wf_core_fields` without `ext_oids_ok` | malformed OIDs accepted by the core decoder | `decode/src/lib.rt` | caught by proof |
+| code `refused_kind` returns 1 for an unsupported algorithm | wrong refusal kind | `decode/src/lib.rt` | caught by proof |
+| code `anchor_of` stores the subject as SPKI | anchor SPKI no longer the key's | `validate/src/lib.rt` | caught by proof (`TrustAnchor` invariant) |
+| code `validate_server` hashes `anchor.subject` | wrong anchor fingerprint in `peer_ok` | `validate/src/lib.rt` | caught by proof (`peer_ok`, `PeerOk`) |
