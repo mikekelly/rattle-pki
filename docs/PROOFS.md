@@ -54,9 +54,14 @@ answer that no longer type-checks because the claim is false). None was caught b
 | 2,591-octet ML-DSA-87 key accepted | `decode/src/lib.rt` | proof |
 | twin: the OID end rule (found by the decoder KATs, then fixed) | `spec/specs/Decode.antt` | KATs (`spec/lemmas/DecodeKats.antt`) |
 
-**Still to plant** (gated on `validate_server`): SAN compared as a prefix; the intermediate's
-signature under the anchor key skipped; a decision that accepts without its `ok` entry in
-`validate_server`; BadSignature reported as LogFull there.
+| **Mandatory (B)** SAN compared as a prefix of `expected` | `decode/src/lib.rt` `check_name` | proof; and `tests/validate.py` ("a prefix of the name") |
+| **Mandatory (B)** SAN compared as a prefix, in the twin | `spec/specs/Path.antt` `name_ok_for` | proof (the code no longer equals the twin; the round-trip proof's rewrite also breaks) |
+| **Mandatory (B)** the intermediate's signature under the anchor key skipped | `validate/src/lib.rt` | proof (`signed`: Ok requires `[e0 true, e1 true]`; the hand answers no longer apply) |
+| **Mandatory (crypto consumer)** accepts without its `ok` entry (the leaf's check ignored) | `validate/src/lib.rt` | proof (`signed`) |
+| **Mandatory (crypto consumer)** an entry under a different key (e1 under the anchor key) | `validate/src/lib.rt` | proof |
+| **Mandatory (crypto consumer)** an entry from before the operation (the peer cites index 0) | `validate/src/lib.rt` | proof |
+| a full log after e0 reported as `BadSignature` (W0-D2-1) | `validate/src/lib.rt` | proof |
+| (W-time) the ok1 test flipped; the leaf's span verified at e0 | `validate/src/lib.rt` | proof |
 
 ## Twin plants and the writers
 
