@@ -174,3 +174,26 @@ ski-refuses-19 = refl
 
 pub aki-refuses-issuer : aki_ok (seq (tlv 128 (rep 20 1) ++ tlv 161 [])) ≡ false
 aki-refuses-issuer = refl
+
+-- extKeyUsage with 8 and with 9 purposes (serverAuth first): no upper bound but the DER cap
+-- (RFC 5280 §4.2.1.12; review finding 8).
+abbrev purposes : ℕ → List ℕ
+purposes zero = []
+purposes (suc k) = purposes k ++ tlv 6 [ 43, 6, 1, 5, 5, 7, 3, suc k ]
+
+abbrev with_eku : ℕ → Tbs
+with_eku k = with_exts (BC_LEAF ∷ KU_LEAF ∷ mk_ext OID_EKU false (seq (purposes k)) ∷ san_ext CAT ∷
+  aki_ext (rep 20 171) ∷ [])
+
+pub accepts-eku-8 : decode_tbs (encode_tbs (with_eku 8)) ≡ Some (with_eku 8)
+accepts-eku-8 = refl
+
+pub accepts-eku-9 : decode_tbs (encode_tbs (with_eku 9)) ≡ Some (with_eku 9)
+accepts-eku-9 = refl
+
+pub refuses-eku-empty : decode_tbs (encode_tbs (with_eku 0)) ≡ None
+refuses-eku-empty = refl
+
+-- An empty issuer Name (RFC 5280 §4.1.2.4; review finding 13); an empty subject stays allowed.
+pub refuses-issuer-empty : decode_tbs (encode_tbs (record LEAF { issuer = NAME_EMPTY })) ≡ None
+refuses-issuer-empty = refl

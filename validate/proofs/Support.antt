@@ -17,7 +17,9 @@ from Rattle.pki_decode.specs use anchor
 from Rattle.pki_spec.specs.Decode use decode_cert, key_ok
 from Rattle.pki_spec.specs.Lemmas.Decode use decode_cert-exact
 from Rattle.pki_spec.specs.Lemmas.DecodeModel use wf-facts
-from Rattle.pki_spec.specs.X509 use Tbs, encode_tbs
+from Rattle.pki_spec.specs.X509 use NAME_EMPTY, Tbs, encode_tbs, same
+from native.List use get_or
+from RattleGenerated.Prelude use ◌&&◌
 
 -- check_path's `checks` clause, read both ways.
 pub checks-ok : (P : Option ℕ) (R : Result PathView ℕ) (f : PathView)
@@ -77,3 +79,11 @@ key87-length d r h k =
     let F = wf-facts r.0 X.1 in
     let kk : key_ok r.0.key_alg r.0.key ≡ true = F.6 in
     grind (kk, k)
+
+-- The test for the empty Name, octet by octet.
+pub same-empty : (n : List ℕ)
+    → same n NAME_EMPTY ≡ (eqb (length n) 2 && eqb (get_or n 0 0) 48 && eqb (get_or n 1 0) 0)
+same-empty [] = refl
+same-empty (x ∷ []) = grind
+same-empty (x ∷ y ∷ []) = grind
+same-empty (x ∷ y ∷ z ∷ r) = grind

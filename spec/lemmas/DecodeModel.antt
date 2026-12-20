@@ -14,7 +14,7 @@ from Rattle.pki_der.specs.Lemmas.Tlv use le-append-l, le-append-r, length-tlv, r
 from Rattle.pki_spec.specs.X509 use
     DER_CAP, NAME_EMPTY, encode_cert, sig_len, OID_CN, OID_MLDSA65, OID_MLDSA87, encode_tbs, name_cn, same, Ext, Tbs, alg_id, alg_of, encode_ext, encode_exts, mk_ext, tbs_head, tbs_tail
 from Rattle.pki_spec.specs.Decode use
-    accept_tbs, alg_ok, bind, cn_of, decode_cert, decode_tbs, exts_ok, key_ok, name_ok, read_ext, read_exts, read_fields, serial_ok, some_exts, wf_tbs
+    accept_tbs, issuer_ok, alg_ok, bind, cn_of, decode_cert, decode_tbs, exts_ok, key_ok, name_ok, read_ext, read_exts, read_fields, serial_ok, some_exts, wf_tbs
 from Rattle.pki_spec.specs.Lemmas.Decode use same-itself, same-true
 from Rattle.pki_spec.specs.Lemmas.Envelope use envelope-encode
 from Rattle.pki_time.specs.Time use T2050, parse_utc, utc
@@ -171,13 +171,17 @@ ltb-lt x y h = grind
 leb-le : (x y : ℕ) → leb x y ≡ true → x ≤ y
 leb-le x y h = grind
 
+-- An issuer of the profile is a Name of the profile.
+pub issuer-name : (n : List ℕ) → issuer_ok n ≡ true → name_ok n ≡ true
+issuer-name n h = grind
+
 pub wf-facts : (m : Tbs) → wf_tbs m ≡ true
-    → (serial_ok m.serial ≡ true) × (alg_ok m.sig_alg ≡ true) × (name_ok m.issuer ≡ true)
+    → (serial_ok m.serial ≡ true) × (alg_ok m.sig_alg ≡ true) × (issuer_ok m.issuer ≡ true)
       × (m.not_before < T2050) × (m.not_after < T2050) × (name_ok m.subject ≡ true)
       × (key_ok m.key_alg m.key ≡ true) × (some_exts m.exts ≡ true) × (exts_ok m.exts ≡ true)
       × (length (encode_tbs m) ≤ DER_CAP)
 wf-facts m h =
-    let c = chain (serial_ok m.serial) (alg_ok m.sig_alg) (name_ok m.issuer) (ltb m.not_before T2050)
+    let c = chain (serial_ok m.serial) (alg_ok m.sig_alg) (issuer_ok m.issuer) (ltb m.not_before T2050)
         (ltb m.not_after T2050) (name_ok m.subject) (key_ok m.key_alg m.key) (some_exts m.exts)
         (exts_ok m.exts) (leb (length (encode_tbs m)) DER_CAP) h in
     (c.0, c.1, c.2, ltb-lt m.not_before T2050 c.3, ltb-lt m.not_after T2050 c.4, c.5, c.6, c.7, c.8,
@@ -213,7 +217,7 @@ decode_tbs-model m w =
     let A1 = alg-shape m.sig_alg F.1 in
     let K = key-facts m.key_alg m.key F.6 in
     let A2 = alg-shape m.key_alg K.0 in
-    let I = name-shape m.issuer F.2 in
+    let I = name-shape m.issuer (issuer-name m.issuer F.2) in
     let S = name-shape m.subject F.5 in
     let E : List ℕ = encode_exts m.exts in
     let u1 : List ℕ = utc m.not_before in

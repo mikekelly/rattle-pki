@@ -8,11 +8,18 @@ from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use [], ◌++◌, ◌∷◌, ◌+◌, Bool, List, None, Option, Some, false, length, refl, true, ℕ, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
 from Rattle.pki_time.specs.Time use T2050
 from Rattle.pki_spec.specs.X509 use NAME_EMPTY, encode_ext, spki, alg_id, IssuerInfo, Tbs, encode_cert, encode_tbs, int_model, root_model, ski, DER_CAP, sig_len
-from Rattle.pki_spec.specs.Decode use decode_cert, name_ok, printable
+from Rattle.pki_spec.specs.Decode use decode_cert, issuer_ok, name_ok, printable
 from Rattle.pki_spec.specs.Path use sets_ok
 from Rattle.pki_spec.specs.Lemmas.DecodeModel use decode_cert-model
 from Rattle.pki_spec.specs.Lemmas.DecodeRoles use alg_id-le, ext-le, int_model-wf, tlv-le
-from Rattle.pki_spec.specs.Csr use OID_EXT_REQ, encode_cri, encode_csr, san_req
+from Rattle.pki_spec.specs.Csr use OID_EXT_REQ, accepts, csr_parts, encode_cri, encode_csr, read_csr, san_req
+from Rattle.pki_spec.specs.Envelope use envelope
+from Rattle.pki_spec.specs.Lemmas.Envelope use envelope-encode
+from Rattle.pki_spec.specs.Lemmas.Csr use decode_cri-encode
+from Rattle.pki_der.specs.Lemmas.Tlv use le-append-l, tlv-inner
+from Rattle.pki_dns.specs.Dns use canonical
+from RattleGenerated.Prelude use inl
+from std.Path use ap, ◌∙◌
 from Rattle.pki_der.specs.Der use bits0, seq, set, tlv
 from native.List use length-append
 
@@ -25,7 +32,7 @@ root-not-intermediate l run serial t0 key = refl
 -- (2) The intermediate's certificate, with any signature of ML-DSA-87's length, decodes to
 -- exactly its model (so to its key), under prepare_intermediate's premises.
 pub intermediate-decodes : (root : IssuerInfo) (run : List ℕ) (serial now : ℕ) (key s : List ℕ)
-    → 1 ≤ serial → serial < 2 ^ 63 → name_ok root.name ≡ true → length root.key_id ≡ 20
+    → 1 ≤ serial → serial < 2 ^ 63 → issuer_ok root.name ≡ true → length root.key_id ≡ 20
     → now < T2050 → root.not_before < T2050 → root.not_after < T2050 → length key ≡ 2592
     → length (ski key) ≡ 20 → length run ≡ 16 → printable run ≡ true
     → length s ≡ 4627
@@ -62,3 +69,26 @@ csr-cap k dns sig c lk ld ls =
         grind (tlv-le 48 ((([ 2, 1, 0 ] ++ NAME_EMPTY) ++ spki 65 k) ++ tlv 160 (seq (tlv 6 OID_EXT_REQ ++ set (seq (encode_ext (san_req c dns)))))),
                length-append, a, p) in
     grind (tlv-le 48 ((encode_cri k c dns ++ alg_id 65) ++ bits0 sig), length-append, cri, alg_id-le 65, tlv-le 3 (0 ∷ sig), ls)
+
+-- Every CSR that `build_csr` writes is accepted, and reads back as exactly what was written
+-- (Astra conformance finding 1): its CRI, its signature, the key, the criticality and the
+-- name; and it is at most DER_CAP octets.
+pub csr-accepts : (k dns t : List ℕ) → length k ≡ 1952 → canonical dns ≡ true → length t ≡ 3309
+    → (read_csr (encode_csr (encode_cri k true dns) t) ≡ Some (encode_cri k true dns, t, k, true, dns))
+      × (accepts (encode_csr (encode_cri k true dns) t) ≡ true)
+      × (length (encode_csr (encode_cri k true dns) t) ≤ DER_CAP)
+csr-accepts k dns t lk cn lt =
+    let ld : length dns ≤ 253 = grind (cn) in
+    let c = encode_cri k true dns in
+    let d = encode_csr c t in
+    let cap = csr-cap k dns t true lk ld lt in
+    let body = (([ 2, 1, 0 ] ++ NAME_EMPTY) ++ spki 65 k) ++ tlv 160 (seq (tlv 6 OID_EXT_REQ ++ set (seq (encode_ext (san_req true dns))))) in
+    let i1 = tlv-inner 48 ((c ++ alg_id 65) ++ bits0 t) in
+    let i2 = le-append-l (c ++ alg_id 65) (bits0 t) in
+    let i3 = le-append-l c (alg_id 65) in
+    let i4 = tlv-inner 48 body in
+    let lb : length body < 65536 = omega only (cap, i1, i2, i3, i4) in
+    let E : envelope d ≡ Some (c, 65, t) = envelope-encode body t 65 lb (inl refl) lt cap in
+    let D = decode_cri-encode k true dns lk ld in
+    let r : read_csr d ≡ Some (c, t, k, true, dns) = ap csr_parts E ∙ grind (D, cn) in
+    (r, rw r refl, cap)

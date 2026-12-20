@@ -12,7 +12,7 @@ from RattleGenerated.Prelude use
 from std.Path use ap, subst, sym, ◌∙◌
 from Rattle.pki_der.specs.Der use len_octets, read_tag, seq, tlv, small_tag
 from Rattle.pki_spec.specs.X509 use DER_CAP, Tbs, encode_cert, encode_tbs, IssuerInfo, OID_SERVER_AUTH, int_model, int_name, leaf_model, leaf_na, leaf_nb, same, ski
-from Rattle.pki_spec.specs.Decode use bind, decode_cert, name_ok, printable, read_all, seq_body
+from Rattle.pki_spec.specs.Decode use bind, decode_cert, issuer_ok, name_ok, printable, read_all, seq_body
 from Rattle.pki_time.specs.Time use T2050
 from Rattle.pki_spec.specs.Lemmas.DecodeModel use decode_cert-model
 from Rattle.pki_spec.specs.Lemmas.DecodeRoles use int_model-wf, leaf_model-wf
@@ -115,9 +115,9 @@ pub path-ok : (r ii : IssuerInfo) (rk run ik lk dns s0 s1 : List ℕ) (si sl ni 
     → 1 ≤ length dns → length dns ≤ 253 → canonical dns ≡ true
     → max (ni - 60) r.not_before ≤ t → t ≤ min (ni + 86400) r.not_after
     → nl - 60 ≤ t → t ≤ min (nl + 86400) ii.not_after
-    → 1 ≤ si → si < 2 ^ 63 → name_ok r.name ≡ true → length r.key_id ≡ 20 → ni < T2050
+    → 1 ≤ si → si < 2 ^ 63 → issuer_ok r.name ≡ true → length r.key_id ≡ 20 → ni < T2050
     → r.not_before < T2050 → r.not_after < T2050 → length ik ≡ 2592 → printable run ≡ true
-    → 1 ≤ sl → sl < 2 ^ 63 → name_ok ii.name ≡ true → length ii.key_id ≡ 20
+    → 1 ≤ sl → sl < 2 ^ 63 → issuer_ok ii.name ≡ true → length ii.key_id ≡ 20
     → leaf_nb nl < T2050 → leaf_na ii nl < T2050 → length lk ≡ 1952 → printable dns ≡ true
     → length s0 ≡ 4627 → length s1 ≡ 4627
     → length (encode_cert (encode_tbs (leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns)) 87 s0) ≤ DER_CAP

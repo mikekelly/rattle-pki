@@ -11,7 +11,7 @@ from RattleGenerated.Prelude use
     max, min, ◌^◌, List, None, Option, Some, [], length, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, true
 from Rattle.pki_time.specs.Time use T2050
 from Rattle.pki_spec.specs.X509 use DER_CAP, IssuerInfo, encode_cert, encode_tbs, int_model, int_name, leaf_model, leaf_na, leaf_nb, ski
-from Rattle.pki_spec.specs.Decode use name_ok, printable
+from Rattle.pki_spec.specs.Decode use issuer_ok, name_ok, printable
 from Rattle.pki_dns.specs.Dns use canonical
 from Rattle.pki_spec.specs.Lemmas.ChainOk use path-ok
 from Rattle.pki_validate.specs use check
@@ -21,9 +21,9 @@ pub round-trip : (r ii : IssuerInfo) (rk spk run ik lk dns s0 s1 : List ℕ) (si
     → 1 ≤ length dns → length dns ≤ 253 → canonical dns ≡ true
     → max (ni - 60) r.not_before ≤ t → t ≤ min (ni + 86400) r.not_after
     → nl - 60 ≤ t → t ≤ min (nl + 86400) ii.not_after
-    → 1 ≤ si → si < 2 ^ 63 → name_ok r.name ≡ true → length r.key_id ≡ 20 → ni < T2050
+    → 1 ≤ si → si < 2 ^ 63 → issuer_ok r.name ≡ true → length r.key_id ≡ 20 → ni < T2050
     → r.not_before < T2050 → r.not_after < T2050 → length ik ≡ 2592 → printable run ≡ true
-    → 1 ≤ sl → sl < 2 ^ 63 → name_ok ii.name ≡ true → length ii.key_id ≡ 20
+    → 1 ≤ sl → sl < 2 ^ 63 → issuer_ok ii.name ≡ true → length ii.key_id ≡ 20
     → leaf_nb nl < T2050 → leaf_na ii nl < T2050 → length lk ≡ 1952 → printable dns ≡ true
     → length s0 ≡ 4627 → length s1 ≡ 4627
     → length (encode_cert (encode_tbs (leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns)) 87 s0) ≤ DER_CAP

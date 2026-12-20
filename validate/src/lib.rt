@@ -186,6 +186,13 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
     })
 }
 
+/// Whether `n` is the empty Name.
+fn empty_name(n: &[u8]) -> bool
+    ensures { result ≡ x.same n.now x.NAME_EMPTY }
+{
+    n.len() == 2 && n[0] == 48 && n[1] == 0
+}
+
 /// `x.spki 87 key`: the SubjectPublicKeyInfo TLV of an ML-DSA-87 key.
 fn spki87(key: &[u8]) -> Vec<u8>
     requires { length key.now ≡ 2592 }
@@ -218,7 +225,7 @@ pub fn anchor_from_root(der: &[u8]) -> Option<TrustAnchor>
     match pki_decode::decode_cert(der) {
         None => None,
         Some((m, _a, _s)) => {
-            if m.key_alg() == 87 {
+            if m.key_alg() == 87 && !empty_name(m.subject()) {
                 Some(anchor_of(&m))
             } else {
                 None
