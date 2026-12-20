@@ -54,7 +54,7 @@ answer that no longer type-checks because the claim is false). None was caught b
 | 2,591-octet ML-DSA-87 key accepted | `decode/src/lib.rt` | proof |
 | twin: the OID end rule (found by the decoder KATs, then fixed) | `spec/specs/Decode.antt` | KATs (`spec/lemmas/DecodeKats.antt`) |
 
-| **Mandatory (B)** SAN compared as a prefix of `expected` | `decode/src/lib.rt` `check_name` | proof; and `tests/validate.py` ("a prefix of the name") |
+| **Mandatory (B)** SAN compared as a prefix of `expected` | `decode/src/lib.rt` `check_name` | proof. (The test `tests/validate.py` "a prefix of the name" is the other direction, `expected` a prefix of the SAN; both directions are refused by the exact comparison.) |
 | **Mandatory (B)** SAN compared as a prefix, in the twin | `spec/specs/Path.antt` `name_ok_for` | proof (the code no longer equals the twin; the round-trip proof's rewrite also breaks) |
 | **Mandatory (B)** the intermediate's signature under the anchor key skipped | `validate/src/lib.rt` | proof (`signed`: Ok requires `[e0 true, e1 true]`; the hand answers no longer apply) |
 | **Mandatory (crypto consumer)** accepts without its `ok` entry (the leaf's check ignored) | `validate/src/lib.rt` | proof (`signed`) |
@@ -65,10 +65,9 @@ answer that no longer type-checks because the claim is false). None was caught b
 
 ## Twin plants and the writers
 
-The writers' twin plants are caught twice over: by the writers' proofs (code and twin disagree)
-and, independently of the twin, by the OpenSSL encoder differential (`tests/offline_chain.py`:
-OpenSSL's TBS and CRI equal B's octet for octet). Neither catches a bug that is in the twin, the
-code and OpenSSL alike.
+A twin-only edit to the writers' twin is caught by the writers' proofs (code and twin disagree).
+The OpenSSL encoder differential (`tests/offline_chain.py`) compares emitted bytes, so it checks the
+executable, independently of the twin, but cannot see a twin-only edit (corrected after B-R3).
 
 ## Re-plants after the conformance review (B-R2 finding 12)
 
@@ -100,3 +99,17 @@ above stand for "an entry from before the operation" within the same log.
 | an extension failure classified as `Malformed` | twin `decoded_check`; code `kinds` | caught by `path_check-extensions`; by proof |
 | `check_enrolled` ignoring the key | `validate/src/lib.rt` | caught by proof |
 | an empty anchor subject accepted | `validate/src/lib.rt` `anchor_from_root` | caught by proof |
+
+## Twin plants (B-R3 finding 5)
+
+Each twin plant was made in this checkout with no other build reading it, by `tools/plant.sh`,
+and reverted from git. A twin plant is caught when the implementation's proof against the twin
+fails (the code no longer equals the twin) or a twin lemma or KAT fails.
+
+| Bug (twin) | Where | Outcome |
+|---|---|---|
+| **Mandatory (B)** signed span off by one: the TBS contents lose their first octet in `env_first` | `spec/specs/Envelope.antt` | caught-by-proof (`pki_span` against the twin; the envelope lemmas) |
+| **Mandatory (B)** a CSR CA extension accepted: `decode_cri`'s re-encoding check dropped | `spec/specs/Csr.antt` | caught-by-proof (`decode_cri-exact`, `pki_csr`) |
+| **Mandatory (B)** the anchor signature skipped: `Framed`'s Ok case without e0 | `validate/specs/Lib.antt` | caught-by-proof (`validate_server`) |
+| **Mandatory (crypto consumer)** a decision without its ok entry: `Framed`'s Ok case with e1 false | `validate/specs/Lib.antt` | caught-by-proof |
+| a full log after e0 framed as `BadSignature` | `validate/specs/Lib.antt` | caught-by-proof |
