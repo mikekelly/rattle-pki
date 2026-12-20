@@ -46,6 +46,7 @@ proved driver `//cli:pkicli` links (its `tools/b build` verdict exits 0).
 | `push_len`, `push_tlv`, `push_int_pos` write the twin's octets; `read_tlv` is two-sided against the twin with offsets | Proved | `der/src/lib.rt` |
 | `utc_time`, `parse_utc` exact; `parse_utc (utc t) ≡ Some t` for t < 2050 | Proved | `time/src/lib.rt`, `time/lemmas/RoundTrip.antt` |
 | `canonical`, `from_wire` equal the DNS twin; `from_wire` gives canonical names | Proved | `dns/` |
+| I0 refinement: the local DNS twin agrees with the shared crate's on every input (`canonical-agree`; `from_wire-agree` against `dns_name_from_wire`'s model) | Proved | `dns/lemmas/Shared.antt` |
 | TBS writers for root, intermediate and leaf equal `encode_tbs (role_model …)`; `encode_cert`, `encode_cri`, `encode_csr` equal the twin; SKI = first 20 octets of SHA-384(key) (RFC 7093 method 2) | Proved (SHA-384 by rattle-sha2's proof) | `x509/src/lib.rt` |
 | Every prepared TBS is at most 3,543 octets, so every certificate is at most 8,192 | Proved (TBS bound); the certificate bound by arithmetic (`cert_len87 = l + 4649`) | `x509/src/lib.rt`, `issue.rt` |
 | `prepare_root`, `prepare_intermediate`, `prepare_leaf_tbs`: the TBS of the role model with the token's serial and issuer; refused exactly when the token is another issuer's or the window is empty or not UTCTime-representable | Proved | `x509/src/issue.rt` |

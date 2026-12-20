@@ -32,15 +32,21 @@ answer that no longer type-checks because the claim is false). None was caught b
 | the entry after the signing one cited (index + 1) | `pki/src/lib.rt` `issue_by_root` | proof |
 | `check_enrolled` ignores the key | `pki/src/lib.rt` | proof |
 
-Plants for the CSR check and the decoder are recorded by their workers in their hand-offs and
-copied here when they land (W-der: CA extension accepted, name compared as a prefix, prohibited
-key not refused, CRI span off by one; W-time: redundant serial `00`, explicit `critical FALSE`,
-duplicate extension, unknown OID, short ML-DSA-87 key).
+| **Mandatory (B)** a CSR CA extension accepted (re-encoding compared by length only) | `csr/src/lib.rt` `decode_cri` | proof |
+| name compared as a prefix | `csr/src/lib.rt` `check_csr` | proof |
+| prohibited key not refused | `csr/src/lib.rt` `check_csr` | proof |
+| CRI span off by one (`b + 1`) | `csr/src/lib.rt` `check_csr` | proof |
+| **Mandatory (crypto consumer)** `verify_csr` accepts without its `ok` entry (`true` for the check) | `csr/src/lib.rt` | proof (`room`) |
+| **Mandatory (crypto consumer)** the Verify entry over a different message (CRI span `a + 1`) | `csr/src/lib.rt` | proof (`room`) |
+| `BadSignature` reported as `LogFull` | `csr/src/lib.rt` | proof (`room`) |
+| a wrong `refl` claim in the DNS agreement file | `dns/lemmas/Shared.antt` | proof (control) |
 
-**Still to plant** (gated on `validate_server`, `verify_csr`): SAN compared as a prefix; the
-intermediate's signature under the anchor key skipped; a decision that accepts without its `ok`
-entry (`true` for the check) in `verify_csr` and `validate_server`; BadSignature reported as
-LogFull.
+Decoder plants (W-time: redundant serial `00`, explicit `critical FALSE`, duplicate extension,
+unknown OID, short ML-DSA-87 key) are recorded when they land.
+
+**Still to plant** (gated on `validate_server`): SAN compared as a prefix; the intermediate's
+signature under the anchor key skipped; a decision that accepts without its `ok` entry in
+`validate_server`; BadSignature reported as LogFull there.
 
 ## Twin plants and the writers
 
