@@ -1,1 +1,14 @@
 pub mod Sizes
+
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleGenerated.Prelude use Bool, List, [], true, leb, ◌&&◌, ◌||◌, ◌∷◌
+
+
+-- A lower-case hexadecimal digit, 0–9 or a–f.
+abbrev pub hex_low : ℕ → Bool
+hex_low c = (leb 48 c && leb c 57) || (leb 97 c && leb c 102)
+
+-- A run-id of the profile (PROFILE.md "Names"): lower-case hexadecimal octets.
+abbrev pub run_ok : List ℕ → Bool
+run_ok [] = true
+run_ok (c ∷ cs) = hex_low c && run_ok cs

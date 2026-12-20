@@ -12,6 +12,7 @@ from std.Logic use inl, inr
 from std.Path use ap, subst
 from native.List use length-drop, length-take
 from Rattle.pki_spec.specs.Csr use read_csr
+from Rattle.pki_dns.specs.Dns use canonical
 from Rattle.pki_spec.specs.Lemmas.Envelope use same-eq
 from Rattle.pki_csr.specs.Lemmas.Check use check-ok
 from std.Path use sym, ◌∙◌
@@ -72,7 +73,7 @@ verify_csr-prove-in-Ok-2 known =
         (sym known.check_csr.ensures.value ∙ known.in-Ok.is) in
     let e : K.0.4 ≡ known.args.order_name.now = same-eq K.0.4 known.args.order_name.now K.2 in
     let l : length K.0.4 ≡ length known.args.order_name.now = ap length e in
-    omega only (l, K.12)
+    (omega only (l, K.12), sym (ap canonical e) ∙ K.13)
 
 pub verify_csr-invariant_of-result {𝓁} : verify_csr-invariant_of-result-goal {𝓁}
 verify_csr-invariant_of-result known =
@@ -85,8 +86,9 @@ verify_csr-invariant_of-result known =
     let lkey : length known.copy-then-ok.result ≡ 1952 = ap length key ∙ grind (known.prove, P.5, length-take, length-drop) in
     let nm : known.copy-then-ok-2.result ≡ P.0.4 =
         known.copy-then-ok-2.ensures.value ∙ sym (same-eq P.0.4 known.args.order_name.now P.2) in
-    let lnm : length known.copy-then-ok-2.result ≤ 253 = subst (λ u. length u ≤ 253) (sym known.copy-then-ok-2.ensures.value) known.prove-in-Ok-2 in
+    let lnm : length known.copy-then-ok-2.result ≤ 253 = subst (λ u. length u ≤ 253) (sym known.copy-then-ok-2.ensures.value) known.prove-in-Ok-2.0 in
+    let cnm : canonical known.copy-then-ok-2.result ≡ true = ap canonical known.copy-then-ok-2.ensures.value ∙ known.prove-in-Ok-2.1 in
     record {
-      sizes = (lkey, lnm);
+      sizes = (lkey, lnm, cnm);
       accepted = (P.0, ap read_csr known.copy.ensures.value ∙ P.1, key, nm);
     }

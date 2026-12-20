@@ -8,6 +8,7 @@ use core::sync::TakeOnce;
 
 ghost { use Rattle.pki_time.specs.Time as time };
 ghost { use Rattle.pki_spec.specs.X509 as x };
+ghost { use Rattle.pki_dns.specs.Dns as dn };
 
 /// Why a preparation was refused.
 #[derive(Clone, Copy, Drop)]
@@ -19,6 +20,24 @@ pub enum IssueError {
     WrongIssuer,
     /// The process's issuer ids have run out (`bootstrap_prepare` needs two).
     Ids,
+    /// The run-id is not 16 lower-case hexadecimal octets (PROFILE.md "Names").
+    RunId,
+    /// The leaf's DNS name is not canonical (PROFILE.md "DNS names").
+    Name,
+    /// The root's serial token is not the root's serial 1.
+    Serial,
+}
+
+/// Whether the run-id is lower-case hexadecimal (16 octets by its type).
+pub fn run_ok(run: &[u8; 16]) -> bool
+    ensures { result ≡ specs.run_ok run.now }
+{
+    for &c in run {
+        if !((c >= 48u8 && c <= 57u8) || (c >= 97u8 && c <= 102u8)) {
+            return false;
+        }
+    }
+    true
 }
 
 /// The serial counter of one issuer: the issuer's id and the next serial, from 1. It is neither
@@ -213,19 +232,31 @@ impl IssuerInfo {
 }
 
 /// The root's TBSCertificate for the run-id `run`, the serial token `serial`, the time `t0` and
-/// the ML-DSA-87 key `key`, and the root as an issuer. Refused (`Validity`) exactly when
-/// t0 < 60 or t0 + 86400 ≥ 2050-01-01.
+/// the ML-DSA-87 key `key`. Refused with `Validity` exactly when t0 < 60 or t0 + 86400 ≥
+/// 2050-01-01; else with `RunId` exactly when the run-id is not lower-case hexadecimal; else with
+/// `Serial` exactly when the token's value is not 1 (the root is serial 1 of its own counter).
 pub fn prepare_root(run: &[u8; 16], serial: SerialAlloc, t0: u64, key: &[u8; 2592]) -> Result<PreparedCertificate, IssueError>
     ensures ok {
         (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
         (p ≡ (x.encode_tbs (x.root_model run.now serial.1 t0 key.now), serial.0, serial.1, key.now))
-        × (length p.0 ≤ 3543) × (60 ≤ t0) × (t0 + 86400 < time.T2050)
+        × (length p.0 ≤ 3543) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (serial.1 ≡ 1)
     }
-    ensures refused { (e : _) → result ≡ Err e → (t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400) }
+    ensures refused {
+        (e : types.issue-IssueError) → result ≡ Err e →
+        ((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400)))
+        ⊎ ((e ≡ types.issue-IssueError.RunId) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ false))
+        ⊎ ((e ≡ types.issue-IssueError.Serial) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (serial.1 ≢ 1))
+    }
 {
     let SerialAlloc { issuer, value } = serial;
     if t0 < 60u64 || t0 >= 2524521600u64 {
         return Err(IssueError::Validity);
+    }
+    if !run_ok(run) {
+        return Err(IssueError::RunId);
+    }
+    if value != 1u64 {
+        return Err(IssueError::Serial);
     }
     let tbs: Vec<u8> = crate::root_tbs(run, value, t0, key);
     let mut public: Vec<u8> = Vec::new();
@@ -257,7 +288,8 @@ pub fn int_info(id: u64, run: &[u8; 16], root: &IssuerInfo, now: u64, key: &[u8;
 
 /// The intermediate's TBSCertificate under `root`, for the run-id `run`, the token `serial` from
 /// the root's counter, the time `now` and the ML-DSA-87 key `key`. Refused with `WrongIssuer`
-/// exactly when the token is another issuer's, else with `Validity` exactly when `now` < 60, or
+/// exactly when the token is another issuer's, else with `RunId` exactly when the run-id is not
+/// lower-case hexadecimal, else with `Validity` exactly when `now` < 60, or
 /// `now` is from 2050, or the window [max(now − 60, root's notBefore), min(now + 86400, root's
 /// notAfter)] is empty.
 pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAlloc, now: u64, key: &[u8; 2592]) -> Result<PreparedCertificate, IssueError>
@@ -268,18 +300,22 @@ pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAll
     ensures ok_size { (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543 }
     ensures ok_when {
         (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
-        (serial.0 ≡ root.now.0) × (60 ≤ now) × (now < time.T2050) × (max (now - 60) root.now.3 < min (now + 86400) root.now.4)
+        (serial.0 ≡ root.now.0) × (specs.run_ok run.now ≡ true) × (60 ≤ now) × (now < time.T2050) × (max (now - 60) root.now.3 < min (now + 86400) root.now.4)
     }
-    ensures kinds { (e : types.issue-IssueError) → result ≡ Err e → (e ≡ types.issue-IssueError.WrongIssuer) ⊎ (e ≡ types.issue-IssueError.Validity) }
+    ensures kinds { (e : types.issue-IssueError) → result ≡ Err e → (e ≡ types.issue-IssueError.WrongIssuer) ⊎ (e ≡ types.issue-IssueError.RunId) ⊎ (e ≡ types.issue-IssueError.Validity) }
     ensures wrong { result ≡ Err types.issue-IssueError.WrongIssuer → serial.0 ≢ root.now.0 }
+    ensures run { result ≡ Err types.issue-IssueError.RunId → (serial.0 ≡ root.now.0) × (specs.run_ok run.now ≡ false) }
     ensures validity {
-        result ≡ Err types.issue-IssueError.Validity → (serial.0 ≡ root.now.0)
+        result ≡ Err types.issue-IssueError.Validity → (serial.0 ≡ root.now.0) × (specs.run_ok run.now ≡ true)
         × ((now < 60) ⊎ (time.T2050 ≤ now) ⊎ (min (now + 86400) root.now.4 ≤ max (now - 60) root.now.3))
     }
 {
     let SerialAlloc { issuer, value } = serial;
     if issuer != root.id() {
         return Err(IssueError::WrongIssuer);
+    }
+    if !run_ok(run) {
+        return Err(IssueError::RunId);
     }
     if now < 60u64 || now >= 2524608000u64 {
         return Err(IssueError::Validity);
@@ -301,8 +337,9 @@ pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAll
 /// with the CSR's key and name as values; `prepare_bootstrap_leaf` with `cat.test`), for the
 /// token `serial` from the intermediate's counter, the time `now`, the ML-DSA-65 key `key` and
 /// the one DNS name `dns`. Refused with `WrongIssuer` exactly when the token is another
-/// issuer's, else with `Validity` exactly when `now` < 60, or `now` is from 2050, or the window
-/// [now − 60, min(now + 86400, issuer's notAfter)] is empty.
+/// issuer's, else with `Name` exactly when `dns` is not canonical, else with `Validity` exactly
+/// when `now` < 60, or `now` is from 2050, or the window [now − 60, min(now + 86400, issuer's
+/// notAfter)] is empty.
 pub fn prepare_leaf_tbs(issuer: &IssuerInfo, serial: SerialAlloc, now: u64, key: &[u8; 1952], dns: &[u8]) -> Result<PreparedCertificate, IssueError>
     requires dns_length { length dns.now ≤ 253 }
     ensures ok {
@@ -312,18 +349,22 @@ pub fn prepare_leaf_tbs(issuer: &IssuerInfo, serial: SerialAlloc, now: u64, key:
     ensures ok_size { (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543 }
     ensures ok_when {
         (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
-        (serial.0 ≡ issuer.now.0) × (60 ≤ now) × (now < time.T2050) × (now - 60 < min (now + 86400) issuer.now.4)
+        (serial.0 ≡ issuer.now.0) × (dn.canonical dns.now ≡ true) × (60 ≤ now) × (now < time.T2050) × (now - 60 < min (now + 86400) issuer.now.4)
     }
-    ensures kinds { (e : types.issue-IssueError) → result ≡ Err e → (e ≡ types.issue-IssueError.WrongIssuer) ⊎ (e ≡ types.issue-IssueError.Validity) }
+    ensures kinds { (e : types.issue-IssueError) → result ≡ Err e → (e ≡ types.issue-IssueError.WrongIssuer) ⊎ (e ≡ types.issue-IssueError.Name) ⊎ (e ≡ types.issue-IssueError.Validity) }
     ensures wrong { result ≡ Err types.issue-IssueError.WrongIssuer → serial.0 ≢ issuer.now.0 }
+    ensures name { result ≡ Err types.issue-IssueError.Name → (serial.0 ≡ issuer.now.0) × (dn.canonical dns.now ≡ false) }
     ensures validity {
-        result ≡ Err types.issue-IssueError.Validity → (serial.0 ≡ issuer.now.0)
+        result ≡ Err types.issue-IssueError.Validity → (serial.0 ≡ issuer.now.0) × (dn.canonical dns.now ≡ true)
         × ((now < 60) ⊎ (time.T2050 ≤ now) ⊎ (min (now + 86400) issuer.now.4 ≤ now - 60))
     }
 {
     let SerialAlloc { issuer: owner, value } = serial;
     if owner != issuer.id() {
         return Err(IssueError::WrongIssuer);
+    }
+    if !pki_dns::canonical(dns) {
+        return Err(IssueError::Name);
     }
     if now < 60u64 || now >= 2524608000u64 {
         return Err(IssueError::Validity);
@@ -376,8 +417,9 @@ impl Bootstrap {
 /// The bootstrap's preparation (I2 `bootstrap`, B's half; Astra B-R1 finding 6): two issuers
 /// from `ids`, the root first; the root's TBS with root serial 1, the intermediate's with root
 /// serial 2, and the bootstrap leaf's for `cat.test` with intermediate serial 1, all at `t0`.
-/// Refused with `Validity` exactly when t0 < 60 or t0 + 86400 ≥ 2050-01-01, else with `Ids`
-/// exactly when `ids` cannot give two more issuers; either way `ids` is unchanged.
+/// Refused with `Validity` exactly when t0 < 60 or t0 + 86400 ≥ 2050-01-01, else with `RunId`
+/// exactly when the run-id is not lower-case hexadecimal, else with `Ids` exactly when `ids`
+/// cannot give two more issuers; on every refusal `ids` is unchanged.
 pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key: &[u8; 2592], int_key: &[u8; 2592], boot_key: &[u8; 1952]) -> Result<Bootstrap, IssueError>
     ensures ok {
         (b : (List ℕ × ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ)
@@ -396,13 +438,18 @@ pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key:
     ensures refused {
         (e : types.issue-IssueError) → result ≡ Err e → (ids.new ≡ ids.old)
         × (((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400)))
-           ⊎ ((e ≡ types.issue-IssueError.Ids) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (2 ^ 64 - 2 ≤ ids.old)))
+           ⊎ ((e ≡ types.issue-IssueError.RunId) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ false))
+           ⊎ ((e ≡ types.issue-IssueError.Ids) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (2 ^ 64 - 2 ≤ ids.old)))
     }
     ensures validity { (t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400) → result ≡ Err types.issue-IssueError.Validity }
-    ensures exhausted { 60 ≤ t0 → t0 + 86400 < time.T2050 → 2 ^ 64 - 2 ≤ ids.old → result ≡ Err types.issue-IssueError.Ids }
+    ensures bad_run { 60 ≤ t0 → t0 + 86400 < time.T2050 → specs.run_ok run.now ≡ false → result ≡ Err types.issue-IssueError.RunId }
+    ensures exhausted { 60 ≤ t0 → t0 + 86400 < time.T2050 → specs.run_ok run.now ≡ true → 2 ^ 64 - 2 ≤ ids.old → result ≡ Err types.issue-IssueError.Ids }
 {
     if t0 < 60u64 || t0 >= 2524521600u64 {
         return Err(IssueError::Validity);
+    }
+    if !run_ok(run) {
+        return Err(IssueError::RunId);
     }
     if ids.next >= 18446744073709551614u64 {
         return Err(IssueError::Ids);

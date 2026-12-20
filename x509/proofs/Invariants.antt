@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.pki_x509.crate.given use issue-run_ok-given
+from Rattle.pki_x509.specs use run_ok
+from RattleGenerated.Prelude use ◌≡◌
+
+abbrev pub issue-run_ok {𝓁} : issue-run_ok-given {𝓁, _}
+issue-run_ok = record {
+  loop-c = λ now. run_ok now.run.now ≡ run_ok now.c-iterator;
+}

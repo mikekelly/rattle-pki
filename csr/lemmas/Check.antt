@@ -53,14 +53,14 @@ pub check-ok : (d nm : List ℕ) (ps : List (List ℕ)) (r : ℕ × ℕ × ℕ �
     → (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some p)
       × (same p.4 nm ≡ true) × (any_same p.2 ps ≡ false)
       × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2) × (drop r.3 d ≡ p.1)
-      × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length p.4 ≤ 253)
+      × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length p.4 ≤ 253) × (canonical p.4 ≡ true)
 check-ok d nm ps r h = go (envelope d) refl
   where
     go : (o : Option (List ℕ × ℕ × List ℕ)) → envelope d ≡ o
         → (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some p)
           × (same p.4 nm ≡ true) × (any_same p.2 ps ≡ false)
           × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2) × (drop r.3 d ≡ p.1)
-                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length p.4 ≤ 253)
+                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length p.4 ≤ 253) × (canonical p.4 ≡ true)
     go None q = absurd (err-ne-ok Malformed r (sym (ap (check_env nm ps (length d)) q) ∙ h))
     go (Some e) q = go2 (csr_parts (Some e)) refl
       where
@@ -68,7 +68,7 @@ check-ok d nm ps r h = go (envelope d) refl
             → (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some p)
               × (same p.4 nm ≡ true) × (any_same p.2 ps ≡ false)
               × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2) × (drop r.3 d ≡ p.1)
-                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length p.4 ≤ 253)
+                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length p.4 ≤ 253) × (canonical p.4 ≡ true)
         go2 None q2 = absurd (err-ne-ok UnsupportedProfile r
             (sym (ap (judge nm ps (start e) (length e.0) (length d - length e.2)) q2) ∙ sym (ap (check_env nm ps (length d)) q) ∙ h))
         go2 (Some p) q2 =
@@ -120,7 +120,7 @@ check-ok d nm ps r h = go (envelope d) refl
                 → (x : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some x)
                   × (same x.4 nm ≡ true) × (any_same x.2 ps ≡ false)
                   × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2) × (drop r.3 d ≡ x.1)
-                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length x.4 ≤ 253) =
+                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length x.4 ≤ 253) × (canonical x.4 ≡ true) =
                 λ sn an.
                   let ro : Ok (a, a + l, a + 31, length d - length e.2) ≡ Ok r = sym (rw (sn, an) refl) ∙ jh in
                   let rr : (a, a + l, a + 31, length d - length e.2) ≡ r = ap (ok_or (a, a + l, a + 31, length d - length e.2)) ro in
@@ -143,7 +143,8 @@ check-ok d nm ps r h = go (envelope d) refl
                   , omega only (r3, l2, ldsig, lxx)
                   , let pl : length p.4 ≡ length f.2 = ap (λ u. length u.4) C.4 in
                     let fl : length f.2 ≤ 253 = grind (C.2) in
-                    omega only (pl, fl) ) in
+                    omega only (pl, fl)
+                  , ap (λ u. canonical u.4) C.4 ∙ C.2 ) in
             go3 (same p.4 nm) refl (any_same p.2 ps) refl jh fin
           where
             go3 : (b1 : Bool) → same p.4 nm ≡ b1 → (b2 : Bool) → any_same p.2 ps ≡ b2
@@ -152,11 +153,11 @@ check-ok d nm ps r h = go (envelope d) refl
                     → (x : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some x)
                       × (same x.4 nm ≡ true) × (any_same x.2 ps ≡ false)
                       × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2) × (drop r.3 d ≡ x.1)
-                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length x.4 ≤ 253))
+                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length x.4 ≤ 253) × (canonical x.4 ≡ true))
                 → (x : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some x)
                   × (same x.4 nm ≡ true) × (any_same x.2 ps ≡ false)
                   × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2) × (drop r.3 d ≡ x.1)
-                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length x.4 ≤ 253)
+                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) × (length x.4 ≤ 253) × (canonical x.4 ≡ true)
             go3 false s1 _ _ jh fin = absurd (err-ne-ok NameMismatch r (rw s1 refl ∙ jh))
             go3 true s1 true s2 jh fin = absurd (err-ne-ok KeyProhibited r (rw (s1, s2) refl ∙ jh))
             go3 true s1 false s2 jh fin = fin s1 s2
