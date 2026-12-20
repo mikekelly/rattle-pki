@@ -1,0 +1,28 @@
+-- The PKCS#10 CertificationRequest subset of rattle-http's PROFILE.md "CSR" (RFC 2986 §4,
+-- with the extensionRequest attribute of RFC 2985 §5.4.2): docs/PLAN.md §3 freezes it, and
+-- this file is that freeze, written as functions.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take,
+    true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.pki_der.specs.Der use bits0, seq, set, tlv
+from Rattle.pki_spec.specs.X509 use NAME_EMPTY, OID_SAN, alg_id, encode_ext, mk_ext, san_ext, spki, Ext
+
+-- PKCS#9 extensionRequest 1.2.840.113549.1.9.14, the OBJECT IDENTIFIER's contents.
+abbrev pub OID_EXT_REQ : List ℕ
+OID_EXT_REQ = [ 42, 134, 72, 134, 247, 13, 1, 9, 14 ]
+
+-- The requested subjectAltName extension, with the requested criticality.
+abbrev pub san_req : Bool → List ℕ → Ext
+san_req crit dns = mk_ext OID_SAN crit (seq (tlv 130 dns))
+
+-- CertificationRequestInfo: version 0, the empty subject, the ML-DSA-65 key, and attributes
+-- [0] IMPLICIT SET OF Attribute holding exactly one extensionRequest, whose values SET holds one
+-- Extensions SEQUENCE with the one subjectAltName extension.
+abbrev pub encode_cri : List ℕ → Bool → List ℕ → List ℕ
+encode_cri key crit dns = seq ([ 2, 1, 0 ] ++ NAME_EMPTY ++ spki 65 key ++ tlv 160 (seq (tlv 6 OID_EXT_REQ ++ set (seq (encode_ext (san_req crit dns))))))
+
+-- CertificationRequest: the CRI's own octets, id-ml-dsa-65, and the signature's BIT STRING.
+abbrev pub encode_csr : List ℕ → List ℕ → List ℕ
+encode_csr cri sig = seq (cri ++ alg_id 65 ++ bits0 sig)

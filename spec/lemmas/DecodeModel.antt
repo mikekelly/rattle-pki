@@ -1,0 +1,285 @@
+-- The model theorem (docs/PLAN.md §4.3): every well-formed model is read back from its
+-- encoding, `wf_tbs m ≡ true → decode_tbs (encode_tbs m) ≡ Some m`.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from native.List use length-append
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_der.specs.Der use len_octets, read_tag, read_tlv, seq, set, small_tag, tlv
+from Rattle.pki_der.specs.Lemmas.Tlv use le-append-l, le-append-r, length-tlv, read_tlv-tlv, tlv-inner
+from Rattle.pki_spec.specs.X509 use
+    DER_CAP, NAME_EMPTY, encode_cert, sig_len, OID_CN, OID_MLDSA65, OID_MLDSA87, encode_tbs, name_cn, same, Ext, Tbs, alg_id, alg_of, encode_ext, encode_exts, mk_ext, tbs_head, tbs_tail
+from Rattle.pki_spec.specs.Decode use
+    accept_tbs, alg_ok, bind, cn_of, decode_cert, decode_tbs, exts_ok, key_ok, name_ok, read_ext, read_exts, read_fields, serial_ok, some_exts, wf_tbs
+from Rattle.pki_spec.specs.Lemmas.Decode use same-itself, same-true
+from Rattle.pki_spec.specs.Lemmas.Envelope use envelope-encode
+from Rattle.pki_time.specs.Time use T2050, parse_utc, utc
+from Rattle.pki_time.specs.Lemmas.RoundTrip use round_trip
+
+pub read_tag-tlv : (t : ℕ) (c r : List ℕ) → small_tag t ≡ true → length c < 65536
+    → read_tag t (tlv t c ++ r) ≡ Some (c, r)
+read_tag-tlv t c r st lc = grind (read_tlv-tlv t c r st lc)
+
+pub read_tag-tlv-nil : (t : ℕ) (c : List ℕ) → small_tag t ≡ true → length c < 65536
+    → read_tag t (tlv t c) ≡ Some (c, [])
+read_tag-tlv-nil t c st lc = ap (read_tag t) (sym (append-nil (tlv t c))) ∙ read_tag-tlv t c [] st lc
+
+pub length-tlv-le : (t : ℕ) (c : List ℕ) → length c ≤ 8192 → length (tlv t c) ≤ length c + 4
+length-tlv-le t c h = grind (length-append (len_octets (length c)) c)
+
+-- read_fields on the shape that encode_tbs writes, every field abstract.
+pub read_fields-shape : (s o1 ic u1 u2 sc o2 k e : List ℕ) (nb na : ℕ) (es : List Ext)
+    → length s ≤ 8192 → length ic ≤ 8192 → length u1 ≤ 8192 → length u2 ≤ 8192
+    → length sc ≤ 8192 → length o1 ≤ 100 → length o2 ≤ 100 → length k < 8192
+    → length e ≤ 8192 → parse_utc u1 ≡ Some nb → parse_utc u2 ≡ Some na
+    → read_exts (length e) e ≡ Some es
+    → read_fields (tlv 160 [ 2, 1, 2 ] ++ (tlv 2 s ++ (tlv 48 (tlv 6 o1) ++ (tlv 48 ic ++
+        (tlv 48 (tlv 23 u1 ++ tlv 23 u2) ++ (tlv 48 sc ++
+          (tlv 48 (tlv 48 (tlv 6 o2) ++ tlv 3 (0 ∷ k)) ++ tlv 163 (tlv 48 e))))))))
+      ≡ Some (record {
+          serial = s; sig_alg = alg_of (tlv 6 o1); issuer = tlv 48 ic; not_before = nb;
+          not_after = na; subject = tlv 48 sc; key_alg = alg_of (tlv 6 o2); key = k; exts = es })
+read_fields-shape s o1 ic u1 u2 sc o2 k e nb na es ls lic lu1 lu2 lsc lo1 lo2 lk le p1 p2 pe =
+    let V : List ℕ = tlv 23 u1 ++ tlv 23 u2 in
+    let P : List ℕ = tlv 48 (tlv 6 o2) ++ tlv 3 (0 ∷ k) in
+    let R7 : List ℕ = tlv 163 (tlv 48 e) in
+    let R6 : List ℕ = tlv 48 P ++ R7 in
+    let R5 : List ℕ = tlv 48 sc ++ R6 in
+    let R4 : List ℕ = tlv 48 V ++ R5 in
+    let R3 : List ℕ = tlv 48 ic ++ R4 in
+    let R2 : List ℕ = tlv 48 (tlv 6 o1) ++ R3 in
+    let R1 : List ℕ = tlv 2 s ++ R2 in
+    let t1 = length-tlv-le 23 u1 lu1 in
+    let t2 = length-tlv-le 23 u2 lu2 in
+    let t3 = length-tlv-le 6 o1 (omega) in
+    let t4 = length-tlv-le 6 o2 (omega) in
+    let t5 = length-tlv-le 3 (0 ∷ k) (omega) in
+    let t6 = length-tlv-le 48 e le in
+    let lV : length V < 65536 = grind (length-append (tlv 23 u1) (tlv 23 u2)) in
+    let lP : length P < 65536 = grind (length-append (tlv 48 (tlv 6 o2)) (tlv 3 (0 ∷ k)), length-tlv-le 48 (tlv 6 o2) (omega)) in
+    let r1 = read_tag-tlv 160 [ 2, 1, 2 ] R1 refl (omega) in
+    let r2 = read_tag-tlv 2 s R2 refl (omega) in
+    let r3 = read_tag-tlv 48 (tlv 6 o1) R3 refl (omega) in
+    let r4 = read_tag-tlv 48 ic R4 refl (omega) in
+    let r5 = read_tag-tlv 48 V R5 refl lV in
+    let r6 = read_tag-tlv 23 u1 (tlv 23 u2) refl (omega) in
+    let r7 = read_tag-tlv-nil 23 u2 refl (omega) in
+    let r8 = read_tag-tlv 48 sc R6 refl (omega) in
+    let r9 = read_tag-tlv 48 P R7 refl lP in
+    let r10 = read_tag-tlv 48 (tlv 6 o2) (tlv 3 (0 ∷ k)) refl (omega) in
+    let r11 = read_tag-tlv-nil 3 (0 ∷ k) refl (omega) in
+    let r12 = read_tag-tlv-nil 163 (tlv 48 e) refl (omega) in
+    let r13 = read_tag-tlv-nil 48 e refl (omega) in
+    rw (r1, r2, r3, r4, r5, r6, r7, p1, p2, r8, r9, r10, r11, r12, r13, pe) refl
+
+-- One Extension's contents, critical or not (`++` groups to the left, as in encode_ext).
+pub read_ext-mk : (o v : List ℕ) (c : Bool) → length o ≤ 8192 → length v ≤ 8192
+    → read_ext (tlv 6 o ++ cond c [ 1, 1, 255 ] [] ++ tlv 4 v) ≡ Some (mk_ext o c v)
+read_ext-mk o v true lo lv =
+    let q : tlv 6 o ++ cond true [ 1, 1, 255 ] [] ++ tlv 4 v ≡ tlv 6 o ++ ([ 1, 1, 255 ] ++ tlv 4 v) =
+        append_assoc (tlv 6 o) [ 1, 1, 255 ] (tlv 4 v) in
+    let r : read_ext (tlv 6 o ++ ([ 1, 1, 255 ] ++ tlv 4 v)) ≡ Some (mk_ext o true v) =
+        rw (read_tag-tlv 6 o ([ 1, 1, 255 ] ++ tlv 4 v) refl (omega), read_tag-tlv-nil 4 v refl (omega)) refl in
+    ap read_ext q ∙ r
+read_ext-mk o v false lo lv =
+    let q : tlv 6 o ++ cond false [ 1, 1, 255 ] [] ++ tlv 4 v ≡ tlv 6 o ++ tlv 4 v =
+        ap (λ l. l ++ tlv 4 v) (append-nil (tlv 6 o)) in
+    let r : read_ext (tlv 6 o ++ tlv 4 v) ≡ Some (mk_ext o false v) =
+        rw (read_tag-tlv 6 o (tlv 4 v) refl (omega), read_tag-tlv-nil 4 v refl (omega)) refl in
+    ap read_ext q ∙ r
+
+pub encode_exts-length : (es : List Ext) → 2 * length es ≤ length (encode_exts es)
+encode_exts-length [] = omega
+encode_exts-length (e ∷ es) =
+    grind (encode_exts-length es, length-append (encode_ext e) (encode_exts es),
+      length-tlv 48 (tlv 6 e.oid ++ cond e.critical [ 1, 1, 255 ] [] ++ tlv 4 e.value))
+
+-- The Extensions read back, given fuel for one more step than there are of them.
+pub read_exts-encode : (es : List Ext) (f : ℕ) → suc (length es) ≤ f
+    → length (encode_exts es) ≤ 8192 → read_exts f (encode_exts es) ≡ Some es
+read_exts-encode [] zero h _ = absurd (omega)
+read_exts-encode [] (suc f) _ _ = refl
+read_exts-encode (e ∷ es) zero h _ = absurd (omega)
+read_exts-encode (e ∷ es) (suc f) h l =
+    let x : List ℕ = tlv 6 e.oid ++ cond e.critical [ 1, 1, 255 ] [] in
+    let inner : List ℕ = x ++ tlv 4 e.value in
+    let a1 = length-append (encode_ext e) (encode_exts es) in
+    let a2 = tlv-inner 48 inner in
+    let a3 = le-append-l x (tlv 4 e.value) in
+    let a4 = le-append-r x (tlv 4 e.value) in
+    let a5 = le-append-l (tlv 6 e.oid) (cond e.critical [ 1, 1, 255 ] []) in
+    let a6 = tlv-inner 6 e.oid in
+    let a7 = tlv-inner 4 e.value in
+    let li : length inner < 8192 = omega in
+    let r1 = read_tag-tlv 48 inner (encode_exts es) refl (omega) in
+    let r2 = read_ext-mk e.oid e.value e.critical (omega) (omega) in
+    let ih = read_exts-encode es f (omega) (omega) in
+    rw (r1, r2, ih) refl
+
+-- The TBS's contents, in the shape that read_fields-shape reads.
+pub body-shape : (s i S E k o1 ic o2 sc : List ℕ) (a ka nb na : ℕ)
+    → alg_id a ≡ tlv 48 (tlv 6 o1) → i ≡ tlv 48 ic → S ≡ tlv 48 sc → alg_id ka ≡ tlv 48 (tlv 6 o2)
+    → tbs_head s a i ++ tbs_tail nb na S ka k E
+      ≡ tlv 160 [ 2, 1, 2 ] ++ (tlv 2 s ++ (tlv 48 (tlv 6 o1) ++ (tlv 48 ic ++
+          (tlv 48 (tlv 23 (utc nb) ++ tlv 23 (utc na)) ++ (tlv 48 sc ++
+            (tlv 48 (tlv 48 (tlv 6 o2) ++ tlv 3 (0 ∷ k)) ++ tlv 163 (tlv 48 E)))))))
+body-shape s i S E k o1 ic o2 sc a ka nb na ea ei eS eka = simp (append_assoc, ea, ei, eS, eka) refl
+
+-- ── What wf_tbs gives ───────────────────────────────────────────────────────────────────────
+
+pub serial-length : (s : List ℕ) → serial_ok s ≡ true → length s ≤ 20
+serial-length [] h = absurd (grind)
+serial-length (x ∷ []) h = omega
+serial-length (x ∷ y ∷ r) h = grind
+
+pub alg-shape : (a : ℕ) → alg_ok a ≡ true
+    → (o : List ℕ) × (alg_id a ≡ tlv 48 (tlv 6 o)) × (alg_of (tlv 6 o) ≡ a) × (length o ≤ 100)
+alg-shape a h =
+    let c : (a ≡ 65) ⊎ (a ≡ 87) = grind in
+    elim c [
+      inl p ↦ (OID_MLDSA65, ap alg_id p, sym p, omega)
+    | inr p ↦ (OID_MLDSA87, ap alg_id p, sym p, omega)
+    ]
+
+pub alg-cases : (a : ℕ) → alg_ok a ≡ true → (a ≡ 65) ⊎ (a ≡ 87)
+alg-cases a h = grind
+
+pub key-facts : (a : ℕ) (k : List ℕ) → key_ok a k ≡ true → (alg_ok a ≡ true) × (length k ≤ 2592)
+key-facts a k h = grind
+
+pub name-shape : (n : List ℕ) → name_ok n ≡ true → (c : List ℕ) × (n ≡ tlv 48 c)
+name-shape n h = go (same n NAME_EMPTY) refl
+  where
+    go : (x : Bool) → same n NAME_EMPTY ≡ x → (c : List ℕ) × (n ≡ tlv 48 c)
+    go true e = ([], same-true n NAME_EMPTY e)
+    go false e =
+        let s : same n (name_cn (cn_of n)) ≡ true = grind in
+        (set (seq (tlv 6 OID_CN ++ tlv 12 (cn_of n))), same-true n (name_cn (cn_of n)) s)
+
+chain : (a b c d e f g h i j : Bool) → (a && b && c && d && e && f && g && h && i && j) ≡ true
+    → (a ≡ true) × (b ≡ true) × (c ≡ true) × (d ≡ true) × (e ≡ true) × (f ≡ true) × (g ≡ true)
+      × (h ≡ true) × (i ≡ true) × (j ≡ true)
+chain a b c d e f g h i j p = grind_qf
+
+ltb-lt : (x y : ℕ) → ltb x y ≡ true → x < y
+ltb-lt x y h = grind
+
+leb-le : (x y : ℕ) → leb x y ≡ true → x ≤ y
+leb-le x y h = grind
+
+pub wf-facts : (m : Tbs) → wf_tbs m ≡ true
+    → (serial_ok m.serial ≡ true) × (alg_ok m.sig_alg ≡ true) × (name_ok m.issuer ≡ true)
+      × (m.not_before < T2050) × (m.not_after < T2050) × (name_ok m.subject ≡ true)
+      × (key_ok m.key_alg m.key ≡ true) × (some_exts m.exts ≡ true) × (exts_ok m.exts ≡ true)
+      × (length (encode_tbs m) ≤ DER_CAP)
+wf-facts m h =
+    let c = chain (serial_ok m.serial) (alg_ok m.sig_alg) (name_ok m.issuer) (ltb m.not_before T2050)
+        (ltb m.not_after T2050) (name_ok m.subject) (key_ok m.key_alg m.key) (some_exts m.exts)
+        (exts_ok m.exts) (leb (length (encode_tbs m)) DER_CAP) h in
+    (c.0, c.1, c.2, ltb-lt m.not_before T2050 c.3, ltb-lt m.not_after T2050 c.4, c.5, c.6, c.7, c.8,
+      leb-le (length (encode_tbs m)) DER_CAP c.9)
+
+pub some-length : (es : List Ext) → some_exts es ≡ true → 1 ≤ length es
+some-length [] h = absurd (grind)
+some-length (e ∷ es) h = omega
+
+pub utc-length : (t : ℕ) → length (utc t) ≡ 13
+utc-length t = refl
+
+-- ── The model theorem ───────────────────────────────────────────────────────────────────────
+
+acc-ok : (f : Tbs → List ℕ) (w : Tbs → Bool) (b : List ℕ) (m : Tbs) → w m ≡ true → f m ≡ b
+    → cond (w m && same (f m) b) (Some m) None ≡ Some m
+acc-ok f w b m wm fe = rw (wm, fe, same-itself b) refl
+
+-- The last steps of decode_tbs, for b the SEQUENCE of a body that reads as m.
+pub decode-of-body : (b body : List ℕ) (m : Tbs) → b ≡ tlv 48 body → length body < 65536
+    → read_fields body ≡ Some m → wf_tbs m ≡ true → encode_tbs m ≡ b → decode_tbs b ≡ Some m
+decode-of-body b body m e lb rf w enc =
+    let r1 : read_tag 48 b ≡ Some (body, []) = ap (read_tag 48) e ∙ read_tag-tlv-nil 48 body refl lb in
+    let s1 : decode_tbs b ≡ bind (read_fields body) (accept_tbs b) =
+        ap (λ o. bind o (λ c. bind (read_fields c.0) (accept_tbs b))) r1 in
+    let s2 : bind (read_fields body) (accept_tbs b) ≡ accept_tbs b m = ap (λ o. bind o (accept_tbs b)) rf in
+    s1 ∙ s2 ∙ acc-ok encode_tbs wf_tbs b m w enc
+
+-- The model theorem: every well-formed model is decoded from its encoding.
+pub decode_tbs-model : (m : Tbs) → wf_tbs m ≡ true → decode_tbs (encode_tbs m) ≡ Some m
+decode_tbs-model m w =
+    let F = wf-facts m w in
+    let A1 = alg-shape m.sig_alg F.1 in
+    let K = key-facts m.key_alg m.key F.6 in
+    let A2 = alg-shape m.key_alg K.0 in
+    let I = name-shape m.issuer F.2 in
+    let S = name-shape m.subject F.5 in
+    let E : List ℕ = encode_exts m.exts in
+    let u1 : List ℕ = utc m.not_before in
+    let u2 : List ℕ = utc m.not_after in
+    let P : List ℕ = tlv 48 (tlv 6 A2.0) ++ tlv 3 (0 ∷ m.key) in
+    let X7 : List ℕ = tlv 163 (tlv 48 E) in
+    let X6 : List ℕ = tlv 48 P ++ X7 in
+    let X5 : List ℕ = tlv 48 S.0 ++ X6 in
+    let X4 : List ℕ = tlv 48 (tlv 23 u1 ++ tlv 23 u2) ++ X5 in
+    let X3 : List ℕ = tlv 48 I.0 ++ X4 in
+    let X2 : List ℕ = tlv 48 (tlv 6 A1.0) ++ X3 in
+    let X1 : List ℕ = tlv 2 m.serial ++ X2 in
+    let X0 : List ℕ = tlv 160 [ 2, 1, 2 ] ++ X1 in
+    let body : List ℕ =
+        tbs_head m.serial m.sig_alg m.issuer ++ tbs_tail m.not_before m.not_after m.subject m.key_alg m.key E in
+    let bs : body ≡ X0 =
+        body-shape m.serial m.issuer m.subject E m.key A1.0 I.0 A2.0 S.0 m.sig_alg m.key_alg
+          m.not_before m.not_after A1.1 I.1 S.1 A2.1 in
+    let lb : length body < 8192 = omega (F.9, tlv-inner 48 body) in
+    let l0 : length X0 < 8192 = subst (λ x. length x < 8192) bs lb in
+    let l1 = le-append-r (tlv 160 [ 2, 1, 2 ]) X1 in
+    let l2 = le-append-r (tlv 2 m.serial) X2 in
+    let l3 = le-append-r (tlv 48 (tlv 6 A1.0)) X3 in
+    let l4 = le-append-l (tlv 48 I.0) X4 in
+    let l4r = le-append-r (tlv 48 I.0) X4 in
+    let l5 = le-append-r (tlv 48 (tlv 23 u1 ++ tlv 23 u2)) X5 in
+    let l6 = le-append-l (tlv 48 S.0) X6 in
+    let l6r = le-append-r (tlv 48 S.0) X6 in
+    let l7 = le-append-r (tlv 48 P) X7 in
+    let t1 = tlv-inner 48 I.0 in
+    let t2 = tlv-inner 48 S.0 in
+    let t3 = tlv-inner 163 (tlv 48 E) in
+    let t4 = tlv-inner 48 E in
+    let lE : length E ≤ 8192 = omega in
+    let fuel : suc (length m.exts) ≤ length E =
+        omega (encode_exts-length m.exts, some-length m.exts F.7) in
+    let rf = read_fields-shape m.serial A1.0 I.0 u1 u2 S.0 A2.0 m.key E m.not_before m.not_after m.exts
+        (omega (serial-length m.serial F.0)) (omega) (omega (utc-length m.not_before))
+        (omega (utc-length m.not_after)) (omega) A1.3 A2.3 (omega K.1) lE
+        (round_trip m.not_before F.3) (round_trip m.not_after F.4)
+        (read_exts-encode m.exts (length E) fuel lE) in
+    let me : record {
+          serial = m.serial; sig_alg = alg_of (tlv 6 A1.0); issuer = tlv 48 I.0;
+          not_before = m.not_before; not_after = m.not_after; subject = tlv 48 S.0;
+          key_alg = alg_of (tlv 6 A2.0); key = m.key; exts = m.exts } ≡ m =
+        λ i. record {
+          serial = m.serial; sig_alg = A1.2 i; issuer = sym I.1 i;
+          not_before = m.not_before; not_after = m.not_after; subject = sym S.1 i;
+          key_alg = A2.2 i; key = m.key; exts = m.exts } in
+    decode-of-body (encode_tbs m) body m refl (omega) (ap read_fields bs ∙ rf ∙ ap Some me) w refl
+
+-- The model theorem for certificates: a well-formed TBS, signed with its own algorithm, a
+-- signature of that algorithm's length, the whole at most DER_CAP octets, is decoded back.
+pub decode_cert-model : (m : Tbs) (s : List ℕ) → wf_tbs m ≡ true → length s ≡ sig_len m.sig_alg
+    → length (encode_cert (encode_tbs m) m.sig_alg s) ≤ DER_CAP
+    → decode_cert (encode_cert (encode_tbs m) m.sig_alg s) ≡ Some (m, m.sig_alg, s)
+decode_cert-model m s w ls cap =
+    let F = wf-facts m w in
+    let body : List ℕ =
+        tbs_head m.serial m.sig_alg m.issuer ++
+          tbs_tail m.not_before m.not_after m.subject m.key_alg m.key (encode_exts m.exts) in
+    let lb : length body < 65536 = omega (F.9, tlv-inner 48 body) in
+    let ka : (m.sig_alg ≡ 65) ⊎ (m.sig_alg ≡ 87) = alg-cases m.sig_alg F.1 in
+    let env = envelope-encode body s m.sig_alg lb ka ls cap in
+    let dt = decode_tbs-model m w in
+    let s1 = ap (λ o. bind o (λ e. bind (decode_tbs e.0) (λ m'. cond (eqb e.1 m'.sig_alg) (Some (m', e.1, e.2)) None))) env in
+    let s2 = ap (λ o. bind o (λ m'. cond (eqb m.sig_alg m'.sig_alg) (Some (m', m.sig_alg, s)) None)) dt in
+    let s3 : cond (eqb m.sig_alg m.sig_alg) (Some (m, m.sig_alg, s)) None ≡ Some (m, m.sig_alg, s) = grind in
+    s1 ∙ s2 ∙ s3

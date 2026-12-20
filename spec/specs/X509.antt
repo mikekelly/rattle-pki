@@ -91,9 +91,9 @@ ski k = take 20 (sha384 k)
 -- ── Extensions ──────────────────────────────────────────────────────────────────────────────
 
 pub record Ext : Type 0 where
-  oid : List ℕ
-  critical : Bool
-  value : List ℕ
+  pub oid : List ℕ
+  pub critical : Bool
+  pub value : List ℕ
 
 -- Extension (RFC 5280 §4.1): critical is DEFAULT FALSE, so DER omits it when false (X.690 §11.5).
 abbrev pub encode_ext : Ext → List ℕ
@@ -145,15 +145,15 @@ aki_ext id = mk_ext OID_AKI false (seq (tlv 128 id))
 -- A TBSCertificate. `serial` is the INTEGER's contents octets; `issuer` and `subject` are whole
 -- Name TLVs; times are seconds since 1970; `sig_alg` and `key_alg` are 65 or 87.
 pub record Tbs : Type 0 where
-  serial : List ℕ
-  sig_alg : ℕ
-  issuer : List ℕ
-  not_before : ℕ
-  not_after : ℕ
-  subject : List ℕ
-  key_alg : ℕ
-  key : List ℕ
-  exts : List Ext
+  pub serial : List ℕ
+  pub sig_alg : ℕ
+  pub issuer : List ℕ
+  pub not_before : ℕ
+  pub not_after : ℕ
+  pub subject : List ℕ
+  pub key_alg : ℕ
+  pub key : List ℕ
+  pub exts : List Ext
 
 -- version [0] EXPLICIT INTEGER 2 (v3).
 abbrev pub V3 : List ℕ
@@ -164,8 +164,14 @@ validity nb na = seq (tlv 23 (utc nb) ++ tlv 23 (utc na))
 
 -- The TBSCertificate of its fields, with the extensions already encoded: RFC 5280 §4.1's
 -- order; no unique identifiers; extensions [3] EXPLICIT.
+abbrev pub tbs_head : List ℕ → ℕ → List ℕ → List ℕ
+tbs_head serial sig_alg issuer = V3 ++ (tlv 2 serial ++ (alg_id sig_alg ++ issuer))
+
+abbrev pub tbs_tail : ℕ → ℕ → List ℕ → ℕ → List ℕ → List ℕ → List ℕ
+tbs_tail nb na subject key_alg key exts = validity nb na ++ (subject ++ (spki key_alg key ++ tlv 163 (seq exts)))
+
 abbrev pub tbs_of : List ℕ → ℕ → List ℕ → ℕ → ℕ → List ℕ → ℕ → List ℕ → List ℕ → List ℕ
-tbs_of serial sig_alg issuer nb na subject key_alg key exts = seq (V3 ++ tlv 2 serial ++ alg_id sig_alg ++ issuer ++ validity nb na ++ subject ++ spki key_alg key ++ tlv 163 (seq exts))
+tbs_of serial sig_alg issuer nb na subject key_alg key exts = seq (tbs_head serial sig_alg issuer ++ tbs_tail nb na subject key_alg key exts)
 
 abbrev pub encode_tbs : Tbs → List ℕ
 encode_tbs m = tbs_of m.serial m.sig_alg m.issuer m.not_before m.not_after m.subject m.key_alg m.key (encode_exts m.exts)
@@ -178,10 +184,10 @@ encode_cert tbs a sig = seq (tbs ++ alg_id a ++ bits0 sig)
 
 -- What an issuer contributes to what it issues.
 pub record IssuerInfo : Type 0 where
-  name : List ℕ
-  key_id : List ℕ
-  not_before : ℕ
-  not_after : ℕ
+  pub name : List ℕ
+  pub key_id : List ℕ
+  pub not_before : ℕ
+  pub not_after : ℕ
 
 -- The root: self-issued, serial 1 in its own domain, valid [t0 − 60, t0 + 86400].
 abbrev pub root_model : List ℕ → ℕ → ℕ → List ℕ → Tbs

@@ -1,0 +1,74 @@
+-- The decoder's exactness (docs/PLAN.md §4.3): whatever `decode_tbs` accepts is well formed
+-- and is, octet for octet, `encode_tbs` of what it returns; likewise for `decode_cert`.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from std.Option use none-ne-some, some-injective
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_der.specs.Der use read_tag
+from Rattle.pki_spec.specs.X509 use DER_CAP, Tbs, encode_cert, encode_tbs, same, sig_len
+from Rattle.pki_der.specs.Lemmas.Tlv use cond-none-some
+from Rattle.pki_spec.specs.Lemmas.Envelope use envelope-exact
+from Rattle.pki_spec.specs.Envelope use envelope
+from Rattle.pki_spec.specs.Decode use accept_tbs, bind, decode_cert, decode_tbs, read_fields, wf_tbs
+
+-- `same` decides equality.
+pub same-true : (a b : List ℕ) → same a b ≡ true → a ≡ b
+same-true [] [] _ = refl
+same-true [] (_ ∷ _) h = grind
+same-true (_ ∷ _) [] h = grind
+same-true (x ∷ xs) (y ∷ ys) h = grind (same-true xs ys)
+
+pub same-itself : (a : List ℕ) → same a a ≡ true
+same-itself [] = refl
+same-itself (x ∷ xs) = grind (same-itself xs)
+
+-- A read that gave something gave it at every step.
+pub bind-some : {A B : Type 0} (o : Option A) (f : A → Option B) (y : B) → bind o f ≡ Some y
+    → (x : A) × (o ≡ Some x) × (f x ≡ Some y)
+bind-some None f y h = absurd (none-ne-some y h)
+bind-some (Some x) f y h = (x, refl, h)
+
+-- For any writer and test: the last step accepts only a well-formed m that writes as b.
+pub accepted : (f : Tbs → List ℕ) (w : Tbs → Bool) (b : List ℕ) (m m' : Tbs)
+    → cond (w m && same (f m) b) (Some m) None ≡ Some m' → (f m' ≡ b) × (w m' ≡ true)
+accepted f w b m m' h = grind (same-true (f m) b)
+
+pub accept_tbs-exact : (b : List ℕ) (m m' : Tbs) → accept_tbs b m ≡ Some m'
+    → (encode_tbs m' ≡ b) × (wf_tbs m' ≡ true)
+accept_tbs-exact b m m' h = accepted encode_tbs wf_tbs b m m' h
+
+-- Exactness: what decode_tbs accepts is well formed and writes as its input.
+pub decode_tbs-exact : (b : List ℕ) (m : Tbs) → decode_tbs b ≡ Some m
+    → (encode_tbs m ≡ b) × (wf_tbs m ≡ true)
+decode_tbs-exact b m h =
+    let s1 = bind-some (read_tag 48 b) (λ c. bind (read_fields c.0) (accept_tbs b)) m h in
+    let s2 = bind-some (read_fields s1.0.0) (accept_tbs b) m s1.2 in
+    accept_tbs-exact b s2.0 m s2.2
+
+-- Exactness of decode_cert: the input is the certificate of the decoded TBS, with the TBS's own
+-- signature algorithm and a signature of its length; the TBS is well formed.
+pub decode_cert-exact : (d : List ℕ) (r : Tbs × ℕ × List ℕ) → decode_cert d ≡ Some r
+    → (d ≡ encode_cert (encode_tbs r.0) r.1 r.2) × (wf_tbs r.0 ≡ true) × (r.1 ≡ r.0.sig_alg)
+      × (length r.2 ≡ sig_len r.1) × (length d ≤ DER_CAP)
+decode_cert-exact d r h =
+    let s1 = bind-some (envelope d)
+        (λ e. bind (decode_tbs e.0) (λ m. cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None)) r h in
+    let e = s1.0 in
+    let s2 = bind-some (decode_tbs e.0) (λ m. cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None) r s1.2 in
+    let m = s2.0 in
+    let c = cond-none-some (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) r s2.2 in
+    let X = decode_tbs-exact e.0 m s2.1 in
+    let E = envelope-exact d e s1.1 in
+    let q : (m, e.1, e.2) ≡ r = some-injective (m, e.1, e.2) r c.1 in
+    let q0 : m ≡ r.0 = ap (λ x. x.0) q in
+    let q1 : e.1 ≡ r.1 = ap (λ x. x.1) q in
+    let q2 : e.2 ≡ r.2 = ap (λ x. x.2) q in
+    ( E.0 ∙ (λ i. encode_cert (sym X.0 i) e.1 e.2) ∙ (λ i. encode_cert (encode_tbs (q0 i)) (q1 i) (q2 i))
+    , ap wf_tbs (sym q0) ∙ X.1
+    , sym q1 ∙ grind (c.0) ∙ ap (λ x. x.sig_alg) q0
+    , ap length (sym q2) ∙ E.2 ∙ ap sig_len q1
+    , E.3 )
