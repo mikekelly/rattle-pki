@@ -1,0 +1,215 @@
+-- The X.509 v3 certificate subset of rattle-http's PROFILE.md "PKI profile": the generic model
+-- of a TBSCertificate, its exact DER (RFC 5280 §4.1, X.690 DER), the certificate around it,
+-- and the profile's role models (root, intermediate, leaf). docs/PLAN.md §3 freezes the
+-- encoding; this file is that freeze, written as functions.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, max, min, not,
+    take, true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.pki_der.specs.Der use bits0, int_pos, seq, set, tlv
+from Rattle.pki_time.specs.Time use utc
+from Rattle.fips180.specs.Sha2 use sha384
+
+-- ── Constants ───────────────────────────────────────────────────────────────────────────────
+
+-- id-ml-dsa-65 and id-ml-dsa-87 (RFC 9881 §2), the contents of their OBJECT IDENTIFIERs:
+-- 2.16.840.1.101.3.4.3.18 and .19.
+abbrev pub OID_MLDSA65 : List ℕ
+OID_MLDSA65 = [ 96, 134, 72, 1, 101, 3, 4, 3, 18 ]
+
+abbrev pub OID_MLDSA87 : List ℕ
+OID_MLDSA87 = [ 96, 134, 72, 1, 101, 3, 4, 3, 19 ]
+
+-- An algorithm, as its parameter set: 65 or 87. AlgorithmIdentifier with parameters absent
+-- (RFC 9881 §2): 13 octets. Any other number has no identifier.
+abbrev pub alg_id : ℕ → List ℕ
+alg_id a = cond (eqb a 65) (seq (tlv 6 OID_MLDSA65)) (cond (eqb a 87) (seq (tlv 6 OID_MLDSA87)) [])
+
+-- id-at-commonName 2.5.4.3 (RFC 5280 Appendix A.1).
+abbrev pub OID_CN : List ℕ
+OID_CN = [ 85, 4, 3 ]
+
+-- The extension OIDs of RFC 5280 §4.2.1 (id-ce 2.5.29.x).
+abbrev pub OID_BC : List ℕ
+OID_BC = [ 85, 29, 19 ]
+
+abbrev pub OID_KU : List ℕ
+OID_KU = [ 85, 29, 15 ]
+
+abbrev pub OID_EKU : List ℕ
+OID_EKU = [ 85, 29, 37 ]
+
+abbrev pub OID_SAN : List ℕ
+OID_SAN = [ 85, 29, 17 ]
+
+abbrev pub OID_SKI : List ℕ
+OID_SKI = [ 85, 29, 14 ]
+
+abbrev pub OID_AKI : List ℕ
+OID_AKI = [ 85, 29, 35 ]
+
+-- id-kp-serverAuth 1.3.6.1.5.5.7.3.1 (RFC 5280 §4.2.1.12).
+abbrev pub OID_SERVER_AUTH : List ℕ
+OID_SERVER_AUTH = [ 43, 6, 1, 5, 5, 7, 3, 1 ]
+
+-- ── Names ───────────────────────────────────────────────────────────────────────────────────
+
+-- The Name with one RDN holding one commonName, a UTF8String (RFC 5280 §4.1.2.4, §4.1.2.6).
+abbrev pub name_cn : List ℕ → List ℕ
+name_cn cn = seq (set (seq (tlv 6 OID_CN ++ tlv 12 cn)))
+
+-- The empty Name, an empty RDNSequence.
+abbrev pub NAME_EMPTY : List ℕ
+NAME_EMPTY = seq []
+
+-- "rattle-cat test root " and "rattle-cat test intermediate ", in ASCII.
+abbrev pub ROOT_CN_PREFIX : List ℕ
+ROOT_CN_PREFIX = [ 114, 97, 116, 116, 108, 101, 45, 99, 97, 116, 32, 116, 101, 115, 116, 32, 114, 111, 111, 116, 32 ]
+
+abbrev pub INT_CN_PREFIX : List ℕ
+INT_CN_PREFIX = [ 114, 97, 116, 116, 108, 101, 45, 99, 97, 116, 32, 116, 101, 115, 116, 32, 105, 110, 116, 101, 114, 109, 101, 100, 105, 97, 116, 101, 32 ]
+
+-- The root's and intermediate's Names for a run-id (16 lower-case hex characters).
+abbrev pub root_name : List ℕ → List ℕ
+root_name run = name_cn (ROOT_CN_PREFIX ++ run)
+
+abbrev pub int_name : List ℕ → List ℕ
+int_name run = name_cn (INT_CN_PREFIX ++ run)
+
+-- ── Keys ────────────────────────────────────────────────────────────────────────────────────
+
+-- SubjectPublicKeyInfo of an ML-DSA key: the raw key in the BIT STRING (RFC 9881 §4).
+abbrev pub spki : ℕ → List ℕ → List ℕ
+spki a k = seq (alg_id a ++ bits0 k)
+
+-- The key identifier of a key (RFC 7093 §2, method 2): the leftmost 160 bits of the SHA-384 of
+-- the subjectPublicKey BIT STRING's value without its unused-bits octet, i.e. of the raw key.
+abbrev pub ski : List ℕ → List ℕ
+ski k = take 20 (sha384 k)
+
+-- ── Extensions ──────────────────────────────────────────────────────────────────────────────
+
+pub record Ext : Type 0 where
+  oid : List ℕ
+  critical : Bool
+  value : List ℕ
+
+-- Extension (RFC 5280 §4.1): critical is DEFAULT FALSE, so DER omits it when false (X.690 §11.5).
+abbrev pub encode_ext : Ext → List ℕ
+encode_ext e = seq (tlv 6 e.oid ++ cond e.critical [ 1, 1, 255 ] [] ++ tlv 4 e.value)
+
+abbrev pub encode_exts : List Ext → List ℕ
+encode_exts [] = []
+encode_exts (e ∷ es) = encode_ext e ++ encode_exts es
+
+abbrev pub mk_ext : List ℕ → Bool → List ℕ → Ext
+mk_ext o c v = record { oid = o; critical = c; value = v }
+
+-- basicConstraints (§4.2.1.9), critical: cA TRUE with pathLenConstraint n, or cA FALSE (the
+-- DEFAULT, so an empty SEQUENCE).
+abbrev pub bc_ca : ℕ → Ext
+bc_ca n = mk_ext OID_BC true (seq ([ 1, 1, 255 ] ++ tlv 2 [ n ]))
+
+abbrev pub BC_LEAF : Ext
+BC_LEAF = mk_ext OID_BC true (seq [])
+
+-- keyUsage (§4.2.1.3), critical, a named-bit BIT STRING with trailing zero bits removed
+-- (X.690 §11.2.2): keyCertSign (5) and cRLSign (6) are 0x06 with 1 unused bit;
+-- digitalSignature (0) is 0x80 with 7.
+abbrev pub KU_CA : Ext
+KU_CA = mk_ext OID_KU true (tlv 3 [ 1, 6 ])
+
+abbrev pub KU_LEAF : Ext
+KU_LEAF = mk_ext OID_KU true (tlv 3 [ 7, 128 ])
+
+-- extKeyUsage (§4.2.1.12), not critical: serverAuth.
+abbrev pub EKU_SERVER : Ext
+EKU_SERVER = mk_ext OID_EKU false (seq (tlv 6 OID_SERVER_AUTH))
+
+-- subjectAltName (§4.2.1.6), critical because the subject is empty: one dNSName, a
+-- [2] IMPLICIT IA5String.
+abbrev pub san_ext : List ℕ → Ext
+san_ext dns = mk_ext OID_SAN true (seq (tlv 130 dns))
+
+-- subjectKeyIdentifier (§4.2.1.2) and authorityKeyIdentifier (§4.2.1.1) with only its
+-- keyIdentifier, [0] IMPLICIT: never critical.
+abbrev pub ski_ext : List ℕ → Ext
+ski_ext id = mk_ext OID_SKI false (tlv 4 id)
+
+abbrev pub aki_ext : List ℕ → Ext
+aki_ext id = mk_ext OID_AKI false (seq (tlv 128 id))
+
+-- ── Certificates ────────────────────────────────────────────────────────────────────────────
+
+-- A TBSCertificate. `serial` is the INTEGER's contents octets; `issuer` and `subject` are whole
+-- Name TLVs; times are seconds since 1970; `sig_alg` and `key_alg` are 65 or 87.
+pub record Tbs : Type 0 where
+  serial : List ℕ
+  sig_alg : ℕ
+  issuer : List ℕ
+  not_before : ℕ
+  not_after : ℕ
+  subject : List ℕ
+  key_alg : ℕ
+  key : List ℕ
+  exts : List Ext
+
+-- version [0] EXPLICIT INTEGER 2 (v3).
+abbrev pub V3 : List ℕ
+V3 = [ 160, 3, 2, 1, 2 ]
+
+abbrev pub validity : ℕ → ℕ → List ℕ
+validity nb na = seq (tlv 23 (utc nb) ++ tlv 23 (utc na))
+
+-- RFC 5280 §4.1's order; no unique identifiers; extensions [3] EXPLICIT.
+abbrev pub encode_tbs : Tbs → List ℕ
+encode_tbs m = seq (V3 ++ tlv 2 m.serial ++ alg_id m.sig_alg ++ m.issuer ++ validity m.not_before m.not_after ++ m.subject ++ spki m.key_alg m.key ++ tlv 163 (seq (encode_exts m.exts)))
+
+-- Certificate (§4.1.1): the TBS's own octets, the algorithm and the signature's BIT STRING.
+abbrev pub encode_cert : List ℕ → ℕ → List ℕ → List ℕ
+encode_cert tbs a sig = seq (tbs ++ alg_id a ++ bits0 sig)
+
+-- ── The profile's role models ───────────────────────────────────────────────────────────────
+
+-- What an issuer contributes to what it issues.
+pub record IssuerInfo : Type 0 where
+  name : List ℕ
+  key_id : List ℕ
+  not_before : ℕ
+  not_after : ℕ
+
+-- The root: self-issued, serial 1 in its own domain, valid [t0 − 60, t0 + 86400].
+abbrev pub root_model : List ℕ → ℕ → ℕ → List ℕ → Tbs
+root_model run serial t0 key = record {
+  serial = int_pos serial; sig_alg = 87; issuer = root_name run;
+  not_before = t0 - 60; not_after = t0 + 86400; subject = root_name run;
+  key_alg = 87; key = key;
+  exts = bc_ca 1 ∷ (KU_CA ∷ (ski_ext (ski key) ∷ [])) }
+
+-- The root as an issuer.
+abbrev pub root_info : List ℕ → ℕ → List ℕ → IssuerInfo
+root_info run t0 key = record { name = root_name run; key_id = ski key; not_before = t0 - 60; not_after = t0 + 86400 }
+
+-- The intermediate, issued by `root`, valid inside the root's validity.
+abbrev pub int_model : IssuerInfo → List ℕ → ℕ → ℕ → List ℕ → Tbs
+int_model root run serial now key = record {
+  serial = int_pos serial; sig_alg = 87; issuer = root.name;
+  not_before = max (now - 60) root.not_before; not_after = min (now + 86400) root.not_after;
+  subject = int_name run; key_alg = 87; key = key;
+  exts = bc_ca 0 ∷ (KU_CA ∷ (ski_ext (ski key) ∷ (aki_ext root.key_id ∷ []))) }
+
+-- A leaf (ACME or bootstrap), issued by `issuer`, for the key `key` (ML-DSA-65) and the one
+-- DNS name `dns`, valid [nb, na]. INTERFACES.md I2's `leaf_model issuer serial (nb, na) public names`.
+abbrev pub leaf_model : IssuerInfo → ℕ → ℕ → ℕ → List ℕ → List ℕ → Tbs
+leaf_model issuer serial nb na key dns = record {
+  serial = int_pos serial; sig_alg = 87; issuer = issuer.name;
+  not_before = nb; not_after = na; subject = NAME_EMPTY; key_alg = 65; key = key;
+  exts = BC_LEAF ∷ (KU_LEAF ∷ (EKU_SERVER ∷ (san_ext dns ∷ (aki_ext issuer.key_id ∷ [])))) }
+
+-- The leaf's validity for an issuance at `now` (PROFILE.md): [now − 60, min(now + 24 h, issuer's notAfter)].
+abbrev pub leaf_nb : ℕ → ℕ
+leaf_nb now = now - 60
+
+abbrev pub leaf_na : IssuerInfo → ℕ → ℕ
+leaf_na issuer now = min (now + 86400) issuer.not_after

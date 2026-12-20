@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The twin of the X.509 and PKCS#10 subset of
+# rattle-http's PROFILE.md and the path predicate of INTERFACES.md I2, in AnTT (specs/), over
+# the DER twin of //der and the UTCTime twin of //time. The contracts of //x509 cite it. lemmas/ holds what is proved about it.
+rattle_library(
+    name = "pki_spec",
+    deps = [
+        "//der:pki_der",
+        "//time:pki_time",
+        "@rattle//library/std",
+        "@rattle_sha2//fips180",
+    ],
+    visibility = ["//visibility:public"],
+)

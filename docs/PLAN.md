@@ -1,76 +1,84 @@
 # rattle-pki plan (workstream B: PKI and issuance)
 
-Revision 1, 20 December 2026, written by the B lead before code. It is reviewed by Astra
-(CONVENTIONS.md "Astra reviews") before execution, and the review is recorded in
-`rattle-http/docs/REVIEWS.md` and in this repository's `docs/REVIEWS.md`.
+**Revision 2**, 20 December 2026. Revision 1 (`d97e058`) was reviewed by Astra 6.3 high
+(`/home/ubuntu/code/rattle/logs/astra-pki-plan/`, verdict "revise before code"); revision 2 acts
+on every finding (dispositions in `docs/REVIEWS.md`, "B-R1") and folds in W0-D2-1
+(rattle-http `bf56157`).
 
-The frozen inputs are rattle-http `docs/` at revision 3 (`8c65fc0`): PROFILE.md "PKI profile",
-INTERFACES.md I0, I1 and I2, THEOREM.md (I-3, I-6, I-R and the B rows), CONVENTIONS.md and
-MANIFEST.md. Nothing here changes them. Where this plan needs a change, it is listed in §13 and
-proposed through WORKSTREAMS.md.
+The frozen inputs are rattle-http `docs/` at `bf56157`: PROFILE.md "PKI profile", INTERFACES.md
+I0, I1 and I2 (with the W0-D2-1 addition), THEOREM.md (I-3, I-6, I-R, the ledger),
+CONVENTIONS.md, MANIFEST.md, and DECISIONS.md item 7 (B builds from Wave 1 on slice 24-31).
+Nothing here changes them. Where B needs a change, it is listed in §13 and proposed through
+WORKSTREAMS.md.
 
 **Why B exists** (WORKSTREAMS.md). TLS and enrollment can be proved only if validation returns an
 authenticated key with its provenance, never a Boolean. The CA's only promise is that it signs
-exactly the TBS that the profile and the reservation determine. So B's two load-bearing claims
-are: (1) the bytes that are signed and checked are exactly the bytes that the profile model
-determines, and (2) a successful validation carries the key, identity, validity and the log
-entries that decided it.
+exactly the TBS that the profile and the reservation determine. B's load-bearing claims are:
+(1) the bytes signed and checked are exactly the bytes the profile model determines, at the exact
+offsets of the input; and (2) a successful validation carries the key, identity, validity and the
+log entries that decided it.
 
-## 1. Status and the I1 gate
+## 1. Authorization, the I1 gate, and what is built before it
 
-- `rattle-http/shared` does not exist yet, and the I1 demonstrator has not passed. Until
-  WORKSTREAMS.md records that it has, **no B code calls a signing or verification wrapper, holds a
-  `CryptoLog`, or links `rattle_mldsa`**.
-- Before the gate B builds everything that does not sign or verify: the twins, the exact DER
-  writer and reader, the certificate and CSR encoders, the signed-span extraction, the exact
-  decoders, the profile's structural checks, name and SAN matching, validity, and the
-  extension sets.
-- **The pre-gate offline chain.** The first milestone needs a real mixed chain. Before the gate,
-  the *signatures* in it come from OpenSSL 3.5.5 acting as an external signing oracle over the
-  exact TBS bytes that B's proved driver writes (`openssl pkeyutl -sign -rawin`, ML-DSA with an
-  empty context). Everything else in the chain (every TBS byte, the certificate assembly, the
-  CSR's `CertificationRequestInfo` and assembly) is B's proved code. This is labelled in every
-  record as *pre-I1, external signer*. It is replaced by `sign_tbs_root`,
-  `sign_tbs_intermediate` and `sign_csr` when the gate passes; nothing else changes.
-- Types of I0 (`DnsName`, `Public65`, `Public87`, the role keys) are also in the shared crate.
-  Before it exists B uses local stand-ins with the same representation (`[u8; 1952]`,
-  `[u8; 2592]`, and DNS names as bytes satisfying a local twin of `specs.dns.Canonical`), each
-  with a recorded refinement obligation: when the crate lands, the stand-in is replaced by the
-  shared type and the local predicate is proved equal to `specs.dns.Canonical` (or the shared one
-  is used directly).
+- **Building is authorized now.** DECISIONS.md item 7 (orchestrator, `8c65fc0`): "B (PKI) starts
+  building in Wave 1 on slice 24-31". This supersedes WORKSTREAMS.md's "read-only design" line for
+  B (Astra B-R1 finding 1).
+- **The I1 gate.** `rattle-http/shared` does not exist yet. Until WORKSTREAMS.md records that the
+  I1 demonstrator passed, **no B code is written against I1**: nothing calls or names a signing or
+  verification wrapper, a `CryptoLog`, `Entry`, or the I0 key types, and nothing links
+  `rattle_mldsa`. `pki_api` (§2) is not started before the gate, not even uncompiled.
+- **Before the gate** B builds what neither signs nor verifies: the twins, the exact DER writer and
+  reader, the certificate and CSR encoders, the signed-span extraction, the exact decoders with
+  their well-formedness predicates, the structural profile checks (path and CSR), name and SAN
+  matching, validity, the extension sets, serial counters and the size bounds.
+- **The interim encoder checkpoint (M1).** Before the gate, the signatures in the offline mixed
+  chain come from OpenSSL 3.5.5 as an **external signing oracle** over the exact TBS and CRI bytes
+  that B's proved driver writes (`openssl pkeyutl -sign -rawin`, empty context). Every record says
+  *pre-I1, external signer*. It establishes, as **tested** interoperability: B's TBS, CRI and
+  envelope encodings, and the driver's encoding and span contracts. It does **not** establish B's
+  I1 signing, signature-decision provenance, `validate_server`, or the issuance-to-validation
+  theorem. **The programme's first milestone is complete only at M3** (§7): both directions of
+  authenticated interoperability, including `validate_server` on a genuinely OpenSSL-generated
+  conforming chain.
+- **I0 stand-ins.** Before the shared crate exists, B's pre-gate code uses `[u8; 1952]` and
+  `[u8; 2592]` for public keys and DNS names as bytes satisfying a local transcription of
+  `specs.dns.Canonical` (`spec/specs/Dns.antt`), each with a recorded refinement obligation: at
+  the gate the stand-ins are replaced by the shared types, and the local predicate is deleted in
+  favour of `specs.dns.Canonical` (or proved equal to it).
 
 ## 2. Layout and crates
 
-Crate names carry the `pki_` prefix and are unique in the graph.
+Crate names carry the `pki_` prefix. Each twin lives with the crate that implements it, so that
+the delegated crates (`//der`, `//time`) depend on nothing but `std` and can be built in parallel.
 
 | Bazel package | Crate | What | Depends on |
 |---|---|---|---|
-| `//spec` | `pki_spec` | The twin, AnTT only: `Der`, `Time`, `Dns`, `X509`, `Csr`, `Path`, `Profile`. Its lemmas go in `spec/lemmas/`. | std, `@rattle_sha2//fips180` (SHA-384 twin for SKIs) |
-| `//spec/kats` | `pki_kats` | Known answers as theorems over the twin, by kernel evaluation | `pki_spec` |
-| `//der` | `pki_der` | DER writer (`push_len`, `push_tlv`, minimal INTEGER, BIT STRING) and the exact reader `read_tlv` | `pki_spec` |
-| `//time` | `pki_time` | Unix seconds to UTCTime and back, exact | `pki_spec` |
-| `//x509` | `pki_x509` | Models, `encode_tbs`, `encode_cert`, the CSR encoders, `prepare_*`, signed-span extraction, exact decoders, structural profile checks | `pki_der`, `pki_time`, `@rattle_sha2//sha2` |
-| `//pki` | `pki_api` | **After the gate:** the I2 functions over I1 (`build_csr`, `verify_csr`, `assemble`, `validate_server`, `check_enrolled`, the result types with private constructors) | `pki_x509`, `rattle_http_shared` |
-| `//cli` | `pkicli` (binary) | The proved driver; calls every public function | all of the above |
+| `//der` | `pki_der` | Twin `specs/Der.antt` (X.690 subset); `lemmas/` (TLV round trip and exactness); writer and the exact reader `read_tlv` | std |
+| `//time` | `pki_time` | Twin `specs/Time.antt` (UTCTime ↔ POSIX seconds); `utc_time`, `parse_utc`; the round trip lemma | std |
+| `//spec` | `pki_spec` | Twin, AnTT only: `X509` (model, encoders, role models, decoder, well-formedness), `Csr`, `Dns`, `Path`; `lemmas/` | `pki_der`, `pki_time`, `@rattle_sha2//fips180` |
+| `//spec/kats` | `pki_kats` | Known answers over the twin by kernel evaluation | `pki_spec` |
+| `//x509` | `pki_x509` | `encode_tbs` and role writers, `encode_cert`, `encode_cri`, `encode_csr`, `prepare_*`, `bootstrap_prepare`, serial counters, `split_cert`/`split_csr`, `decode_cert`/`decode_csr`, `check_path_structure`, `check_csr_structure` | `pki_der`, `pki_time`, `pki_spec`, `@rattle_sha2//sha2` |
+| `//pki` | `pki_api` | **After the gate only:** I2 over I1 | `pki_x509`, `rattle_http_shared` |
+| `//cli` | `pkicli` (binary) | The proved driver; calls every public function | all |
 
-Tests are `tests/*.py` (`python3 -I`, standard library only) against `bazel-bin/cli/pkicli` and
-OpenSSL 3.5.5. Fixtures go in `testdata/` with `SOURCES.md`. Docs: `DESIGN.md`,
-`SPEC-REVIEW.md`, `PORTING.md`, `PROOFS.md`, `HANDOFF.md`; README with the claims table.
+Tests: `tests/*.py` (`python3 -I`, standard library) against `bazel-bin/cli/pkicli` and OpenSSL.
+Docs: `DESIGN.md`, `SPEC-REVIEW.md`, `PORTING.md`, `PROOFS.md`, `HANDOFF.md`, `REVIEWS.md`;
+README with the claims table.
 
-Pins: Rattle `3237c1496` by `local_path_override(path = "../rattle/rattle")` (compiler SHA-256
-`f33002fb…` checked before each build); `rattle_sha2` `c8a2f372` by `git_override`; after the gate,
-`rattle_http_shared` by `local_path_override(path = "../rattle-http/shared")` and `rattle_mldsa`
-`f36032f3` with `rattle_sha3` `74185faa` restated at the root (CONVENTIONS.md pin set).
+Pins: Rattle `3237c1496` by `local_path_override(path = "../rattle/rattle")`, compiler SHA-256
+`f33002fb…` checked before builds; `rattle_sha2` `c8a2f372` by `git_override`. At the gate:
+`rattle_http_shared` by `local_path_override(path = "../rattle-http/shared")` at a recorded clean
+commit, `rattle_mldsa` `f36032f3` and `rattle_sha3` `74185faa` restated at the root.
 
 ## 3. The frozen TBS and CSR encoder: exact DER
 
-This section is the B deliverable that INTERFACES.md I2 asks the plan to freeze. All lengths are
-definite and minimal (X.690 §10.1). Tags are single octets. Every length below 65,536 is written
-as `[n]` (n < 128), `[0x81, n]` (128 ≤ n < 256) or `[0x82, n div 256, n mod 256]`; nothing B
-writes or accepts needs a longer form (every object is capped at 8,192 octets), so **the reader
-refuses length forms 0x80 and 0x83–0xFF** as well as non-minimal 0x81/0x82 forms.
+This is the deliverable that I2 asks the plan to freeze. It is the twin `spec/specs/X509.antt`
+and `Csr.antt`, written as functions. Lengths are definite and minimal (X.690 §10.1); tags are
+single octets; every length below 65,536 is `[n]` (n < 128), `[0x81, n]` (128 ≤ n < 256) or
+`[0x82, n div 256, n mod 256]` (256 ≤ n). Every object is capped at 8,192 octets, so **the reader
+refuses `0x80`, `0x83`–`0xFF` and non-minimal `0x81`/`0x82` forms**.
 
-Notation: `T(tag, c)` is the TLV with contents `c`; `SEQ(c) = T(0x30, c)`, `SET(c) = T(0x31, c)`.
+Notation: `T(tag, c)` is the TLV; `SEQ(c) = T(0x30, c)`, `SET(c) = T(0x31, c)`.
 
 ### Constants
 
@@ -79,303 +87,477 @@ Notation: `T(tag, c)` is the TLV with contents `c`; `SEQ(c) = T(0x30, c)`, `SET(
 | `alg65` | `30 0b 06 09 60 86 48 01 65 03 04 03 12` (id-ml-dsa-65, parameters absent, RFC 9881 §2) |
 | `alg87` | `30 0b 06 09 60 86 48 01 65 03 04 03 13` (id-ml-dsa-87) |
 | `v3` | `a0 03 02 01 02` |
-| `cn_oid` | `06 03 55 04 03` (id-at-commonName) |
-| extension OIDs | basicConstraints `55 1d 13`, keyUsage `55 1d 0f`, extKeyUsage `55 1d 25`, subjectAltName `55 1d 11`, subjectKeyIdentifier `55 1d 0e`, authorityKeyIdentifier `55 1d 23` |
-| `server_auth` | `06 08 2b 06 01 05 05 07 03 01` (id-kp-serverAuth) |
-| `ext_req_oid` | `06 09 2a 86 48 86 f7 0d 01 09 0e` (PKCS#9 extensionRequest) |
+| `cn_oid` | `06 03 55 04 03` |
+| extension OIDs | bc `55 1d 13`, ku `55 1d 0f`, eku `55 1d 25`, san `55 1d 11`, ski `55 1d 0e`, aki `55 1d 23` |
+| `server_auth` | `06 08 2b 06 01 05 05 07 03 01` |
+| `ext_req_oid` | `06 09 2a 86 48 86 f7 0d 01 09 0e` |
 
 ### TBSCertificate (RFC 5280 §4.1)
 
 ```
-encode_tbs m = SEQ( v3
-                 ‖ T(0x02, int_pos m.serial)        -- minimal positive INTEGER, 1..8 content octets when generated
-                 ‖ alg87                            -- every certificate here is signed by an ML-DSA-87 key
-                 ‖ name m.issuer
+encode_tbs m = SEQ( v3 ‖ T(0x02, m.serial) ‖ alg_{m.sig_alg} ‖ m.issuer
                  ‖ SEQ(T(0x17, utc m.not_before) ‖ T(0x17, utc m.not_after))
-                 ‖ name m.subject
-                 ‖ spki m.key_alg m.key
-                 ‖ T(0xa3, SEQ(ext_1 ‖ … ‖ ext_k)) )
-name (CN c) = SEQ(SET(SEQ(cn_oid ‖ T(0x0c, c))))   -- one RDN, one AVA, UTF8String (RFC 5280 §4.1.2.6)
-name Empty  = 30 00
-spki a k    = SEQ(alg_a ‖ T(0x03, 00 ‖ k))          -- raw key in the BIT STRING, no unused bits (RFC 9881 §4)
-ext oid crit v = SEQ(T(0x06, oid) ‖ (crit ? 01 01 ff : nothing) ‖ T(0x04, v))   -- DEFAULT FALSE omitted
+                 ‖ m.subject ‖ spki m.key_alg m.key ‖ T(0xa3, SEQ(ext_1 ‖ … ‖ ext_k)) )
+name_cn c   = SEQ(SET(SEQ(cn_oid ‖ T(0x0c, c))))     -- one RDN, one AVA, UTF8String
+NAME_EMPTY  = 30 00
+spki a k    = SEQ(alg_a ‖ T(0x03, 00 ‖ k))             -- raw key, no unused bits (RFC 9881 §4)
+ext e       = SEQ(T(0x06, e.oid) ‖ (e.critical ? 01 01 ff : ε) ‖ T(0x04, e.value))
 encode_cert tbs a sig = SEQ(tbs ‖ alg_a ‖ T(0x03, 00 ‖ sig))
 ```
 
-- **Field order** is RFC 5280's: version, serialNumber, signature, issuer, validity, subject,
-  subjectPublicKeyInfo, extensions. No issuerUniqueID or subjectUniqueID.
-- **Validity** is UTCTime `YYMMDDHHMMSSZ` (13 octets, seconds present, `Z`), for times from
-  1970-01-01 to 2049-12-31T23:59:59Z inclusive; a time at or after 2050 (Unix 2,524,608,000) is
-  refused (PROFILE.md: "dates from 2050 are refused"), never written as GeneralizedTime.
-- **Extension order** is the order of PROFILE.md's table: basicConstraints, keyUsage,
-  extKeyUsage, subjectAltName, subjectKeyIdentifier, authorityKeyIdentifier, skipping those the
-  role does not have.
+- **Field order** is RFC 5280's; no unique identifiers.
+- **Serials** (B-R1 finding 8): `int_pos n` = the minimal big-endian octets of n, after a `00`
+  octet exactly when the first of them is `0x80` or more. So 127 is `7f`, 128 is `00 80`, 255 is
+  `00 ff`, 256 is `01 00`, 32,768 is `00 80 00`. Generated serials are 1 to 2^63 − 1, so at most
+  8 content octets **including** any `00`. Counters start at 1 and refuse past 2^63 − 1. (PROFILE.md
+  line 179's parenthesis is wrong; §13.4 requests the editorial fix.)
+- **Validity** is UTCTime `YYMMDDHHMMSSZ` for POSIX seconds `t` with `t < 2,524,608,000`
+  (2050-01-01). The model's times are POSIX seconds ≥ 0, so **the accepted domain is 1970-01-01
+  to 2049-12-31T23:59:59Z**: UTCTime years 50–69 (1950–1969) are representable in RFC 5280 but
+  outside this model, and are refused on input (a subset decision, D-X3 in §13.2).
+- **Extension order (writer).** PROFILE.md's table order: bc, ku, eku, san, ski, aki, skipping
+  absent ones. The **validator** does not depend on this order (§4).
 
-| Role | Extensions, in order (OID, critical, extnValue contents) |
+| Role | Extensions written, in order (OID, critical, extnValue contents) |
 |---|---|
 | Root | bc, TRUE, `30 06 01 01 ff 02 01 01`; ku, TRUE, `03 02 01 06`; ski, FALSE, `04 14 ‖ ski(root key)` |
 | Intermediate | bc, TRUE, `30 06 01 01 ff 02 01 00`; ku, TRUE, `03 02 01 06`; ski, FALSE, `04 14 ‖ ski(int key)`; aki, FALSE, `30 16 80 14 ‖ ski(root key)` |
-| Leaf (bootstrap and ACME) | bc, TRUE, `30 00`; ku, TRUE, `03 02 07 80`; eku, FALSE, `30 0a ‖ server_auth`; san, TRUE, `30 L 82 n ‖ dns`; aki, FALSE, `30 16 80 14 ‖ ski(int key)` |
+| Leaf (bootstrap and ACME) | bc, TRUE, `30 00`; ku, TRUE, `03 02 07 80`; eku, FALSE, `30 0a ‖ server_auth`; san, TRUE, `SEQ(T(0x82, dns))`; aki, FALSE, `30 16 80 14 ‖ ski(int key)` |
 
-- keyUsage is a DER named-bit BIT STRING with trailing zero bits removed: keyCertSign (5) and
-  cRLSign (6) give one octet `0x06` with 1 unused bit; digitalSignature (0) gives `0x80` with 7.
-- The leaf SAN holds exactly one dNSName, `[2] IMPLICIT IA5String` (`82 n name`), the canonical
-  lower-case name (phase 1: `DnsNameSet` has exactly one name). The subject is empty, so SAN is
-  critical (RFC 5280 §4.2.1.6).
-- **SKI** (RFC 7093 §2, method 2): `ski k = take 20 (SHA-384 k)`, where `k` is the value of the
-  subjectPublicKey BIT STRING without the unused-bits octet, i.e. the raw 1,952 or 2,592 key
-  octets. SKI and AKI are never critical (RFC 5280 §4.2.1.1, §4.2.1.2). AKI carries only
-  `keyIdentifier` (`[0] IMPLICIT`).
-- **Names**: root `CN=rattle-cat test root <run-id>`, intermediate
-  `CN=rattle-cat test intermediate <run-id>`, `<run-id>` 16 lower-case hex characters; the
-  UTF8String contents are exactly those ASCII octets.
-- **Serials**: per issuer counter from 1, `int_pos` minimal (a leading `00` only if the top bit
-  is set, which never happens below 2^63), the allocator refuses past 2^63 − 1.
-- **Validity values**: root `[t0 − 60, t0 + 86400]`; intermediate
-  `[max(now − 60, root.nb), min(now + 86400, root.na)]` (inside the root's by construction);
-  leaf and bootstrap leaf `[now − 60, min(now + 86400, issuer.na)]`. Each `prepare_*` refuses
-  (`IssueError::Validity`) unless `60 ≤ now`, `nb < na` and `na < 2050`.
+- The SAN value is `SEQ(T(0x82, dns))` with minimal lengths (finding 9): for a 253-octet name it
+  begins `30 82 01 00 82 81 fd`, and the whole critical extension is 276 octets.
+- **SKI** (RFC 7093 §2, method 2): `ski k = take 20 (SHA-384 k)` over the raw key octets. SKI and
+  AKI are never critical; AKI holds only `keyIdentifier` `[0] IMPLICIT`.
+- **Names**: `CN=rattle-cat test root <run-id>` and `CN=rattle-cat test intermediate <run-id>`,
+  run-id 16 lower-case hex; the leaf subject is empty.
+- **Validity values.** Root `[t0 − 60, t0 + 86400]`; intermediate
+  `[max(now − 60, root.nb), min(now + 86400, root.na)]`; leaf and bootstrap leaf
+  `[now − 60, min(now + 86400, issuer.na)]`. Each `prepare_*` returns `Err(Validity)` **exactly
+  when** `now < 60`, or `nb ≥ na`, or `na ≥ 2050`, computed with checked arithmetic (no `now`
+  near `u64::MAX` wraps); otherwise `Ok` (§5.1).
 
 ### PKCS#10 CertificationRequest (RFC 2986 §4)
 
 ```
-encode_cri k crit dns = SEQ( 02 01 00                         -- version 0
-                           ‖ 30 00                            -- empty subject
-                           ‖ spki 65 k                        -- 1,974 octets
-                           ‖ T(0xa0, SEQ( ext_req_oid         -- attributes [0] IMPLICIT SET OF Attribute: exactly one
-                                         ‖ SET(SEQ(ext san_oid crit (30 L 82 n dns)))) ) )
+encode_cri k crit dns = SEQ( 02 01 00 ‖ 30 00 ‖ spki 65 k
+                           ‖ T(0xa0, SEQ(ext_req_oid ‖ SET(SEQ(ext(san, crit, SEQ(T(0x82, dns))))))) )
 encode_csr cri sig = SEQ(cri ‖ alg65 ‖ T(0x03, 00 ‖ sig))
 ```
 
-- `build_csr` writes `crit = TRUE`. `verify_csr` accepts either criticality (the request's
-  criticality is never copied: leaf extensions come only from the approved profile) and nothing
-  else: one attribute, one extension, one dNSName.
-- The `[0]` attribute set holds one element, so DER's SET OF ordering is trivially met.
+`build_csr` writes `crit = TRUE`; `verify_csr` accepts either (criticality is never copied into a
+certificate). The `[0]` set has one element, so DER's SET OF order holds trivially.
 
-### Sizes (generated maxima, derived from the encoder)
+### Sizes
 
-For a leaf with a 253-octet name: SAN extension 4 + 3 + 3 + 4 + 4 + 253 … ; the plan's twin
-proves `length (encode_cert …) ≤ 8192` for every model the `prepare_*` functions accept, and the
-tests record the measured sizes for `example.test` and the maximum-length name. Expected: root
-and intermediate ≈ 7.4 KB, leaf ≈ 6.7 KB, CSR ≈ 5.4 KB; all under the 8,192-octet caps.
+Formulas, from the encoder (finding 9; Astra's arithmetic, to be confirmed by measurement and
+proved as bounds): root 7,491; intermediate 7,532 (1-octet serial) to 7,539 (8-octet);
+`example.test` leaf 6,856; 253-octet-name leaf with 8-octet serial 7,115; `example.test` CSR
+5,361; 253-octet CSR 5,617. Proof targets: `length (encode_cert (encode_tbs m) 87 sig) ≤ 8192`
+for every model a `prepare_*` accepts, and `length (encode_csr …) ≤ 5617 ≤ 8192` for every name
+`Canonical` admits. Tests cover both sides of each length-form transition (127/128, 255/256) and
+of the 8,192-octet input caps.
 
-## 4. The twins (`pki_spec`)
+## 4. The twins and the decoders
 
-Each is total AnTT over `List ℕ`, written from the standard, reviewed in `docs/SPEC-REVIEW.md`
-against X.690, RFC 5280, RFC 2986, RFC 9881, RFC 7093 and RFC 9525.
+Each twin is total AnTT over `List ℕ`, written from the standard and reviewed in
+`docs/SPEC-REVIEW.md` against X.690, RFC 5280, RFC 2986, RFC 9881, RFC 7093, RFC 9525.
 
-- **`Der`**: `len_octets`, `tlv`, `int_pos` (minimal positive INTEGER contents), `read_len`,
-  `read_tlv : List ℕ → Option (ℕ × List ℕ × List ℕ)` (tag, contents, rest), with refusal of
-  high-tag-number tags (low five bits 31), indefinite length, length forms beyond 0x82 and
-  non-minimal lengths. **Lemmas:** `read_tlv (tlv t c ++ r) ≡ some (t, c, r)` for every
-  single-octet tag `t` and `length c < 65536` (round trip), and
-  `read_tlv s ≡ some (t, c, r) → s ≡ tlv t c ++ r` (exactness: every octet is the tag, a minimal
-  length, the contents or the rest). Together: a TLV parse is a bijection onto minimal encodings.
-- **`Time`**: `utc : ℕ → List ℕ` (13 octets) through `civil_from_days` (proleptic Gregorian,
-  UTC, no leap seconds, RFC 5280 §4.1.2.5.1 with YY ≥ 50 → 19YY, YY < 50 → 20YY), and
-  `parse_utc : List ℕ → Option ℕ`, defined as the digit reading through `days_from_civil`
-  **followed by the check `utc t ≡ input`**. Lemma targets: `parse_utc (utc t) ≡ some t` for
-  `t < 2524608000` (the round trip), and `parse_utc b ≡ some t → utc t ≡ b` (exactness, immediate
-  from the check).
-- **`Dns`**: the local stand-in for `specs.dns.Canonical` and `dns_name_from_wire`
-  (INTERFACES.md §0), character for character.
-- **`X509`**: the generic certificate model (`Tbs`: serial contents, issuer and subject `Name`,
-  validity times, key algorithm and key, extension list of `(oid, critical, value)`),
-  `encode_tbs`, `encode_cert`; the role models `root_model`, `intermediate_model`,
-  `leaf_model` (I2's `specs.x509.leaf_model issuer serial (nb, na) public names`) and
-  `bootstrap_leaf_model`; `ski`; `cert_len87`; and the decoder `decode_cert`. **The decoder is
-  exact by construction**: it reads a candidate model field by field with `read_tlv`, then
-  accepts only if re-encoding the candidate gives the input (the technique of rattle-p384's
-  `der_decode`). So `decode_cert d ≡ some (m, a, s) → d ≡ encode_cert (encode_tbs m) a s` holds
-  by the check, and every octet is consumed, every length minimal and every field canonical
-  without a separate argument per field. Projections for I2: `tbs_span d`, `sig d`,
-  `alg d`, `spki_key65 d`, `spki_key87 d`, `validity d`, `subject d`, `issuer d`, `exts d`.
-- **`Csr`**: the CSR model, `encode_cri`, `encode_csr`, `decode_csr` (same technique), and the
-  I2 vocabulary `specs.csr.Accepts`, `cri_span`, `sig`, `spki_key`, `names`.
-- **`Path`**: `specs.path.Valid anchor chain expected now`, exactly I2's list (shape, exact
-  extension sets with criticality and values, CA bits, pathLen, KU, EKU, AKI = SKI, byte-equal
-  issuer and subject links, empty leaf subject with critical SAN, exactly one dNSName equal to
-  `expected` after `dns_name_from_wire`, exact algorithm identifiers, `now` inside both
-  validities inclusive). Signature verification is **not** in `Valid`; it is the two log entries
-  in `validate_server`'s ensures, as I2 states.
+### 4.1 DER (`der/specs/Der.antt`)
 
-**What the validator accepts.** `decode_cert` accepts the generic model, not only B's own
-output, so the validator is not tied to B's issuer: serials of 1 to 20 content octets (RFC 5280
-§4.1.2.2), any `CN` UTF8String name of 1 to 64 octets or the empty name, 20-octet key
-identifiers by any method. The profile is then imposed by `Path.Valid` on the decoded model.
-Two strictnesses remain, and are listed as profile deviations (§13): the **extension order** is
-the frozen order above, and the EKU is exactly `{serverAuth}`.
+`len_octets`, `tlv`, `int_pos`, `read_len`, `read_tlv : List ℕ → Option (ℕ × List ℕ × List ℕ)`
+(tag, contents, rest), refusing octets ≥ 256, high-tag tags, `0x80`, `0x83`+ and non-minimal
+lengths. Lemmas: **round trip** `read_tlv (tlv t c ++ r) ≡ Some (t, c, r)` for single-octet `t`
+and `length c < 65536`; **exactness** `read_tlv s ≡ Some (t, c, r) → s ≡ tlv t c ++ r`; and the
+**offset form** the span contracts need: `read_tlv s ≡ Some (t, c, r) →
+length s ≡ 1 + length (len_octets (length c)) + length c + length r`.
 
-## 5. The I2 contracts as B will build them
+### 4.2 Time (`time/specs/Time.antt`)
 
-Spellings are B's; strength is at least I2's.
+`utc : ℕ → List ℕ` (Hinnant's `civil_from_days`), `parse_utc : List ℕ → Option ℕ` = digit read,
+range checks, `days_from_civil`, then **`t < T2050` and `utc t ≡ input`** (finding 10: the range
+is in the result, not only implied). Lemmas: exactness (`parse_utc b ≡ Some t → utc t ≡ b ×
+t < T2050`, immediate) and the round trip `t < T2050 → parse_utc (utc t) ≡ Some t` (Open until
+proved; validation soundness does not need it, completeness does).
 
-| Function | Before the gate (`pki_x509`) | After the gate (`pki_api`) |
-|---|---|---|
-| `prepare_root`, `prepare_intermediate`, `prepare_bootstrap_leaf` | Full: `Ok p → p.tbs ≡ specs.x509.encode_tbs (role_model …) × p.serial ≡ serial.value × p.issuer ≡ issuer.id × cert_len87 (length p.tbs) ≤ 8192`; validity per §3 | unchanged |
-| `prepare_leaf` | the TBS writer `leaf_tbs(public, name, issuer, serial, now)` with the same equation | `prepare_leaf(csr: &VerifiedCsr, …)` = `leaf_tbs(csr.public, csr.names, …)` |
-| `encode_cert` (assembly) | `result ≡ specs.x509.encode_cert tbs alg87 sig` | `assemble` requires `log[sig_entry] ≡ Entry(Sign, CertIssue, issuer.public, p.tbs, sig, true) × p.issuer ≡ issuer.id`, a **runtime check** of that entry, `Ok c → c.der ≡ encode_cert p.tbs alg87 sig` |
-| span extraction | `split_cert(der) → Option<(tbs range, alg, sig range)>`, exact both ways: `Some → der ≡ encode_cert (tbs_span) a (sig)` and `None → ¬∃ t a s. der ≡ encode_cert t a s ∧ t is one SEQ TLV`; the same for CSRs | consumed by `verify_csr` and `validate_server` |
-| `decode_cert`, `decode_csr` | exact (§4) | unchanged |
-| `check_csr_structure(der, order_name, prohibited)` | `Ok → specs.csr.Accepts der × names ≡ order names × key ∉ prohibited`; errors `Malformed`, `UnsupportedProfile`, `NameMismatch`, `KeyProhibited` | `verify_csr` adds the `CsrSelf` Verify entry; `BadSignature` iff the appended entry is not `ok`; completeness as I2 |
-| `check_path_structure(anchor, chain, expected, now)` | `Ok → specs.path.Valid …` and the decoded fields; every `ValidationError` kind | `validate_server` adds the two `CertIssue` Verify entries (anchor key over the intermediate's TBS span; intermediate key over the leaf's), and builds `ValidatedPeer` with private constructor and ghost invariant |
-| `build_csr` | `encode_cri` writer and `encode_csr` assembly | signs through `sign_csr`, `Ok d → specs.csr.Accepts d × spki_key d ≡ k.public × names d ≡ names` |
-| `check_enrolled` | — | `result ≡ true ↔ p.leaf_der ≡ expected_der × p.leaf_public ≡ expected_public` |
+### 4.3 X.509 (`spec/specs/X509.antt`): generic model, well-formedness, decoder
 
-- **Serials.** `SerialAlloc` is a linear token (not `Clone`, not `Copy`) taken from a per-issuer
-  `SerialCounter { issuer: IssuerId, next }` whose `take` ensures `value ≡ old.next`,
-  `new.next ≡ old.next + 1`, refusing at 2^63. **Issuer-unique positive serials** is proved as:
-  every token from one counter has a distinct value ≥ 1 (the counter is strictly increasing and
-  owned by move), and `prepare_*` writes exactly the token's value. The bootstrap and ACME leaves
-  share the intermediate's counter (H2 is A's; B provides the counter and the equation).
-- **A CSR cannot grant CA privileges.** Proved structurally: `leaf_model` takes from the CSR only
-  its key and names, and its extension list is the constant leaf list; so for every CSR the
-  issued TBS has bc `cA FALSE` and ku `digitalSignature`. Separately, `check_csr_structure`
-  refuses any extension other than one SAN (`UnsupportedProfile`).
-- **Key separation (RFC 8555 §11.1).** `prohibited` is a key set (`KeySet`, a list of 1,952-octet
-  and 2,592-octet keys, compared by full bytes); `KeyProhibited` exactly when the CSR key is in
-  it. B's contract is the membership check; the content of the set (all account keys, both issuer
-  keys, the `cat.test` key) is A's H11 and F's binding.
-- **Errors.** `CsrError` = `Malformed` (not exact DER, or not the CertificationRequest shape),
-  `UnsupportedProfile` (exact DER but outside the profile: algorithm, version, subject, attribute
-  or extension set), `NameMismatch`, `KeyProhibited`, `BadSignature`. `ValidationError` =
-  `Malformed`, `ChainShape`, `Algorithm`, `Extensions`, `CaConstraints`, `Linkage` (issuer name
-  or AKI/SKI), `WrongAnchor`, `Expired` (or not yet valid), `WrongName`, `BadSignature`. Each
-  refusal kind in WORKSTREAMS.md's exit list maps to one kind, and the ensures state which
-  predicate failed for each.
+**Re-encoding establishes framing, not field canonicality** (finding 2). The decoder reads a
+candidate model with `read_tlv`, then accepts only if (a) every primitive field satisfies its
+well-formedness predicate and (b) re-encoding the candidate gives the input. (b) gives exact
+framing: every octet consumed, every length minimal, the signed span exactly the first element.
+(a) gives field canonicality, stated per field:
 
-## 6. Proof targets
+| Field | `WfTbs` / `WfCert` requires |
+|---|---|
+| serial | 1–20 octets, first < `0x80` (positive), not `00` followed by < `0x80` (minimal), not the single octet `00` (RFC 5280 §4.1.2.2) |
+| sig_alg, key_alg | 65 or 87 (exactly the 13-octet identifiers; parameters present are refused by (b) since the identifier is a constant) |
+| key | exactly 1,952 octets for 65, 2,592 for 87 |
+| issuer, subject | `NAME_EMPTY` or `name_cn c` with `c` 1–64 octets of printable ASCII `0x20`–`0x7e` (subset decision D-X4: ASCII CNs only, a subset of UTF8String; 64 **octets**, narrower than 64 characters) |
+| times | each read by `parse_utc` (so in range, canonical, `Z`, seconds present) |
+| extensions | each OID is one of the six known contents (unknown OIDs, critical or not, are refused: the validator implements no extension it does not require); OIDs pairwise distinct; `critical` encoded only as `01 01 ff` (DEFAULT FALSE never explicit, by (b)); each value satisfies its OID's exact grammar below |
+| outer | outer algorithm byte-equal to the TBS signature algorithm; signature exactly 3,309 octets (65) or 4,627 (87); BIT STRING unused-bits octet 0 |
 
-Ordered by dependency. Each is a Rattle `ensures` proved in a linked driver, or an AnTT lemma.
+Extension value grammars (`ext_value_ok oid v`): **bc** `v ≡ SEQ([])` or `SEQ(01 01 ff)` or
+`SEQ(01 01 ff ‖ T(2, [n]))` with n < 128; **ku** `v ≡ T(3, [u, b])` with `u < 8`, the low `u` bits
+of `b` zero and bit `u` set (named-bit minimal, one octet: bits 0–7); **eku** `v ≡ SEQ(oids)`, 1–8
+OIDs each `T(6, o)` with `o` well-formed base-128 (no `0x80` leading a component, last octet
+< `0x80`, non-empty); **san** `v ≡ SEQ(gns)` where every GeneralName is `T(0x82, d)` (dNSName) with
+`d` 1–253 printable ASCII octets — **any other GeneralName type is refused**; **ski** `v ≡ T(4, id)`
+with `id` 20 octets; **aki** `v ≡ SEQ(T(0x80, id))` with `id` 20 octets (no issuer/serial fields).
 
-1. `pki_der`: `push_len`, `push_tlv` (`out.new ≡ out.old ++ tlv t c`), `int_pos`, and
-   `read_tlv(buf, at)` with the twin's equation.
-2. `pki_spec.Der` lemmas: TLV round trip and exactness (§4).
-3. `pki_time`: `utc_time(t)` exact; `parse_utc` exact. The round trip lemma
-   `parse_utc (utc t) ≡ some t` (needed for validation completeness).
-4. `pki_x509` writers: `encode_tbs`, the role models, `encode_cert`, `encode_cri`,
-   `encode_csr`; `ski` through `rattle_sha2::sha384`; the size bound.
-5. **Signed-span extraction** (first milestone): `split_cert` and `split_csr`, exact both ways.
-6. Exact decoders `decode_cert`, `decode_csr` (re-encoding check), and the twin round trips
-   `decode_cert (encode_cert (encode_tbs m) a s) ≡ some (m, a, s)` for well-formed `m`, which
-   give **injectivity of `encode_tbs` on every field** as a corollary.
-7. Structural checks: `check_csr_structure`, `check_path_structure` against `Csr.Accepts` and
-   `Path.Valid`, with every error kind.
-8. After the gate: `pki_api` with the log entries; **the issuance-to-validation round trip**
-   (`validate_server` completeness for every chain from `prepare_intermediate`/`prepare_leaf` +
-   `assemble` under the anchor's root, given the log's Verify entries are `ok`), proved from 3, 6
-   and the structural lemmas; `verify_csr` completeness (no hidden refusal).
+The decoded model keeps every received byte string as received (the SAN `d` octets are the
+presented ones; `dns_name_from_wire` is applied only in the identity comparison, finding 11).
+
+**Lemmas** (finding 3): the **envelope theorem** — `split_cert d ≡ Some (t, a, s)` iff
+`d ≡ encode_cert t a s` with `t` one complete `SEQ` TLV, `a ∈ {65, 87}`, `|s|` the size for `a`,
+`|d| ≤ 8192`; the **model theorem** — for `WfTbs m`,
+`decode_cert (encode_cert (encode_tbs m) a s) ≡ Some (m, a, s)`, hence **injectivity of
+`encode_tbs` on every field** over well-formed models; `WfTbs` holds for every role model a
+`prepare_*` accepts (so injectivity covers every issuer and validator model). The same pair for
+CRI/CSR. Projections (`tbs_span`, `sig`, `spki_key65`, `spki_key87`, `validity`, `issuer`,
+`subject`, `exts`) are defined once from `decode_cert` and used by the splitter, the decoder and
+I1's messages alike.
+
+### 4.4 CSR (`spec/specs/Csr.antt`)
+
+`decode_csr` (same technique) and the I2 vocabulary: `Accepts d` (exact DER, `|d| ≤ 8192`,
+version 0, empty subject, ML-DSA-65 SPKI with 1,952-octet key, exactly one attribute
+`extensionRequest` with exactly one Extensions value holding exactly one extension, SAN, either
+criticality, exactly one GeneralName, a dNSName that is **`Canonical` as received** (no case
+folding for CSRs, finding 11), signature algorithm id-ml-dsa-65, signature 3,309 octets),
+`cri_span`, `sig`, `spki_key`, `names`.
+
+### 4.5 Path (`spec/specs/Path.antt`)
+
+`specs.path.Valid anchor chain expected now`, I2's list with **set semantics** (finding 7):
+
+- **Shape.** `chain` is exactly [leaf, intermediate]; both decode (`WfCert`), v3.
+- **Algorithms.** Intermediate: SPKI ML-DSA-87, TBS and outer signature algorithm ML-DSA-87.
+  Leaf: SPKI ML-DSA-65, signature algorithm ML-DSA-87 (it is signed by the intermediate).
+- **Extensions, as sets.** OIDs pairwise distinct (already in `WfCert`), the OID set equal to the
+  role's set, each with the role's criticality and value:
+  intermediate {bc `cA TRUE, pathLen 0` critical; ku exactly keyCertSign+cRLSign critical; ski;
+  aki} — ski and aki non-critical; leaf {bc `cA FALSE` critical; ku exactly digitalSignature
+  critical; eku non-critical **containing** serverAuth; san critical; aki non-critical}.
+- **Names and links.** Intermediate issuer byte-equal to the anchor subject, and the intermediate
+  subject non-empty; leaf issuer byte-equal to the intermediate subject; leaf subject empty.
+- **Key identifiers.** Leaf AKI keyIdentifier byte-equal to the intermediate's SKI. (The
+  intermediate's AKI is not compared with the anchor: I2 does not require it, finding 17.)
+- **Identity.** The leaf SAN has **exactly one** GeneralName, a dNSName whose
+  `dns_name_from_wire` is `Some expected` (RFC 9525 §6: case-insensitive, no wildcard, no CN).
+- **Time.** `nb ≤ now ≤ na` for both certificates.
+
+Signature verification is not in `Valid`: it is the two log entries in `validate_server`'s
+ensures (§5.3).
+
+## 5. The I2 contracts
+
+These state I2 verbatim where I2 gives text, with B's additions marked **+**. Spellings are B's.
+
+### 5.1 Preparation, serials and bootstrap (`pki_x509`, before the gate)
+
+```
+pub struct IssuerId(u64);                     // distinct per issuer lifetime (§5.1 serials)
+pub struct SerialCounter { issuer: IssuerId, next: u64 }   // not Clone/Copy; created only with its issuer
+pub struct SerialAlloc { issuer: IssuerId, value: u64 }    // linear: not Clone/Copy; consumed by prepare_*
+pub fn take_serial(c: &mut SerialCounter) -> Option<SerialAlloc>
+  ensures { result ≡ Some a ↔ c.old.next < 2^63 }
+  ensures { result ≡ Some a → a.value ≡ c.old.next × a.issuer ≡ c.old.issuer × c.new.next ≡ c.old.next + 1 × c.new.issuer ≡ c.old.issuer }
+  ensures { result ≡ None → c.new ≡ c.old }    // + exhaustion never wraps or resets
+pub struct PreparedCertificate { tbs: Vec<u8>, issuer: IssuerId, serial: u64, subject_public: Vec<u8>, ghost ok: { tbs ≡ specs.x509.encode_tbs (model …) } }
+```
+
+- `prepare_root(pub87, run_id, serial: SerialAlloc, now) -> Result<(PreparedCertificate, IssuerInfo), IssueError>`
+  **+** `Ok ↔ 60 ≤ now × now + 86400 < T2050` (finding 12: exhaustive refusal conditions);
+  `Ok (p, i) → p.tbs ≡ encode_tbs (root_model run serial.value now pub87) × p.serial ≡ serial.value
+  × p.issuer ≡ serial.issuer × p.subject_public ≡ pub87 × cert_len87 (length p.tbs) ≤ 8192 ×
+  i ≡ root_info …`.
+- `prepare_intermediate(root: &IssuerInfo, pub87, run_id, serial, now)` and
+  `prepare_bootstrap_leaf(int: &IssuerInfo, pub65, serial, now)` and the pre-gate
+  `prepare_leaf_tbs(int: &IssuerInfo, pub65, dns, serial, now)`: the same shape; each **requires
+  `serial.issuer ≡ issuer.id`** (finding 6) and gives `Ok` exactly when its validity window is
+  non-empty and representable. The leaf's ensures is I2's:
+  `p.tbs ≡ encode_tbs (leaf_model issuer serial (now − 60, min (now + 86400) issuer.not_after) public names)`.
+- **+ Leaf extensions** (finding 12): `exts (leaf_model …) ≡ [BC_LEAF, KU_LEAF, EKU_SERVER,
+  san_ext dns, aki_ext issuer.key_id]`, a constant list but for the approved name and the issuer's
+  key identifier. With the I2 equation this is the proof that **a CSR cannot grant CA privileges**:
+  for every `VerifiedCsr`, the issued TBS has bc `cA FALSE` and ku `digitalSignature`, whatever the
+  CSR requested. `check_csr_structure` also refuses any requested extension but one SAN.
+- **Serials** (finding 6). `IssuerState { info: IssuerInfo, id: IssuerId, counter: SerialCounter }`
+  is created only by `bootstrap_prepare`; `IssuerId`s come from one `IssuerIds` counter owned by
+  the caller, so the root's and the intermediate's ids differ and each issuer lifetime has exactly
+  one counter. `bootstrap_prepare(ids, root_pub, int_pub, leaf_pub, run_id, now)` returns the
+  three `PreparedCertificate`s and the two `IssuerState`s and **ensures**: root TBS serial 1 and
+  intermediate TBS serial 2 from the root's counter; bootstrap leaf serial 1 from the
+  intermediate's counter; the intermediate's counter is returned at `next ≡ 2` for ACME
+  issuance; and each TBS equals its role model. **The B/F decomposition of `bootstrap`**: B's
+  `bootstrap_prepare` (above) and `assemble`; F's `ca` driver signs the three TBSs through its
+  signer and calls `assemble`. **Issuer-unique positive serials**, proved in B: two
+  `SerialAlloc`s taken from one counter have distinct values ≥ 1, and `prepare_*` writes exactly
+  the token's value into the TBS of a certificate whose issuer is the token's issuer. H2 is A's;
+  F's signer confinement is F's.
+
+### 5.2 CSR (`build_csr`, `verify_csr`)
+
+Before the gate: `encode_cri`, `encode_csr`, `split_csr`, `decode_csr`, and
+`check_csr_structure(der, order_names, prohibited) -> Result<CsrFacts, CsrError>` with
+`Ok f → specs.csr.Accepts der × f.public ≡ spki_key der × f.names ≡ names der ≡ order_names ×
+f.public ∉ prohibited`; each error kind exactly characterized (`Malformed` ↔ not exact DER or not
+the CertificationRequest envelope; `UnsupportedProfile` ↔ exact DER but outside `Accepts`;
+`NameMismatch` ↔ `Accepts` but names ≠ order; `KeyProhibited` ↔ the rest holds but the key is in
+`prohibited`, compared by all 1,952 octets).
+
+After the gate, `verify_csr(log, der, order_names, prohibited) -> Result<VerifiedCsr, CsrError>`:
+
+```
+pub struct VerifiedCsr { der: Vec<u8>, public: Public65, names: DnsNameSet, sig_entry: usize,
+                         ghost ok: { specs.csr.Accepts der × public ≡ specs.csr.spki_key der × names ≡ specs.csr.names der } }
+ensures { log.new.id ≡ log.old.id }
+ensures { result ≡ Ok c → c.der ≡ der.now × c.names ≡ order_names.now × c.public ∉ prohibited.now
+          × c.sig_entry ≡ length log.old.entries
+          × log.new.entries ≡ log.old.entries ++ [Entry(Verify, CsrSelf, c.public, specs.csr.cri_span der.now, specs.csr.sig der.now, true)] }
+ensures { + structural refusal (Malformed | UnsupportedProfile | NameMismatch | KeyProhibited) → log.new.entries ≡ log.old.entries }
+ensures { + LogFull ↔ (structure ok × length log.old.entries ≥ LOG_LIMIT), and then log.new.entries ≡ log.old.entries }
+ensures { + completeness, executable (finding 5): structure ok × length log.old.entries < LOG_LIMIT →
+          log.new.entries ≡ log.old.entries ++ [Entry(Verify, CsrSelf, spki_key der, cri_span der, sig der, b)] for exactly one b,
+          and (result is Ok) ↔ b ≡ true, and result ≡ Err BadSignature ↔ b ≡ false }
+```
+
+`CsrError` gains `LogFull` (a B-internal strengthening: I2 lists five kinds, and a full log must
+not be reported as a bad CSR; §13.5 records it for A and F, who map it to `serverInternal`).
+`build_csr(log, k, names, rnd)`: `Ok d → specs.csr.Accepts d × spki_key d ≡ k.public × names d ≡
+names × log.new.entries ≡ log.old.entries ++ [Entry(Sign, CsrSelf, k.public, cri_span d, sig d,
+true)]` (**+** the returned DER's CRI and signature are exactly the logged message and signature),
+with I1's exact equations on the `Err` paths.
+
+### 5.3 Path validation (`validate_server`, `check_enrolled`)
+
+Before the gate: `decode_cert`, `split_cert`, and
+`check_path_structure(anchor, chain, expected, now) -> Result<PathFacts, ValidationError>` with
+`Ok f → specs.path.Valid …` and `f` holding the decoded spans and keys; each structural kind
+exactly characterized, checked in this order: `ChainShape` (length ≠ 2), `Malformed`,
+`Algorithm`, `Extensions`, `CaConstraints`, `WrongAnchor`, `Linkage`, `Expired`, `WrongName`.
+
+After the gate (I2 + W0-D2-1):
+
+```
+pub struct ValidatedPeer { leaf_der: Vec<u8>, intermediate_der: Vec<u8>, leaf_public: Public65, identity: DnsName,
+                           anchor: [u8; 48], leaf_validity: (UnixTime, UnixTime), entries: (usize, usize), ghost ok: { … } }
+pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[&[u8]], expected: &DnsName, now: UnixTime)
+    -> Result<ValidatedPeer, ValidationError>
+ensures { log.new.id ≡ log.old.id }
+ensures { result ≡ Ok p → specs.path.Valid anchor.now chain.now expected.now now
+          × length chain ≡ 2 × p.leaf_der ≡ chain[0] × p.intermediate_der ≡ chain[1]
+          × p.leaf_public ≡ specs.x509.spki_key65 chain[0] × p.identity ≡ expected.now
+          × p.anchor ≡ sha384 (anchor.spki) × p.leaf_validity ≡ specs.x509.validity chain[0]
+          × p.entries ≡ (length log.old.entries, length log.old.entries + 1)
+          × log.new.entries ≡ log.old.entries
+              ++ [Entry(Verify, CertIssue, anchor.key, tbs_span chain[1], sig chain[1], true),
+                  Entry(Verify, CertIssue, spki_key87 chain[1], tbs_span chain[0], sig chain[0], true)] }
+ensures { + framing on every error path (W0-D2-1; docs/REVIEWS.md):
+          structural kind → log.new.entries ≡ log.old.entries;
+          LogFull → log.new.entries ∈ { log.old.entries, log.old.entries ++ [e0 with ok true] } exactly as the slot count dictates;
+          BadSignature → log.new.entries ≡ log.old.entries ++ [e0 false] or ++ [e0 true, e1 false] }
+ensures { + completeness, executable: Valid × length log.old.entries + 2 ≤ LOG_LIMIT →
+          the log gains exactly [e0, e1] with ok bits b0, b1, and result is Ok ↔ b0 × b1 }
+```
+
+`ValidationError` = `Malformed`, `ChainShape`, `Algorithm`, `Extensions`, `CaConstraints`,
+`WrongAnchor`, `Linkage`, `Expired`, `WrongName`, `BadSignature`, `LogFull`; mapped to alerts by
+rattle-tls PLAN-D2 §4.5, which B agreed unchanged (docs/REVIEWS.md).
+
+**The issuance-to-validation round trip** (I2 completeness, finding 5) is stated with all its
+premises: for `root_info r`, intermediate TBS from `prepare_intermediate`, leaf TBS from
+`prepare_leaf` **or `prepare_bootstrap_leaf`**, both assembled with signatures `s1`, `s0`, anchor
+from the same root (`anchor_from_root`), `expected` equal (after `dns_name_from_wire`) to the leaf's
+name, `now` inside both windows inclusive, and `length log.old.entries + 2 ≤ LOG_LIMIT`:
+`specs.path.Valid` holds, and `validate_server` returns `Ok` iff both appended entries are `ok`.
+
+**`TrustAnchor`** (finding 17, local representation): `{ subject: Vec<u8>, key: Public87,
+spki: Vec<u8> }`, built only by `anchor_from_root(der)`, which ensures `subject ≡ subject der`,
+`key ≡ spki_key87 der`, and `spki ≡ spki 87 key` byte-equal to the root's SPKI TLV. A-BOOT
+stays explicit.
+
+`check_enrolled(p, expected_der, expected_public) -> bool` with
+`result ≡ true ↔ p.leaf_der ≡ expected_der.now × p.leaf_public ≡ expected_public.now`.
+
+### 5.4 Assembly
+
+Before the gate: `encode_cert_bytes(tbs, alg, sig) -> Vec<u8>` with
+`result ≡ specs.x509.encode_cert tbs alg sig`. After the gate:
+
+```
+pub fn assemble(log: &CryptoLog, p: PreparedCertificate, sig: &Sig87, sig_entry: usize, issuer: &IssuerInfo)
+    -> Result<IssuedCertificate, IssueError>
+  requires { log[sig_entry] ≡ Entry(Sign, CertIssue, issuer.public, p.tbs, sig.now, true) × p.issuer ≡ issuer.id }   // the proved caller obligation (finding 12)
+  ensures  { result ≡ Ok c → c.der ≡ specs.x509.encode_cert p.tbs 87 sig.now × c.prepared ≡ p × c.sig_entry ≡ sig_entry }
+  ensures  { + result is Ok (no hidden refusal: the precondition is the whole condition) }
+```
+
+The precondition is kept as a proved caller obligation; B adds no runtime check that could
+replace it. Linking `sig_entry` to the signer execution's production record and its log id is
+F's (I4 "The signer").
+
+## 6. Proof targets, in dependency order
+
+1. `pki_der`: `push_len`, `push_tlv` (`out.new ≡ out.old ++ tlv t c`), `push_int_pos`; `read_tlv`
+   with the twin's equation and offsets; the twin lemmas of §4.1.
+2. `pki_time`: `utc_time` (`requires t < T2050`, `result ≡ utc t`); `parse_utc` exact; the round
+   trip.
+3. `pki_x509` writers: `encode_tbs` per role, `encode_cert_bytes`, `encode_cri`, `encode_csr`;
+   `ski` through `rattle_sha2::sha384`; size bounds; `prepare_*` with exhaustive refusal;
+   `take_serial`; `bootstrap_prepare`.
+4. **Signed-span extraction** (finding 3): `split_cert(der) -> Option<Spans>` and `split_csr`:
+   `Some s → s.tbs_start ≡ 1 + length (len_octets …) × s.tbs_end ≤ s.sig_start < s.sig_end ≡
+   length der` (bounded, ordered ranges at the exact structural offsets), `slice der s.tbs ≡ one
+   complete SEQ TLV including its tag and length`, `slice der s.sig` excludes the BIT STRING header
+   and the unused-bits octet, the outer SEQUENCE consumes the entire input, and
+   `der ≡ encode_cert (slice der s.tbs) s.alg (slice der s.sig)`; `None ↔` no such decomposition
+   with `|der| ≤ 8192`. The I1 message (`tbs_span`), the splitter and the decoder use the one
+   projection (proved equal).
+5. Decoders `decode_cert`, `decode_csr` (two-sided against the twin); `WfTbs` of every role
+   model; the model and envelope theorems (§4.3).
+6. `check_path_structure`, `check_csr_structure` against `Path.Valid` and `Csr.Accepts`, every
+   error kind characterized; DNS matching; the **I-R lemma** (finding 15): the root TBS
+   (pathLen 1, self-issued) does not satisfy the intermediate predicate, and decoding the
+   generated intermediate recovers its own key (`spki_key87 (encode_cert (encode_tbs (int_model …)) …) ≡ key`).
+7. After the gate: `pki_api` (§5.2–5.4) and the round trip theorem.
 
 ## 7. Milestones
 
 | # | Milestone | Exit |
 |---|---|---|
-| M0 | Scaffold, pins, first build; fixture generator | `bazel build //spec` passes; `tests/gen_fixtures.py` writes OpenSSL fixtures |
-| M1 | **Exact signed-span extraction, proved; offline mixed chain.** Writers (§6.1, 4), `split_cert`/`split_csr` (§6.5), driver | `bazel build //cli:pkicli` verdict; chain root(87)/intermediate(87)/leaf(65) from B's driver with pre-gate external signatures passes `openssl verify -x509_strict -purpose sslserver -verify_hostname example.test`, `openssl x509 -text` on each, `openssl req -verify` on B's CSR; OpenSSL's TBS for the same model equals B's byte for byte |
-| M2 | Exact decoders, twin round trips, structural checks (§6.2, 3, 6, 7) | every negative fixture refused with its kind; OpenSSL-generated profile chain accepted structurally |
-| M3 | **Gate passed:** `pki_api` over I1 (§6.8) | all I2 ensures proved; offline chain re-made with `sign_tbs_*`; validated by B's `validate_server` and by OpenSSL |
+| M0 | Scaffold, pins, first build, fixture generator | `bazel build //spec` passes; `tests/gen_fixtures.py` |
+| M1 | **Interim encoder checkpoint.** §6.1–6.4, the driver | `bazel build //cli:pkicli` verdict; spans proved; B's root(87)/intermediate(87)/leaf(65) and CSR, signed by the external oracle, pass `openssl verify -x509_strict -purpose sslserver -verify_hostname example.test`, `x509 -text`, `req -verify`; OpenSSL's TBS for the same model byte-equal to B's |
+| M2 | §6.5–6.6: exact decoders, structural checks | structural negatives (§8.5 part A) refused with their kinds; OpenSSL-generated conforming chains (including one with reordered extensions and an EKU with two purposes) accepted structurally |
+| M3 | **Gate passed; programme first milestone.** `pki_api` | every I2 ensures proved; offline chain re-made with `sign_tbs_*`, validated by B's `validate_server` and by OpenSSL; OpenSSL-generated conforming chain validated by B's `validate_server`; signature-dependent negatives (§8.5 part B) refused |
 | M4 | Plants, claims table, Astra conformance review | §9 recorded; review dispositioned |
 
-Time box for this session: 19:30 UTC. Target M0 and M1 today, M2 in part. Each milestone is
+Session time box: 19:30 UTC. Target M0, M1 and as much of M2 as proves. Each milestone is
 committed when proved.
 
 ## 8. Fixtures and differential plan
 
-All generated on this host by OpenSSL 3.5.5 (version checked by each test) and Python's standard
-library, under nice and the B slice. Keys come from **public, named fixture seeds**
-(`openssl genpkey -algorithm ML-DSA-87 -pkeyopt hexseed:<SHAKE-256("rattle-pki fixture root")>`),
-so every fixture is reproducible; live entropy is never recorded.
+OpenSSL 3.5.5 (each test checks `openssl version`) and Python's standard library, under nice and
+the B slice. Every OpenSSL invocation uses `-CAfile` with the run's root only, `-no-CApath
+-no-CAstore`, and a private directory (finding 14).
 
-1. **The offline chain (M1).** `tests/offline_chain.py`: keys from seeds; driver writes the root,
-   intermediate and leaf TBS for a fixed `t0` and run-id; OpenSSL signs each TBS raw; driver
-   assembles; then `openssl x509 -text -noout` on each, `openssl verify -x509_strict -purpose
-   sslserver -verify_hostname example.test -attime <t> -CAfile root -untrusted intermediate
-   leaf`, and `openssl verify` refusing at `t0 + 86401` and for `-verify_hostname other.test`.
-   The same for the bootstrap leaf with `cat.test`. Sizes are recorded.
-2. **The CSR (M1).** Driver writes the CRI for the leaf key and `example.test`; OpenSSL signs it;
-   driver assembles; `openssl req -verify -text`. The reverse: OpenSSL builds a profile CSR
-   (`-subj ""`, `subjectAltName=critical,DNS:example.test`, no other extension) and the driver's
-   `split_csr` and (M2) `decode_csr` accept it, with OpenSSL's CRI equal to B's.
-3. **Encoder differential.** OpenSSL makes the same three certificates from a config that
-   matches §3 (same order, explicit SKI/AKI hex from Python's `hashlib.sha384`, `-set_serial`,
-   `-not_before`/`-not_after`): its TBS must equal B's byte for byte. This checks the encoder
-   against an independent implementation, not only against B's twin.
-4. **OpenSSL's default chain** (the Wave 0 recipe: 20-octet serials, SHA-1 SKIs, OpenSSL's
-   extension order): its spans are extracted exactly (M1); its validation result is recorded
-   (refused for extension order unless §13's request is declined, in which case the validator
-   implements set semantics).
-5. **Negative fixtures**, each mapped to its error kind: CSR for `other.test`; CSR with a flipped
-   signature octet (post-gate `BadSignature`; pre-gate the span is still extracted); CSR with
-   basicConstraints `cA TRUE` or keyUsage requested; CSR key equal to a prohibited key; CSR with
-   a non-empty subject; CSR with parameters `05 00` in an AlgorithmIdentifier (RFC 9881 forbids
-   them); non-minimal long-form length (`81 05`); trailing octet; truncated; expired chain
-   (`now` after `na`, and before `nb`); wrong anchor key or name; wrong AKI; leaf subject
-   non-empty; SAN not critical; SAN with two names; SAN name as prefix or suffix of expected;
-   unknown critical and non-critical extension; three-certificate chain; root presented as
-   intermediate (pathLen 1).
-6. **Driver protocol tests** (CONVENTIONS.md): one request per line, hex in either case, status 2
-   on malformed requests, 1 on I/O error.
+1. **Keys.** `openssl genpkey -algorithm ML-DSA-{87,65} -pkeyopt hexseed:<64 hex>` where the seed is
+   the **32-octet** SHAKE-256 of a public name ("rattle-pki fixture root", …). Fixture signatures
+   use deterministic signing (`-pkeyopt deterministic:1`) so fixtures are byte-reproducible; TBS
+   equality and certificate equality are reported separately where signatures are hedged.
+2. **The interim chain (M1).** Driver writes the root, intermediate, `example.test` leaf and
+   `cat.test` bootstrap leaf TBSs for a fixed `t0` and run-id; OpenSSL signs each raw; the driver
+   assembles. Then `x509 -text -noout` on each; `verify -x509_strict -purpose sslserver
+   -verify_hostname example.test -attime <t>` passes at `t0`, at `nb` and at `na`, and fails at
+   `na + 1`, at `nb − 1` and for `other.test`. Sizes recorded against §3.
+3. **The CSR.** Driver writes the CRI (critical SAN); OpenSSL signs; the driver assembles;
+   `req -verify -noout -text`. Reverse: OpenSSL builds a profile CSR (`-subj /`,
+   `-addext subjectAltName=critical,DNS:example.test`, no other extension; and a non-critical
+   one); `split_csr` and (M2) `decode_csr` accept both; OpenSSL's CRI equals B's for the critical
+   one.
+4. **Encoder differential.** OpenSSL builds the same certificates from a config matching §3: same
+   order, `subjectKeyIdentifier=<hex from hashlib.sha384>` for root and intermediate,
+   `subjectKeyIdentifier=none` for the leaf, AKI via `keyid:always` against the configured issuer
+   SKI, `-set_serial`, `-not_before`/`-not_after`. Its TBS must equal B's byte for byte.
+5. **Negative fixtures.** Part A (structural, M2), **properly signed** where practical so that a
+   signature failure cannot mask the intended refusal: CSR for `other.test`; CSR names with upper
+   case, a wildcard, a trailing dot, an A-label, an all-digit last label, a 64-octet label; CSR
+   requesting basicConstraints `cA TRUE`, or keyUsage; CSR with a non-empty subject; CSR key
+   equal to the authenticating account's key and to another account's key (`KeyProhibited`);
+   parameters `05 00` present, separately, in the certificate's inner signature identifier, its
+   outer one, its SPKI, the CSR's SPKI and the CSR's signature identifier; non-minimal length
+   `81 05`; trailing octet; truncation; explicit `critical FALSE`; wrong unused-bit count in a
+   key BIT STRING and in keyUsage; wrong key and signature lengths; duplicate extension; unknown
+   critical and unknown non-critical extension; expired (`now = na + 1`) and not-yet-valid
+   (`now = nb − 1`) for each certificate, and both inclusive endpoints accepted; intermediate
+   issuer ≠ anchor subject (`WrongAnchor`); leaf issuer ≠ intermediate subject; AKI ≠ SKI with
+   names equal (isolated); leaf subject non-empty; SAN not critical; SAN with two dNSNames; SAN
+   with an `iPAddress` entry; SAN a prefix or suffix of `expected`; a mixed-case SAN in a
+   certificate (accepted: RFC 9525 §6); a three-certificate chain; the root presented as the
+   intermediate (pathLen 1, self-issued). Part B (signatures, M3): a flipped octet in the leaf's
+   signature, in the intermediate's signature, and in the CSR's signature, each `BadSignature` at
+   its own entry; a chain under another root with the same names (`BadSignature` at e0).
+6. **OpenSSL's default chain** (the Wave 0 recipe: 20-octet serials, SHA-1 SKIs, OpenSSL's own
+   extension order, leaf SKI present): its spans are extracted exactly (M1); its leaf is refused
+   (`Extensions`: the leaf SKI is outside the leaf's set) — recorded as expected.
+7. **Driver protocol** (CONVENTIONS.md): one request per line, hex in either case, status 2 on a
+   malformed request, 1 on an I/O error.
 
 ## 9. Planted bugs
 
-Each planted in a disposable worktree (never in a checkout a build is reading), in the
-implementation and in the twin separately, recorded in `docs/PROOFS.md` as bug | where | caught by.
+Each in a disposable worktree, in the implementation and in the twin separately, recorded in
+`docs/PROOFS.md` as bug | where | caught by.
 
-| Bug | Where | Expected to be caught by |
+| Bug | Where | Expected catch |
 |---|---|---|
-| signed span off by one (TBS end + 1, and start + 1) | `split_cert` | proof of `split_cert` ensures; tests (OpenSSL signature over B's span) |
-| SAN compared as a prefix of `expected` | `check_path_structure` | proof (`Path.Valid` name equality); negative fixture |
-| anchor signature skipped | `validate_server` (post-gate) | proof (log entry 0 in ensures) |
-| CSR CA extension accepted (bc allowed in the extension request) | `check_csr_structure` | proof (`Csr.Accepts`); negative fixture |
-| non-minimal long-form length accepted | `read_tlv` (implementation) and `Der.read_len` (twin) | proof (twin equation); twin plant by the exactness lemma and the `81 05` KAT |
-| decision without its `ok` entry; entry for a different message, key, signature or purpose; entry from before the operation or another log | `verify_csr`, `validate_server`, `assemble` (post-gate) | proof |
-| extension order swapped in the leaf writer | `encode_tbs` | proof; OpenSSL differential |
-| SKI over the SPKI instead of the key | `ski` | proof; OpenSSL `-text` AKI/SKI comparison |
-| UTCTime year pivot wrong (2050 written as `50`) | `utc_time` | proof; KAT |
+| signed span off by one (start + 1; end + 1), for the TBS **and** the CRI, binding offsets as well as contents | `split_cert`, `split_csr` | proof of the span ensures; test (OpenSSL signature over B's span) |
+| SAN compared as a prefix of `expected` | `check_path_structure` | proof (`Path.Valid`); a validly signed wrong-identity fixture |
+| the intermediate's signature under the **anchor key** skipped | `validate_server` (M3) | proof (e0 in the ensures) |
+| a CSR CA extension accepted | `check_csr_structure` | proof (`Accepts`); and the leaf-extension equality still forbids inheritance |
+| non-minimal long-form length accepted | `read_tlv` (impl) and `read_len1` (twin), separately | proof of `read_tlv`; twin: the exactness lemma and the `81 05` KAT |
+| a decision without its `ok` entry; an entry for another message, key, signature or purpose; an entry from before the operation or another log | `verify_csr`, `validate_server`, `build_csr` (M3); `assemble` through its caller obligation | proof |
+| extension order swapped in the leaf writer | writer | proof; OpenSSL differential |
+| SKI over the SPKI instead of the key | `ski` | proof; differential |
+| the 2050 admission guard off by one second (accepts `T2050`) | `prepare_*` admission and `parse_utc` range | proof (`Ok ↔` condition); KATs at 2049-12-31T23:59:59Z and 2050-01-01T00:00:00Z |
+| UTCTime year pivot read as 19YY for YY < 50 | `parse_utc` | proof; KAT |
 
-## 10. Claims table (initial)
+## 10. Claims table (initial; maintained in README.md)
 
-Every row starts **Open** and names its first goal and file. Statuses follow CONVENTIONS.md.
-Crypto-boundary rows state O1 (the wrapper builds `specs.csr.cri_span der` / `tbs_span` itself;
-the key is role-typed or the anchor's), O2 (each accepting decision implies an `ok` entry for
-exactly those values appended in this operation's log) and O3 (H-MLDSA-*).
+| Claim | Status | Where |
+|---|---|---|
+| DER TLV round trip and exactness (twin) | Open: `read_tlv-tlv` | `der/lemmas/` |
+| `read_tlv` implements the twin | Open: `read_tlv` ensures | `der/src/lib.rt` |
+| writers equal the twin (`push_tlv`, `int_pos`) | Open | `der/src/lib.rt` |
+| `utc_time` and `parse_utc` exact | Open | `time/src/lib.rt` |
+| UTCTime round trip | Open: `parse_utc-utc` | `time/` |
+| TBS, certificate, CRI and CSR writers equal the twin; role models; size bounds | Open | `x509/src/` |
+| signed-span extraction exact (certificate, CSR) | Open | `x509/src/span.rt` |
+| decoders exact; model and envelope theorems; injectivity | Open | `x509/`, `spec/lemmas/` |
+| structural path and CSR checks equal `Path.Valid`, `Csr.Accepts` | Open | `x509/src/` |
+| issuer-unique positive serials (per counter, per issuer) | Open | `x509/src/serial.rt` |
+| a CSR cannot grant CA privileges | Open | `spec/lemmas/`, `x509/` |
+| I2 `verify_csr`, `validate_server`, `assemble`, `build_csr` with O1/O2 | Open, gated on I1; O1 and O2 to be **Proved**, O3 **Proved, given H-MLDSA-VERIFY / H-MLDSA-SIGN**, inside the wrapper **Reviewed** bridge H-WRAP-VERIFY / H-WRAP-SIGN | `pki/` |
+| issuance-to-validation round trip | Open, gated | `pki/` |
+| interim chain accepted by OpenSSL 3.5.5 | Tested only (external signer) | `tests/offline_chain.py` |
+| encoder differential with OpenSSL | Tested only | `tests/differential.py` |
 
 ## 11. Risks
 
 | Risk | Mitigation |
 |---|---|
-| Rattle proof effort exceeds the session | Writers and span extraction first; decoders by re-encoding so exactness is one check; long lemmas delegated; anything unproved stays **Open** with its goal named, never weakened |
-| AnTT step limits on kernel evaluation of 7 KB certificates or SHA-384 | KATs over small models (names, extensions, SPKI headers, lengths); full certificates are checked by the OpenSSL differential, not by `refl` |
-| The time round trip (`days_from_civil ∘ civil_from_days`) is laborious | Separate crate and worker; validation soundness does not need it (the parse is checked by re-encoding); only completeness does, and it stays Open until proved |
-| The I1 gate slips | Everything up to M2 is independent of it; `pki_api` is written against the frozen I1 signatures and compiled only after the gate |
-| OpenSSL behaviour differs from the twin (e.g. it refuses an empty subject with a critical SAN, or re-orders extensions) | Differential test 3 finds it; any OpenSSL limitation is recorded as a measured peer limitation, not a profile change |
-| Parallel builds on one slice | All builds through `slice-lock 24-31`; one Bazel output base in this checkout and at most one worker worktree |
+| Rattle proof effort exceeds the session | Writers and spans first; decoders by re-encoding plus explicit predicates; delegated crates in parallel; anything unproved stays **Open** with its goal, never weakened |
+| AnTT step limits on kernel evaluation | KATs over small parts (lengths, integers, names, extensions); whole certificates are checked by the OpenSSL differential |
+| The time round trip | Separate crate and worker; soundness never needs it |
+| The I1 gate slips | M0–M2 are independent of it |
+| OpenSSL differs from the twin | The differential finds it; recorded as a measured peer limitation, never a silent profile change |
+| One slice | Every build through `slice-lock 24-31`; this checkout and one worker worktree (two output bases) |
 
 ## 12. Delegation
 
-Workers are Senior (Opus 5.5, high), hold the **Implementing** role, report to the B lead, never
-commit to `main` of this repository themselves, and work in one shared worker worktree with its
-own output base, each owning separate crate directories, through `slice-lock 24-31`.
+Workers are Senior (Opus 5.5, high), hold the **Implementing** role, report to the B lead, and
+work in the worker worktree `~/code/rattle-pki-workers` (branch `workers`, one output base), each
+owning one crate directory, building through `slice-lock 24-31`, and never committing on `main`.
 
 | Worker | Piece | Stop line |
 |---|---|---|
-| W-time | `pki_time` and `spec/specs/Time.antt`: `utc_time`, `parse_utc`, exactness; the round trip lemma | no change outside `time/` and `Time.antt` |
-| W-der | `pki_spec.Der` reader lemmas (round trip and exactness) and `pki_der::read_tlv` | no change outside `der/` and `Der.antt`; writer signatures as the lead fixed them |
+| W-time | `//time`: twin `parse_utc`; `utc_time`, `parse_utc` with exact contracts; KATs; the round trip lemma | nothing outside `time/` |
+| W-der | `//der`: the twin lemmas of §4.1; `read_tlv` with the twin's equation and offsets; `push_len`, `push_tlv`, `push_int_pos` | nothing outside `der/`; the twin's definitions change only with the lead's agreement |
 
-The lead keeps the twin's X509/Csr/Path, the writers, span extraction, the driver, the fixtures
-and every claim.
+The lead keeps the X.509, CSR, DNS and path twins, the `pki_x509` writers, spans, decoders and
+checks, the driver, fixtures, plants and every claim.
 
-## 13. Interface and profile change requests (proposed, not applied)
+## 13. Change requests (proposed, not applied)
 
-1. **`prepare_root` and `prepare_intermediate` return `Result<PreparedCertificate, IssueError>`.**
-   UTCTime cannot represent a time from 2050, so an infallible signature would need a `requires`
-   on `now`; a `Result` with `IssueError::Validity` is the weaker burden on callers. Affects F
-   (bootstrap).
-2. **Extension order and EKU (PROFILE.md "Path validation", Deviations 3).** The validator
-   accepts only the frozen extension order of §3, and an EKU of exactly `{serverAuth}`. Both are
-   strictnesses within a private two-certificate profile. If declined, `Path.Valid` uses set
-   semantics (each required OID exactly once, in any order), at extra proof cost.
-3. **`TrustAnchor`.** I2 names `anchor.spki`, `anchor.key` and the anchor subject. B defines it
-   as the root certificate's subject Name DER and its 2,592-octet key, built by
-   `anchor_from_root(der)` from the bootstrap root through `decode_cert`, so that `anchor.spki`
-   is the root's SPKI bytes.
+1. **Fallible `prepare_root` and `prepare_intermediate`** (Astra: approve through change control).
+   `Result<_, IssueError>` with `Ok ↔` the stated validity conditions. Affects F (bootstrap).
+2. **Profile deviations to declare** (PROFILE.md Deviations 3, X.509): D-X3, validity input domain
+   1970–2049 (UTCTime years 1950–1969 refused); D-X4, CN attribute values printable ASCII of at
+   most 64 octets. The revision-1 requests for a fixed extension order and a singleton EKU are
+   **withdrawn** (finding 7): the validator uses set semantics and EKU membership.
+3. **`TrustAnchor`** is a local representation (§5.3); no change needed.
+4. **Editorial**: PROFILE.md line 179 ("values below 2^63 never need a leading zero octet") is
+   wrong (128 is `00 80`); the 8-octet maximum stands, including any `00`. Line 299's "at most 9
+   octets" should read 8.
+5. **`CsrError::LogFull`**: a full log in `verify_csr` is reported as its own kind, never as
+   `BadSignature` (mirroring W0-D2-1 for `validate_server`). A and F map it to `serverInternal`.

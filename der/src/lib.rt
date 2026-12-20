@@ -1,0 +1,4 @@
+//! See BUILD.bazel. Code and contracts arrive with the der work (docs/PLAN.md §12).
+
+#![targets("x86_64-linux")]
+#![total]

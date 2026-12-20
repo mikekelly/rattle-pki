@@ -1,0 +1,64 @@
+-- UTCTime (RFC 5280 §4.1.2.5.1) for times counted in seconds since 1970-01-01T00:00:00Z, with
+-- no leap seconds (POSIX time), in the proleptic Gregorian calendar.
+--
+-- RFC 5280 requires UTCTime for validity dates through 2049, written YYMMDDHHMMSSZ with the
+-- seconds present and Z, where YY ≥ 50 is 19YY and YY < 50 is 20YY. rattle-http's PROFILE.md
+-- refuses dates from 2050, so a time t is representable when t < T2050, and every such t is
+-- from 1970 to 2049.
+--
+-- The calendar is Howard Hinnant's `civil_from_days` and `days_from_civil` ("chrono-Compatible
+-- Low-Level Date Algorithms", 2013), restated over natural numbers: days count from
+-- 0000-03-01, so a year runs from March to February and the leap day is its last.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, true, ℕ, ◌%◌, ◌&&◌,
+    ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+
+-- 2050-01-01T00:00:00Z: 29,220 days of 86,400 seconds.
+abbrev pub T2050 : ℕ
+T2050 = 2524608000
+
+-- Days from 0000-03-01 to 1970-01-01.
+abbrev pub EPOCH_SHIFT : ℕ
+EPOCH_SHIFT = 719468
+
+-- The year, month (1–12) and day (1–31) of the day z counted from 1970-01-01.
+abbrev pub civil : ℕ → ℕ × ℕ × ℕ
+civil z =
+    let zz : ℕ = z + EPOCH_SHIFT in
+    let era : ℕ = zz / 146097 in
+    let doe : ℕ = zz - era * 146097 in
+    let yoe : ℕ = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365 in
+    let doy : ℕ = doe - (365 * yoe + yoe / 4 - yoe / 100) in
+    let mp : ℕ = (5 * doy + 2) / 153 in
+    let d : ℕ = doy - (153 * mp + 2) / 5 + 1 in
+    let m : ℕ = cond (ltb mp 10) (mp + 3) (mp - 9) in
+    let y : ℕ = yoe + era * 400 in
+    (cond (leb m 2) (y + 1) y, m, d)
+
+-- The day, counted from 1970-01-01, of year y (≥ 1970), month m (1–12) and day d (1–31).
+abbrev pub days : ℕ → ℕ → ℕ → ℕ
+days y m d =
+    let yy : ℕ = cond (leb m 2) (y - 1) y in
+    let era : ℕ = yy / 400 in
+    let yoe : ℕ = yy - era * 400 in
+    let mp : ℕ = cond (leb 3 m) (m - 3) (m + 9) in
+    let doy : ℕ = (153 * mp + 2) / 5 + d - 1 in
+    let doe : ℕ = yoe * 365 + yoe / 4 - yoe / 100 + doy in
+    era * 146097 + doe - EPOCH_SHIFT
+
+-- The two ASCII digits of n < 100.
+abbrev pub two : ℕ → List ℕ
+two n = [ 48 + n / 10, 48 + n % 10 ]
+
+-- The 13 octets YYMMDDHHMMSSZ of the time t (meaningful for t < T2050).
+abbrev pub utc : ℕ → List ℕ
+utc t =
+    let c : ℕ × ℕ × ℕ = civil (t / 86400) in
+    let s : ℕ = t % 86400 in
+    two (c.0 % 100) ++ two c.1 ++ two c.2 ++ two (s / 3600) ++ two (s % 3600 / 60) ++ two (s % 60) ++ [ 90 ]
+
+-- parse_utc : List ℕ → Option ℕ, the exact inverse of `utc` on [0, T2050), is written by the
+-- pki_time work (docs/PLAN.md §4): it reads the digits and accepts only if `utc` of the result
+-- is the input.

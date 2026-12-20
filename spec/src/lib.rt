@@ -1,0 +1,4 @@
+//! The rattle-pki twin as a specification. This crate has no code: its `specs/` hold the twin
+//! that the contracts of `pki_der`, `pki_time` and `pki_x509` cite, as `Rattle.pki_spec.specs`.
+
+#![targets("x86_64-linux")]

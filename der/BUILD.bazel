@@ -1,0 +1,8 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Strict DER (X.690): the twin (specs/Der.antt), the writer, and the exact reader `read_tlv`.
+rattle_library(
+    name = "pki_der",
+    deps = ["@rattle//library/std"],
+    visibility = ["//visibility:public"],
+)
