@@ -15,9 +15,9 @@ from Rattle.pki_spec.specs.X509 use
     BC_LEAF, EKU_SERVER, INT_CN_PREFIX, KU_CA, KU_LEAF, ROOT_CN_PREFIX, aki_ext, bc_ca, int_model, int_name,
     root_model, root_name, san_ext, ski, ski_ext, DER_CAP, Ext, IssuerInfo, NAME_EMPTY, OID_CN, Tbs, leaf_model, V3, alg_id, encode_ext, encode_exts, encode_tbs, name_cn, same, spki, validity
 from Rattle.pki_spec.specs.Decode use
-    aki_ok, alg_ok, cn_of, exts_ok, key_ok, some_exts, wf_tbs, name_ok, printable, read_all, san_ok, seq_body, serial_ok, ski_ok, tlvs
+    aki_ok, alg_ok, cn_of, issuer_ok, exts_ok, key_ok, some_exts, wf_tbs, name_ok, printable, read_all, san_ok, seq_body, serial_ok, ski_ok, tlvs
 from Rattle.pki_spec.specs.Lemmas.Decode use same-itself, same-true
-from Rattle.pki_spec.specs.Lemmas.DecodeModel use length-tlv-le, read_tag-tlv, read_tag-tlv-nil, utc-length
+from Rattle.pki_spec.specs.Lemmas.DecodeModel use issuer-name, length-tlv-le, read_tag-tlv, read_tag-tlv-nil, utc-length
 from Rattle.pki_time.specs.Time use T2050, utc
 
 -- ── Serials ─────────────────────────────────────────────────────────────────────────────────
@@ -227,6 +227,20 @@ leaf-exts-le dns id ki =
     let i = tlv-le 128 id in
     omega
 
+-- No commonName Name is empty.
+pub name_cn-nonempty : (c : List ℕ) → same (name_cn c) NAME_EMPTY ≡ false
+name_cn-nonempty c = go (same (name_cn c) NAME_EMPTY) refl
+  where
+    go : (x : Bool) → same (name_cn c) NAME_EMPTY ≡ x → same (name_cn c) NAME_EMPTY ≡ false
+    go false e = e
+    go true e =
+        let q = ap length (same-true (name_cn c) NAME_EMPTY e) in
+        let y : List ℕ = seq (tlv 6 OID_CN ++ tlv 12 c) in
+        absurd (omega (q, length-tlv 48 (set y), length-tlv 49 y))
+
+pub issuer-of : (n : List ℕ) → same n NAME_EMPTY ≡ false → name_ok n ≡ true → issuer_ok n ≡ true
+issuer-of n e h = λ i. not (e i) && h i
+
 chain-intro : (a b c d e f g h i j : Bool) → a ≡ true → b ≡ true → c ≡ true → d ≡ true → e ≡ true
     → f ≡ true → g ≡ true → h ≡ true → i ≡ true → j ≡ true
     → (a && b && c && d && e && f && g && h && i && j) ≡ true
@@ -245,7 +259,7 @@ le-leb x y h = grind
 -- octets, the serial in [1, 2^63), both times before 2050, an ML-DSA-65 key, and a dNSName of
 -- 1–253 printable octets (every canonical DNS name is one).
 pub leaf_model-wf : (issuer : IssuerInfo) (serial nb na : ℕ) (key dns : List ℕ)
-    → 1 ≤ serial → serial < 2 ^ 63 → name_ok issuer.name ≡ true → length issuer.key_id ≡ 20
+    → 1 ≤ serial → serial < 2 ^ 63 → issuer_ok issuer.name ≡ true → length issuer.key_id ≡ 20
     → nb < T2050 → na < T2050 → length key ≡ 1952
     → 1 ≤ length dns → length dns ≤ 253 → printable dns ≡ true
     → wf_tbs (leaf_model issuer serial nb na key dns) ≡ true
@@ -256,8 +270,8 @@ leaf_model-wf issuer serial nb na key dns s0 s1 nm ki tnb tna lk d0 d1 dp =
     let le : length (encode_tbs m) ≤ DER_CAP =
         let ex : length (encode_exts m.exts) ≤ length dns + 400 =
             leaf-exts-le dns issuer.key_id ki in
-        omega (encode_tbs-le m, name-length issuer.name nm, int_pos-le serial s0 s1, ex) in
-    chain-intro (serial_ok m.serial) (alg_ok m.sig_alg) (name_ok m.issuer) (ltb m.not_before T2050)
+        omega (encode_tbs-le m, name-length issuer.name (issuer-name issuer.name nm), int_pos-le serial s0 s1, ex) in
+    chain-intro (serial_ok m.serial) (alg_ok m.sig_alg) (issuer_ok m.issuer) (ltb m.not_before T2050)
       (ltb m.not_after T2050) (name_ok m.subject) (key_ok m.key_alg m.key) (some_exts m.exts)
       (exts_ok m.exts) (leb (length (encode_tbs m)) DER_CAP)
       ib refl nm (lt-ltb nb T2050 tnb) (lt-ltb na T2050 tna) refl (grind) refl x
@@ -300,16 +314,17 @@ root_model-wf run serial t0 key s0 s1 t lk ls lr pr =
     let ex = ca-exts-le (ski key) (ski key) ls ls 1 (omega) in
     let le : length (encode_tbs m) ≤ DER_CAP =
         omega (encode_tbs-le m, name-length (root_name run) nm, int_pos-le serial s0 s1, ex.0) in
-    chain-intro (serial_ok m.serial) (alg_ok m.sig_alg) (name_ok m.issuer) (ltb m.not_before T2050)
+    chain-intro (serial_ok m.serial) (alg_ok m.sig_alg) (issuer_ok m.issuer) (ltb m.not_before T2050)
       (ltb m.not_after T2050) (name_ok m.subject) (key_ok m.key_alg m.key) (some_exts m.exts)
       (exts_ok m.exts) (leb (length (encode_tbs m)) DER_CAP)
-      (int_pos-ok serial s0 s1) refl nm (lt-ltb (t0 - 60) T2050 (omega)) (lt-ltb (t0 + 86400) T2050 t)
+      (int_pos-ok serial s0 s1) refl (issuer-of (root_name run) (name_cn-nonempty (ROOT_CN_PREFIX ++ run)) nm)
+      (lt-ltb (t0 - 60) T2050 (omega)) (lt-ltb (t0 + 86400) T2050 t)
       nm (grind) refl x (le-leb (length (encode_tbs m)) DER_CAP le)
 
 -- The intermediate: issued by a root whose Name is of the profile, whose key identifier is 20
 -- octets and whose validity ends before 2050; issued at now < 2050.
 pub int_model-wf : (root : IssuerInfo) (run : List ℕ) (serial now : ℕ) (key : List ℕ)
-    → 1 ≤ serial → serial < 2 ^ 63 → name_ok root.name ≡ true → length root.key_id ≡ 20
+    → 1 ≤ serial → serial < 2 ^ 63 → issuer_ok root.name ≡ true → length root.key_id ≡ 20
     → now < T2050 → root.not_before < T2050 → root.not_after < T2050 → length key ≡ 2592
     → length (ski key) ≡ 20 → length run ≡ 16 → printable run ≡ true
     → wf_tbs (int_model root run serial now key) ≡ true
@@ -319,9 +334,9 @@ int_model-wf root run serial now key s0 s1 rn ri tn tb ta lk ls lr pr =
     let x : exts_ok m.exts ≡ true = grind (ski-ok (ski key) ls, aki-ok root.key_id ri) in
     let ex = ca-exts-le (ski key) root.key_id ls ri 0 (omega) in
     let le : length (encode_tbs m) ≤ DER_CAP =
-        omega (encode_tbs-le m, name-length root.name rn, name-length (int_name run) nm,
+        omega (encode_tbs-le m, name-length root.name (issuer-name root.name rn), name-length (int_name run) nm,
           int_pos-le serial s0 s1, ex.1) in
-    chain-intro (serial_ok m.serial) (alg_ok m.sig_alg) (name_ok m.issuer) (ltb m.not_before T2050)
+    chain-intro (serial_ok m.serial) (alg_ok m.sig_alg) (issuer_ok m.issuer) (ltb m.not_before T2050)
       (ltb m.not_after T2050) (name_ok m.subject) (key_ok m.key_alg m.key) (some_exts m.exts)
       (exts_ok m.exts) (leb (length (encode_tbs m)) DER_CAP)
       (int_pos-ok serial s0 s1) refl rn (lt-ltb m.not_before T2050 (grind)) (lt-ltb m.not_after T2050 (grind))

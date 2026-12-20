@@ -10,7 +10,7 @@ from Rattle.fips180.specs.Sha2 use sha384
 from Rattle.rattle_http_shared.specs.Sig use entry
 from Rattle.rattle_http_shared.specs.Msg use tbs
 from Rattle.rattle_http_shared.types use CertIssue, Verify
-from Rattle.pki_validate.crate.proofs.Support use checks-err, checks-ok, e0-eq, e1-eq, good, key87-length, same-check
+from Rattle.pki_validate.crate.proofs.Support use checks-err, checks-ok, e0-eq, e1-eq, good, key87-length, same-check, same-empty
 from Rattle.pki_validate.specs use Good, check, e0, e1
 from native.List use drop-take
 from RattleGenerated.Prelude use drop, take, inl, inr, refl, true, false, ◌++◌, ◌∷◌, ◌-◌, ◌+◌, ◌≤◌
@@ -25,7 +25,7 @@ from std.Path use ap, sym, ◌∙◌
 
 pub mod Support
 
-pub ruleset default_tactic = (with_elements, append-nil, append_assoc, key87-length)
+pub ruleset default_tactic = (with_elements, append-nil, append_assoc, key87-length, same-empty)
 
 pub validate_server-prove {𝓁} : validate_server-prove-goal {𝓁}
 validate_server-prove known =

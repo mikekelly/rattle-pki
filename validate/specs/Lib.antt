@@ -5,10 +5,10 @@ pub mod Lemmas
 
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, Result, Ok, Err, [], cond, drop, eqb, false, leb, length, ltb, take, true, ℕ,
-    ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    Bool, List, None, Option, Some, Result, Ok, Err, [], cond, drop, eqb, false, leb, length, ltb, not, take, true, ℕ,
+    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from native.List use get_or
-from Rattle.pki_spec.specs.X509 use Tbs, encode_tbs, spki
+from Rattle.pki_spec.specs.X509 use NAME_EMPTY, Tbs, encode_tbs, same, spki
 from Rattle.pki_decode.specs use PathView, anchor
 from Rattle.pki_spec.specs.Envelope use envelope
 from Rattle.pki_spec.specs.Decode use decode_cert
@@ -99,10 +99,13 @@ Good a c expected now f =
     × (length (drop f.leaf_sig_start (nth c 0)) ≡ 4627) × (length (drop f.int_sig_start (nth c 1)) ≡ 4627)
 
 -- The trust anchor of a root certificate (PLAN.md §5.3, finding 17): its subject Name, its
--- ML-DSA-87 key and that key's SPKI TLV, if the root decodes with an ML-DSA-87 key.
+-- ML-DSA-87 key and that key's SPKI TLV, if the root decodes with an ML-DSA-87 key and a
+-- non-empty subject (review finding 13; the root's role is A-BOOT's trusted provisioning).
 abbrev pub root_anchor : List ℕ → Option (List ℕ × List ℕ × List ℕ)
 root_anchor d =
     elim (decode_cert d) [
       None ↦ None
-    | Some r ↦ cond (eqb r.0.key_alg 87) (Some (r.0.subject, r.0.key, spki 87 r.0.key)) None
+    | Some r ↦
+        cond (eqb r.0.key_alg 87 && not (same r.0.subject NAME_EMPTY))
+          (Some (r.0.subject, r.0.key, spki 87 r.0.key)) None
     ]

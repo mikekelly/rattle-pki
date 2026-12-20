@@ -478,6 +478,13 @@ fn name_ok(n: &[u8]) -> bool
     same_wide(n, &name_cn(&c)) && 1 <= c.len() && c.len() <= 64 && printable(&c)
 }
 
+/// `d.issuer_ok n`.
+fn issuer_ok(n: &[u8]) -> bool
+    ensures { result ≡ d.issuer_ok n.now }
+{
+    !same(n, &[48, 0]) && name_ok(n)
+}
+
 /// `d.seq_body v`.
 fn seq_body(v: &[u8]) -> Vec<u8>
     ensures { result ≡ d.seq_body v.now }
@@ -527,7 +534,7 @@ fn eku_ok(v: &[u8]) -> bool
     let body = seq_body(v);
     match read_all(6, v.len(), &body) {
         None => false,
-        Some(os) => 1 <= os.len() && os.len() <= 8 && all_oids_ok(&os)
+        Some(os) => 1 <= os.len() && all_oids_ok(&os)
             && same_wide(v, &tlv64(48, &tlvs(6, &os))),
     }
 }
@@ -675,13 +682,13 @@ fn encode_tbs(m: &TbsOut) -> Vec<u64>
 /// The tests of `d.wf_tbs m` but its last.
 fn wf_fields(m: &TbsOut) -> bool
     ensures {
-        result ≡ (d.serial_ok m.now.serial && d.alg_ok m.now.sig_alg && d.name_ok m.now.issuer
+        result ≡ (d.serial_ok m.now.serial && d.alg_ok m.now.sig_alg && d.issuer_ok m.now.issuer
           && ltb m.now.not_before time.T2050 && ltb m.now.not_after time.T2050
           && d.name_ok m.now.subject && d.key_ok m.now.key_alg m.now.key && d.some_exts m.now.exts
           && d.exts_ok m.now.exts)
     }
 {
-    serial_ok(&m.serial) && alg_ok(m.sig_alg) && name_ok(&m.issuer) && m.not_before < 2524608000
+    serial_ok(&m.serial) && alg_ok(m.sig_alg) && issuer_ok(&m.issuer) && m.not_before < 2524608000
         && m.not_after < 2524608000 && name_ok(&m.subject) && key_ok(m.key_alg, &m.key)
         && m.exts.len() != 0 && exts_ok(&m.exts)
 }

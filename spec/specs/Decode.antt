@@ -122,6 +122,10 @@ name_ok n =
       (same n (name_cn (cn_of n)) && leb 1 (length (cn_of n)) && leb (length (cn_of n)) 64 &&
         printable (cn_of n))
 
+-- An issuer Name: of the profile and not empty (RFC 5280 §4.1.2.4).
+abbrev pub issuer_ok : List ℕ → Bool
+issuer_ok n = not (same n NAME_EMPTY) && name_ok n
+
 -- An OBJECT IDENTIFIER's contents (X.690 §8.19): non-empty, the last octet ends a component,
 -- and no component begins with 0x80 (minimal base-128). `start` says a component begins here.
 abbrev pub oid_body_ok : Bool → List ℕ → Bool
@@ -163,13 +167,14 @@ ku_ok v =
     let b : ℕ = get_or v 3 0 in
     same v (tlv 3 [ u, b ]) && ltb u 8 && ltb b 256 && eqb (b % 2 ^ u) 0 && eqb (b / 2 ^ u % 2) 1
 
--- extKeyUsage: a SEQUENCE of 1–8 well-formed OBJECT IDENTIFIERs.
+-- extKeyUsage: a non-empty SEQUENCE of well-formed OBJECT IDENTIFIERs (RFC 5280 §4.2.1.12; the
+-- DER cap bounds how many).
 abbrev pub eku_ok : List ℕ → Bool
 eku_ok v =
     elim (read_all 6 (length v) (seq_body v)) [
       None ↦ false
     | Some os ↦
-        leb 1 (length os) && leb (length os) 8 && all_oids_ok os && same v (seq (tlvs 6 os))
+        leb 1 (length os) && all_oids_ok os && same v (seq (tlvs 6 os))
     ]
 
 -- subjectAltName: a SEQUENCE of one or more GeneralNames, every one a dNSName ([2], 0x82) of
@@ -217,7 +222,7 @@ some_exts (_ ∷ _) = true
 -- SIZE (1..MAX)), and the whole TBS at most DER_CAP octets.
 abbrev pub wf_tbs : Tbs → Bool
 wf_tbs m =
-    serial_ok m.serial && alg_ok m.sig_alg && name_ok m.issuer && ltb m.not_before T2050 &&
+    serial_ok m.serial && alg_ok m.sig_alg && issuer_ok m.issuer && ltb m.not_before T2050 &&
     ltb m.not_after T2050 && name_ok m.subject && key_ok m.key_alg m.key &&
     some_exts m.exts && exts_ok m.exts && leb (length (encode_tbs m)) DER_CAP
 
