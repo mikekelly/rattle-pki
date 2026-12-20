@@ -125,7 +125,7 @@ name_ok n =
 -- An OBJECT IDENTIFIER's contents (X.690 §8.19): non-empty, the last octet ends a component,
 -- and no component begins with 0x80 (minimal base-128). `start` says a component begins here.
 abbrev pub oid_body_ok : Bool → List ℕ → Bool
-oid_body_ok start [] = not start
+oid_body_ok start [] = start
 oid_body_ok start (x ∷ xs) = ltb x 256 && not (start && eqb x 128) && oid_body_ok (ltb x 128) xs
 
 abbrev pub oid_ok : List ℕ → Bool

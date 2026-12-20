@@ -1,0 +1,176 @@
+-- Known answers for the decoder: role models are read back, and each canonicality refusal of
+-- docs/PLAN.md §4.3 holds on a concrete TBS (§9's plants are caught here).
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, refl, true, ℕ, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌
+from Rattle.pki_der.specs.Der use int_pos, seq, tlv
+from Rattle.pki_spec.specs.X509 use
+    BC_LEAF, EKU_SERVER, Ext, KU_LEAF, NAME_EMPTY, OID_EKU, OID_SERVER_AUTH, Tbs, aki_ext, encode_ext,
+    encode_exts, encode_tbs, info, int_name, leaf_model, mk_ext, san_ext, ski_ext, tbs_of
+from Rattle.pki_spec.specs.Decode use aki_ok, bc_ok, decode_tbs, ku_ok, oid_ok, ski_ok, wf_tbs
+
+-- n copies of x.
+abbrev rep : ℕ → ℕ → List ℕ
+rep zero _ = []
+rep (suc n) x = x ∷ rep n x
+
+-- A leaf of the profile: issued by an intermediate of run 0123456789abcdef, for cat.test.
+abbrev RUN : List ℕ
+RUN = [ 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102 ]
+
+abbrev CAT : List ℕ
+CAT = [ 99, 97, 116, 46, 116, 101, 115, 116 ]
+
+abbrev NB : ℕ
+NB = 1766233140
+
+abbrev LEAF : Tbs
+LEAF = leaf_model (info (int_name RUN) (rep 20 171) NB (NB + 86400)) 4660 NB (NB + 86400) (rep 1952 7) CAT
+
+pub leaf-wf : wf_tbs LEAF ≡ true
+leaf-wf = refl
+
+pub leaf-decodes : decode_tbs (encode_tbs LEAF) ≡ Some LEAF
+leaf-decodes = refl
+
+-- LEAF with other fields.
+abbrev with_serial : List ℕ → Tbs
+with_serial s = record LEAF { serial = s }
+
+abbrev with_exts : List Ext → Tbs
+with_exts es = record LEAF { exts = es }
+
+-- The serial: a redundant leading 00 (00 01), a negative one (80), zero (00), none, 21 octets.
+pub refuses-serial-leading-zero : decode_tbs (encode_tbs (with_serial [ 0, 1 ])) ≡ None
+refuses-serial-leading-zero = refl
+
+pub refuses-serial-negative : decode_tbs (encode_tbs (with_serial [ 128 ])) ≡ None
+refuses-serial-negative = refl
+
+pub refuses-serial-zero : decode_tbs (encode_tbs (with_serial [ 0 ])) ≡ None
+refuses-serial-zero = refl
+
+pub refuses-serial-empty : decode_tbs (encode_tbs (with_serial [])) ≡ None
+refuses-serial-empty = refl
+
+pub refuses-serial-21 : decode_tbs (encode_tbs (with_serial (rep 21 1))) ≡ None
+refuses-serial-21 = refl
+
+pub accepts-serial-00-80 : decode_tbs (encode_tbs (with_serial [ 0, 128 ])) ≡ Some (with_serial [ 0, 128 ])
+accepts-serial-00-80 = refl
+
+-- An explicit critical FALSE (01 01 00) in the EKU extension: written by hand, since DER (and
+-- encode_ext) never writes it.
+abbrev EKU_FALSE : List ℕ
+EKU_FALSE = seq (tlv 6 OID_EKU ++ [ 1, 1, 0 ] ++ tlv 4 (seq (tlv 6 OID_SERVER_AUTH)))
+
+pub refuses-critical-false :
+    decode_tbs (tbs_of (int_pos 4660) 87 (int_name RUN) NB (NB + 86400) NAME_EMPTY 65 (rep 1952 7)
+      (encode_ext BC_LEAF ++ encode_ext KU_LEAF ++ EKU_FALSE ++ encode_ext (san_ext CAT)
+        ++ encode_ext (aki_ext (rep 20 171)))) ≡ None
+refuses-critical-false = refl
+
+-- The same certificate with the EKU written as DER writes it is accepted.
+pub accepts-critical-absent :
+    decode_tbs (tbs_of (int_pos 4660) 87 (int_name RUN) NB (NB + 86400) NAME_EMPTY 65 (rep 1952 7)
+      (encode_ext BC_LEAF ++ encode_ext KU_LEAF ++ encode_ext EKU_SERVER ++ encode_ext (san_ext CAT)
+        ++ encode_ext (aki_ext (rep 20 171)))) ≡ Some LEAF
+accepts-critical-absent = refl
+
+-- A duplicate extension (two AKIs).
+pub refuses-duplicate :
+    decode_tbs (encode_tbs (with_exts (BC_LEAF ∷ KU_LEAF ∷ EKU_SERVER ∷ san_ext CAT ∷
+      aki_ext (rep 20 171) ∷ aki_ext (rep 20 171) ∷ []))) ≡ None
+refuses-duplicate = refl
+
+-- An unknown extension (certificatePolicies 2.5.29.32, empty value), critical or not.
+pub refuses-unknown :
+    decode_tbs (encode_tbs (with_exts (BC_LEAF ∷ KU_LEAF ∷ EKU_SERVER ∷ san_ext CAT ∷
+      aki_ext (rep 20 171) ∷ mk_ext [ 85, 29, 32 ] false (seq []) ∷ []))) ≡ None
+refuses-unknown = refl
+
+pub refuses-unknown-critical :
+    decode_tbs (encode_tbs (with_exts (BC_LEAF ∷ KU_LEAF ∷ EKU_SERVER ∷ san_ext CAT ∷
+      aki_ext (rep 20 171) ∷ mk_ext [ 85, 29, 32 ] true (seq []) ∷ []))) ≡ None
+refuses-unknown-critical = refl
+
+-- No extensions at all.
+pub refuses-no-exts : decode_tbs (encode_tbs (with_exts [])) ≡ None
+refuses-no-exts = refl
+
+-- Keys: an ML-DSA-87 key of 2,591 octets, and an ML-DSA-65 key of 2,592.
+pub refuses-key-2591 : decode_tbs (encode_tbs (record LEAF { key_alg = 87; key = rep 2591 7 })) ≡ None
+refuses-key-2591 = refl
+
+pub refuses-key-65-2592 : decode_tbs (encode_tbs (record LEAF { key = rep 2592 7 })) ≡ None
+refuses-key-65-2592 = refl
+
+pub accepts-key-87-2592 :
+    decode_tbs (encode_tbs (record LEAF { key_alg = 87; key = rep 2592 7 }))
+      ≡ Some (record LEAF { key_alg = 87; key = rep 2592 7 })
+accepts-key-87-2592 = refl
+
+-- Names: a CN of 65 octets, a non-printable CN, an empty CN.
+pub refuses-cn-65 : decode_tbs (encode_tbs (record LEAF { issuer = tlv 48 (tlv 49 (seq (tlv 6 [ 85, 4, 3 ] ++ tlv 12 (rep 65 97)))) })) ≡ None
+refuses-cn-65 = refl
+
+pub accepts-cn-64 :
+    decode_tbs (encode_tbs (record LEAF { issuer = tlv 48 (tlv 49 (seq (tlv 6 [ 85, 4, 3 ] ++ tlv 12 (rep 64 97)))) }))
+      ≡ Some (record LEAF { issuer = tlv 48 (tlv 49 (seq (tlv 6 [ 85, 4, 3 ] ++ tlv 12 (rep 64 97)))) })
+accepts-cn-64 = refl
+
+pub refuses-cn-control : decode_tbs (encode_tbs (record LEAF { issuer = tlv 48 (tlv 49 (seq (tlv 6 [ 85, 4, 3 ] ++ tlv 12 [ 97, 10 ]))) })) ≡ None
+refuses-cn-control = refl
+
+-- A SAN with an iPAddress GeneralName ([7]) beside the dNSName.
+pub refuses-san-ip :
+    decode_tbs (encode_tbs (with_exts (BC_LEAF ∷ KU_LEAF ∷ EKU_SERVER ∷
+      mk_ext [ 85, 29, 17 ] true (seq (tlv 130 CAT ++ tlv 135 [ 127, 0, 0, 1 ])) ∷
+      aki_ext (rep 20 171) ∷ []))) ≡ None
+refuses-san-ip = refl
+
+-- Times: notAfter in 2050 cannot be written as a UTCTime of the profile.
+pub refuses-2050 : decode_tbs (encode_tbs (record LEAF { not_after = 2524608000 })) ≡ None
+refuses-2050 = refl
+
+-- Trailing octets after the TBS.
+pub refuses-trailing : decode_tbs (encode_tbs LEAF ++ [ 0 ]) ≡ None
+refuses-trailing = refl
+
+-- Value grammars directly.
+pub oid-ok-server-auth : oid_ok OID_SERVER_AUTH ≡ true
+oid-ok-server-auth = refl
+
+pub oid-refuses-leading-80 : oid_ok [ 43, 128, 1 ] ≡ false
+oid-refuses-leading-80 = refl
+
+pub oid-refuses-unfinished : oid_ok [ 43, 134 ] ≡ false
+oid-refuses-unfinished = refl
+
+pub oid-refuses-empty : oid_ok [] ≡ false
+oid-refuses-empty = refl
+
+pub ku-refuses-low-bit : ku_ok [ 3, 2, 1, 7 ] ≡ false
+ku-refuses-low-bit = refl
+
+pub ku-refuses-trailing-zero : ku_ok [ 3, 2, 0, 128 ] ≡ false
+ku-refuses-trailing-zero = refl
+
+pub ku-ca : ku_ok [ 3, 2, 1, 6 ] ≡ true
+ku-ca = refl
+
+pub bc-path-0 : bc_ok (seq [ 1, 1, 255, 2, 1, 0 ]) ≡ true
+bc-path-0 = refl
+
+pub bc-refuses-false-explicit : bc_ok (seq [ 1, 1, 0 ]) ≡ false
+bc-refuses-false-explicit = refl
+
+pub bc-refuses-path-128 : bc_ok (seq [ 1, 1, 255, 2, 2, 0, 128 ]) ≡ false
+bc-refuses-path-128 = refl
+
+pub ski-refuses-19 : ski_ok (tlv 4 (rep 19 1)) ≡ false
+ski-refuses-19 = refl
+
+pub aki-refuses-issuer : aki_ok (seq (tlv 128 (rep 20 1) ++ tlv 161 [])) ≡ false
+aki-refuses-issuer = refl
