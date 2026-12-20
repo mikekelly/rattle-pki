@@ -1,0 +1,28 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Bootstrap ⦃this_target : ThisTarget⦄ where
+
+-- bootstrap_prepare (src/issue.rt): the root's TBS, from prepare_root's contract and the root
+-- counter's first serial.
+
+from Rattle.pki_x509.crate.needs use issue-bootstrap_prepare-prove-2-goal
+from Rattle.pki_spec.specs.X509 use encode_tbs, root_model
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from RattleGenerated.Prelude use List
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub issue-bootstrap_prepare-prove-2 {𝓁} : issue-bootstrap_prepare-prove-2-goal {𝓁}
+issue-bootstrap_prepare-prove-2 known =
+    let s = known.in-Some-take.field-0 in
+    let rc = known.in-Some.field-0 in
+    let T1 = known.take.ensures.taken s known.in-Some-take.is in
+    let M = known.issuer.ensures.made rc known.in-Some.is in
+    let s0 : s.0 ≡ known.issuer-rid.result = ap (λ u. u.0) T1.0 ∙ sym known.issuer-rid.ensures.value in
+    let s1 : s.1 ≡ 1 = ap (λ u. u.1) (T1.0 ∙ M.0) in
+    let run = known.args.run.now in
+    let t0 = known.args.t0 in
+    let rk = known.args.root_key.now in
+    let p = known.in-Ok.field-0 in
+    let O = known.prepare_root.ensures.ok p known.in-Ok.is in
+    let F : (ℕ × ℕ) → (List ℕ × ℕ × ℕ × List ℕ) = λ v. (encode_tbs (root_model run v.1 t0 rk), v.0, v.1, rk) in
+    let sv : s ≡ (known.issuer-rid.result, 1) = λ i. (s0 i, s1 i) in
+    O.0 ∙ ap F sv

@@ -17,6 +17,8 @@ pub enum IssueError {
     Validity,
     /// The serial token belongs to another issuer.
     WrongIssuer,
+    /// The process's issuer ids have run out (`bootstrap_prepare` needs two).
+    Ids,
 }
 
 /// The serial counter of one issuer: the issuer's id and the next serial, from 1. It is neither
@@ -79,7 +81,7 @@ impl IssuerIds {
     /// A new issuer: a fresh id and its serial counter at 1. None once the ids run out.
     pub fn issuer(&mut self) -> Option<SerialCounter>
         ensures made { (c : ℕ × ℕ) → result ≡ Some c → (c ≡ (self.old, 1)) × (self.new ≡ self.old + 1) }
-        ensures none { result ≡ None → self.new ≡ self.old }
+        ensures none { result ≡ None → (self.new ≡ self.old) × (self.old ≡ 2 ^ 64 - 1) }
     {
         if self.next == u64::MAX {
             return None;
@@ -268,6 +270,7 @@ pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAll
         (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
         (serial.0 ≡ root.now.0) × (60 ≤ now) × (now < time.T2050) × (max (now - 60) root.now.3 < min (now + 86400) root.now.4)
     }
+    ensures kinds { (e : types.issue-IssueError) → result ≡ Err e → (e ≡ types.issue-IssueError.WrongIssuer) ⊎ (e ≡ types.issue-IssueError.Validity) }
     ensures wrong { result ≡ Err types.issue-IssueError.WrongIssuer → serial.0 ≢ root.now.0 }
     ensures validity {
         result ≡ Err types.issue-IssueError.Validity → (serial.0 ≡ root.now.0)
@@ -311,6 +314,7 @@ pub fn prepare_leaf_tbs(issuer: &IssuerInfo, serial: SerialAlloc, now: u64, key:
         (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
         (serial.0 ≡ issuer.now.0) × (60 ≤ now) × (now < time.T2050) × (now - 60 < min (now + 86400) issuer.now.4)
     }
+    ensures kinds { (e : types.issue-IssueError) → result ≡ Err e → (e ≡ types.issue-IssueError.WrongIssuer) ⊎ (e ≡ types.issue-IssueError.Validity) }
     ensures wrong { result ≡ Err types.issue-IssueError.WrongIssuer → serial.0 ≢ issuer.now.0 }
     ensures validity {
         result ≡ Err types.issue-IssueError.Validity → (serial.0 ≡ issuer.now.0)
@@ -334,4 +338,116 @@ pub fn prepare_leaf_tbs(issuer: &IssuerInfo, serial: SerialAlloc, now: u64, key:
     let mut public: Vec<u8> = Vec::new();
     public.extend_from_slice(key);
     Ok(PreparedCertificate { tbs: tbs, issuer: owner, serial: value, subject_public: public })
+}
+
+/// What `bootstrap_prepare` makes: the three TBSCertificates to sign (root, intermediate,
+/// bootstrap leaf), the root and the intermediate as issuers, and the intermediate's one serial
+/// counter, after the bootstrap leaf's serial 1, for the ACME leaves. The root's counter is not
+/// returned: it is dropped after serials 1 and 2, so the root issues nothing else.
+#[derive(Drop)]
+pub struct Bootstrap {
+    root: PreparedCertificate,
+    intermediate: PreparedCertificate,
+    leaf: PreparedCertificate,
+    root_info: IssuerInfo,
+    int_info: IssuerInfo,
+    int_counter: SerialCounter,
+}
+
+impl Model for Bootstrap {
+    ghost Value = {
+        (List ℕ × ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ)
+        × (ℕ × List ℕ × List ℕ × ℕ × ℕ) × (ℕ × List ℕ × List ℕ × ℕ × ℕ) × (ℕ × ℕ)
+    };
+    ghost Bootstrap = { λ root intermediate leaf root_info int_info int_counter. (root, intermediate, leaf, root_info, int_info, int_counter) };
+}
+
+impl Bootstrap {
+    /// Its parts: root, intermediate, bootstrap leaf, root info, intermediate info, and the
+    /// intermediate's counter.
+    pub fn into_parts(self) -> (PreparedCertificate, PreparedCertificate, PreparedCertificate, IssuerInfo, IssuerInfo, SerialCounter)
+        ensures { result ≡ self }
+    {
+        let Bootstrap { root, intermediate, leaf, root_info, int_info, int_counter } = self;
+        (root, intermediate, leaf, root_info, int_info, int_counter)
+    }
+}
+
+/// The bootstrap's preparation (I2 `bootstrap`, B's half; Astra B-R1 finding 6): two issuers
+/// from `ids`, the root first; the root's TBS with root serial 1, the intermediate's with root
+/// serial 2, and the bootstrap leaf's for `cat.test` with intermediate serial 1, all at `t0`.
+/// Refused with `Validity` exactly when t0 < 60 or t0 + 86400 ≥ 2050-01-01, else with `Ids`
+/// exactly when `ids` cannot give two more issuers; either way `ids` is unchanged.
+pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key: &[u8; 2592], int_key: &[u8; 2592], boot_key: &[u8; 1952]) -> Result<Bootstrap, IssueError>
+    ensures ok {
+        (b : (List ℕ × ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ)
+            × (ℕ × List ℕ × List ℕ × ℕ × ℕ) × (ℕ × List ℕ × List ℕ × ℕ × ℕ) × (ℕ × ℕ))
+        → result ≡ Ok b →
+        (ids.new ≡ ids.old + 2)
+        × (b.0 ≡ (x.encode_tbs (x.root_model run.now 1 t0 root_key.now), ids.old, 1, root_key.now))
+        × (b.1 ≡ (x.encode_tbs (x.int_model (x.info (x.root_name run.now) (x.ski root_key.now) (t0 - 60) (t0 + 86400)) run.now 2 t0 int_key.now), ids.old, 2, int_key.now))
+        × (b.2 ≡ (x.encode_tbs (x.leaf_model (x.info (x.int_name run.now) (x.ski int_key.now) (t0 - 60) (t0 + 86400)) 1 (x.leaf_nb t0)
+                    (x.leaf_na (x.info (x.int_name run.now) (x.ski int_key.now) (t0 - 60) (t0 + 86400)) t0) boot_key.now [ 99, 97, 116, 46, 116, 101, 115, 116 ]),
+                  ids.old + 1, 1, boot_key.now))
+        × (b.3 ≡ (ids.old, x.root_name run.now, x.ski root_key.now, t0 - 60, t0 + 86400))
+        × (b.4 ≡ (ids.old + 1, x.int_name run.now, x.ski int_key.now, t0 - 60, t0 + 86400))
+        × (b.5 ≡ (ids.old + 1, 2))
+    }
+    ensures refused {
+        (e : types.issue-IssueError) → result ≡ Err e → (ids.new ≡ ids.old)
+        × (((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400)))
+           ⊎ ((e ≡ types.issue-IssueError.Ids) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (2 ^ 64 - 2 ≤ ids.old)))
+    }
+    ensures validity { (t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400) → result ≡ Err types.issue-IssueError.Validity }
+    ensures exhausted { 60 ≤ t0 → t0 + 86400 < time.T2050 → 2 ^ 64 - 2 ≤ ids.old → result ≡ Err types.issue-IssueError.Ids }
+{
+    if t0 < 60u64 || t0 >= 2524521600u64 {
+        return Err(IssueError::Validity);
+    }
+    if ids.next >= 18446744073709551614u64 {
+        return Err(IssueError::Ids);
+    }
+    let mut rc: SerialCounter = match ids.issuer() {
+        None => return Err(IssueError::Ids),
+        Some(c) => c,
+    };
+    let mut ic: SerialCounter = match ids.issuer() {
+        None => return Err(IssueError::Ids),
+        Some(c) => c,
+    };
+    let rid: u64 = rc.issuer();
+    let iid: u64 = ic.issuer();
+    let s1: SerialAlloc = match rc.take() {
+        None => return Err(IssueError::Ids),
+        Some(a) => a,
+    };
+    let root: PreparedCertificate = match prepare_root(run, s1, t0, root_key) {
+        Err(e) => return Err(e),
+        Ok(p) => p,
+    };
+    let rinfo: IssuerInfo = root_info(rid, run, t0, root_key);
+    let s2: SerialAlloc = match rc.take() {
+        None => return Err(IssueError::Ids),
+        Some(a) => a,
+    };
+    let intermediate: PreparedCertificate = match prepare_intermediate(&rinfo, run, s2, t0, int_key) {
+        Err(e) => return Err(e),
+        Ok(p) => p,
+    };
+    let iinfo: IssuerInfo = int_info(iid, run, &rinfo, t0, int_key);
+    prove! { iinfo ≡ (iid, x.int_name run.now, x.ski int_key.now, t0 - 60, t0 + 86400) };
+    let l1: SerialAlloc = match ic.take() {
+        None => return Err(IssueError::Ids),
+        Some(a) => a,
+    };
+    let cat: [u8; 8] = [99u8, 97u8, 116u8, 46u8, 116u8, 101u8, 115u8, 116u8];
+    let leaf: PreparedCertificate = match prepare_leaf_tbs(&iinfo, l1, t0, boot_key, &cat) {
+        Err(e) => return Err(e),
+        Ok(p) => p,
+    };
+    prove! { root ≡ (x.encode_tbs (x.root_model run.now 1 t0 root_key.now), rid, 1, root_key.now) };
+    prove! { intermediate ≡ (x.encode_tbs (x.int_model (x.info (x.root_name run.now) (x.ski root_key.now) (t0 - 60) (t0 + 86400)) run.now 2 t0 int_key.now), rid, 2, int_key.now) };
+    prove! { rinfo ≡ (rid, x.root_name run.now, x.ski root_key.now, t0 - 60, t0 + 86400) };
+    prove! { ic ≡ (iid, 2) };
+    Ok(Bootstrap { root: root, intermediate: intermediate, leaf: leaf, root_info: rinfo, int_info: iinfo, int_counter: ic })
 }
