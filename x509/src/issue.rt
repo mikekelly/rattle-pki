@@ -4,6 +4,7 @@
 //! exactly when the validity window is empty or not representable.
 
 use std::marker::Model;
+use core::sync::TakeOnce;
 
 ghost { use Rattle.pki_time.specs.Time as time };
 ghost { use Rattle.pki_spec.specs.X509 as x };
@@ -19,7 +20,9 @@ pub enum IssueError {
 }
 
 /// The serial counter of one issuer: the issuer's id and the next serial, from 1. It is neither
-/// `Clone` nor `Copy`, and only `issuer_counter` in this crate makes one.
+/// `Clone` nor `Copy`, and only `issuer_counter` in this crate makes one. Dropping it ends the
+/// issuer's serials.
+#[derive(Drop)]
 pub struct SerialCounter {
     issuer: u64,
     next: u64,
@@ -45,10 +48,46 @@ impl Model for SerialAlloc {
 }
 
 /// A fresh counter for the issuer `issuer`, at 1.
-pub(crate) fn issuer_counter(issuer: u64) -> SerialCounter
+fn issuer_counter(issuer: u64) -> SerialCounter
     ensures { result ≡ (issuer, 1) }
 {
     SerialCounter { issuer: issuer, next: 1u64 }
+}
+
+/// The source of issuer ids: one per process, which `main` takes with `IssuerIds::take`. Each
+/// id it hands out comes with that issuer's one serial counter, so no issuer lifetime has two
+/// counters. (That the process has one `IssuerIds` is a fact of the run, as for the shared
+/// crate's `LogIds`: rattle-http WORKSTREAMS.md F-CR1.)
+#[derive(Drop)]
+pub struct IssuerIds {
+    next: u64,
+}
+
+impl Model for IssuerIds {
+    ghost Value = { ℕ };
+    ghost IssuerIds = { λ next. next };
+}
+
+static ISSUER_IDS: TakeOnce<IssuerIds> = TakeOnce::new(IssuerIds { next: 1 });
+
+impl IssuerIds {
+    /// The process's one `IssuerIds`, the first time; None after that.
+    pub fn take() -> Option<IssuerIds> {
+        ISSUER_IDS.take()
+    }
+
+    /// A new issuer: a fresh id and its serial counter at 1. None once the ids run out.
+    pub fn issuer(&mut self) -> Option<SerialCounter>
+        ensures made { (c : ℕ × ℕ) → result ≡ Some c → (c ≡ (self.old, 1)) × (self.new ≡ self.old + 1) }
+        ensures none { result ≡ None → self.new ≡ self.old }
+    {
+        if self.next == u64::MAX {
+            return None;
+        }
+        let id: u64 = self.next;
+        self.next = id + 1u64;
+        Some(issuer_counter(id))
+    }
 }
 
 impl SerialCounter {
@@ -82,6 +121,7 @@ pub struct PreparedCertificate {
     issuer: u64,
     serial: u64,
     subject_public: Vec<u8>,
+    ghost small: { length tbs ≤ 3543 },
 }
 
 impl Model for PreparedCertificate {
@@ -93,8 +133,23 @@ impl PreparedCertificate {
     /// The TBSCertificate's octets.
     pub fn tbs(&self) -> &[u8]
         ensures { result.now ≡ self.now.0 }
+        ensures size { length result.now ≤ 3543 }
     {
         self.tbs.as_slice()
+    }
+
+    /// The issuer's id.
+    pub fn issuer(&self) -> u64
+        ensures { result ≡ self.now.1 }
+    {
+        self.issuer
+    }
+
+    /// The serial.
+    pub fn serial(&self) -> u64
+        ensures { result ≡ self.now.2 }
+    {
+        self.serial
     }
 }
 

@@ -8,10 +8,12 @@ rattle_binary(
     deps = [
         "//der:pki_der",
         "//dns:pki_dns",
+        "//pki:pki_api",
         "//span:pki_span",
         "//time:pki_time",
         "//x509:pki_x509",
         "@rattle//library/std",
+        "@rattle_http_shared//rattle_http_shared",
     ],
     o3 = True,
     whole_program = True,
