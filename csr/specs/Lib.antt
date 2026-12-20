@@ -1,0 +1,37 @@
+-- What `check_csr` (src/lib.rt) returns, from the twin (spec/specs/Csr.antt, Envelope.antt):
+-- the first refusal that applies, in the order Malformed, UnsupportedProfile, NameMismatch,
+-- KeyProhibited, or the CRI's span and the key's start.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, drop, eqb, false, leb, length, ltb,
+    not, take, true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.pki_csr.types use CsrError, KeyProhibited, Malformed, NameMismatch, UnsupportedProfile
+from Rattle.pki_der.specs.Der use bits0, len_octets
+from Rattle.pki_spec.specs.X509 use alg_id, same
+from Rattle.pki_spec.specs.Envelope use envelope
+from Rattle.pki_spec.specs.Csr use csr_parts
+
+-- Whether `k` equals, octet for octet, some element of `ps`.
+abbrev pub any_same : List ℕ → List (List ℕ) → Bool
+any_same _ [] = false
+any_same k (p ∷ ps) = same k p || any_same k ps
+
+-- Where the signed object starts inside the outer SEQUENCE of an envelope.
+abbrev pub start : List ℕ × ℕ × List ℕ → ℕ
+start e = 1 + length (len_octets (length (e.0 ++ (alg_id e.1 ++ bits0 e.2))))
+
+-- After the profile: the name, then the key. `a` is the CRI's start and `l` its length; the key
+-- starts 31 octets into the CRI (spec/lemmas/Csr.antt, `cri-key-at`).
+abbrev pub judge : List ℕ → List (List ℕ) → ℕ → ℕ → Option (List ℕ × List ℕ × List ℕ × Bool × List ℕ)
+    → Result (ℕ × ℕ × ℕ) CsrError
+judge _ _ _ _ None = Err UnsupportedProfile
+judge name proh a l (Some p) =
+  cond (same p.4 name) (cond (any_same p.2 proh) (Err KeyProhibited) (Ok (a, a + l, a + 31))) (Err NameMismatch)
+
+abbrev pub check_env : List ℕ → List (List ℕ) → Option (List ℕ × ℕ × List ℕ) → Result (ℕ × ℕ × ℕ) CsrError
+check_env _ _ None = Err Malformed
+check_env name proh (Some e) = judge name proh (start e) (length e.0) (csr_parts (Some e))
+
+abbrev pub check : List ℕ → List ℕ → List (List ℕ) → Result (ℕ × ℕ × ℕ) CsrError
+check d name proh = check_env name proh (envelope d)

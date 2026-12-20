@@ -1,0 +1,53 @@
+-- What is proved about the CSR twin (specs/Csr.antt): `decode_cri` accepts exactly what
+-- `encode_cri` writes, with known answers on small pieces.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from std.Option use none-ne-some, some-injective
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_der.specs.Lemmas.Tlv use cond-none-some
+from Rattle.pki_spec.specs.Lemmas.Envelope use same-eq
+from Rattle.pki_spec.specs.X509 use same
+from Rattle.pki_spec.specs.Csr use
+    decode_cri, encode_cri, ext_tail, fields_of, key_of, name_of, obind
+from Rattle.pki_der.specs.Der use read_tlv
+
+pub obind-some : {A B : Type 0} (o : Option A) (f : A → Option B) (y : B) → obind o f ≡ Some y
+    → (a : A) × (o ≡ Some a) × (f a ≡ Some y)
+obind-some None f y h = absurd (none-ne-some y h)
+obind-some (Some a) f y h = (a, refl, h)
+
+-- Exactness: what `decode_cri` accepts is `encode_cri` of what it returns, with a 1,952-octet key.
+pub decode_cri-exact : (c : List ℕ) (y : List ℕ × Bool × List ℕ) → decode_cri c ≡ Some y
+    → (encode_cri y.0 y.1 y.2 ≡ c) × (length y.0 ≡ 1952)
+decode_cri-exact c y h =
+    let r = obind-some (fields_of c) _ y h in
+    let f = r.0 in
+    let k = cond-none-some (eqb (length f.0) 1952 && same (encode_cri f.0 f.1 f.2) c) (Some f) y r.2 in
+    let q : f ≡ y = some-injective f y k.1 in
+    let e : encode_cri f.0 f.1 f.2 ≡ c = same-eq (encode_cri f.0 f.1 f.2) c (grind (k.0)) in
+    (ap (λ u. encode_cri u.0 u.1 u.2) (sym q) ∙ e, ap (λ u. length u.0) (sym q) ∙ grind (k.0))
+
+-- ── Known answers on small pieces ───────────────────────────────────────────────────────────
+
+-- GeneralNames { dNSName "a" } inside the extnValue.
+pub kat-name_of : name_of false [ 48, 3, 130, 1, 97 ] ≡ Some (false, [ 97 ])
+kat-name_of = refl
+
+-- The criticality BOOLEAN is seen, and skipped.
+pub kat-ext_tail-critical : ext_tail (read_tlv [ 1, 1, 255, 4, 5, 48, 3, 130, 1, 97 ]) ≡ Some (true, [ 97 ])
+kat-ext_tail-critical = refl
+
+pub kat-ext_tail-default : ext_tail (read_tlv [ 4, 5, 48, 3, 130, 1, 97 ]) ≡ Some (false, [ 97 ])
+kat-ext_tail-default = refl
+
+-- A BIT STRING with nothing in it has no key.
+pub kat-key_of-empty : key_of [] ≡ None
+kat-key_of-empty = refl
+
+-- A truncated GeneralNames is refused by the reader.
+pub kat-name_of-short : name_of false [ 48, 3, 130, 2, 97 ] ≡ None
+kat-name_of-short = refl

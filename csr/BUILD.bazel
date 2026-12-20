@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The structural check of a PKCS#10 CSR (docs/PLAN.md §5.2, before the I1 gate): every refusal
+# kind exactly characterized against the twin (spec/specs/Csr.antt).
+rattle_library(
+    name = "pki_csr",
+    deps = [
+        "//der:pki_der",
+        "//dns:pki_dns",
+        "//spec:pki_spec",
+        "//span:pki_span",
+        "@rattle//library/std",
+    ],
+    visibility = ["//visibility:public"],
+)
