@@ -1,0 +1,185 @@
+//! Server path validation (docs/PLAN.md §5.3; I2 with W0-D2-1): `validate_server` checks the
+//! chain's shape and the path profile first (`pki_decode::check_path`), with the log unchanged
+//! on every such refusal; then verifies (e0) the intermediate's TBS under the anchor's key and
+//! (e1) the leaf's TBS under the intermediate's key, through the shared crate's `CryptoLog`, with
+//! the exact log suffix on every return path and `LogFull` distinct.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use core::marker::Model;
+use rattle_http_shared::keys::{Public65, Public87, Sig87};
+use rattle_http_shared::sig::{self, CryptoLog};
+use rattle_http_shared::LOG_LIMIT;
+
+ghost { use Rattle.rattle_http_shared.types as st };
+ghost { use Rattle.pki_spec.specs.X509 as x };
+
+/// Why a chain was refused. The structural kinds come first, in this order, then the signatures.
+#[derive(Clone, Copy, Drop)]
+pub enum ValidationError {
+    Malformed,
+    ChainShape,
+    Algorithm,
+    Extensions,
+    CaConstraints,
+    WrongAnchor,
+    Linkage,
+    Expired,
+    WrongName,
+    BadSignature,
+    LogFull,
+}
+
+/// A trust anchor: the root's subject Name, its ML-DSA-87 key, and its SPKI TLV.
+#[derive(Drop)]
+pub struct TrustAnchor {
+    subject: Vec<u8>,
+    key: Public87,
+    spki: Vec<u8>,
+}
+
+impl Model for TrustAnchor {
+    ghost Value = { List ℕ × List ℕ × List ℕ };
+    ghost TrustAnchor = { λ subject key spki. (subject, key, spki) };
+}
+
+/// A validated server: its leaf and intermediate DER, the leaf's key, SHA-384 of the anchor's
+/// SPKI, the leaf's validity, and the indices of the two verification entries.
+#[derive(Drop)]
+pub struct ValidatedPeer {
+    leaf_der: Vec<u8>,
+    intermediate_der: Vec<u8>,
+    leaf_public: Public65,
+    anchor: [u8; 48],
+    leaf_validity: (u64, u64),
+    entries: (usize, usize),
+}
+
+impl Model for ValidatedPeer {
+    ghost Value = { specs.Peer };
+    ghost ValidatedPeer = {
+        λ leaf_der intermediate_der leaf_public anchor leaf_validity entries.
+            (leaf_der, intermediate_der, leaf_public, anchor, leaf_validity, entries)
+    };
+}
+
+/// The error of a structural kind.
+fn kind(k: u8) -> ValidationError
+    ensures { result ≡ specs.kind k }
+{
+    if k == 1 {
+        ValidationError::Malformed
+    } else if k == 2 {
+        ValidationError::Algorithm
+    } else if k == 3 {
+        ValidationError::Extensions
+    } else if k == 4 {
+        ValidationError::CaConstraints
+    } else if k == 5 {
+        ValidationError::WrongAnchor
+    } else if k == 6 {
+        ValidationError::Linkage
+    } else if k == 7 {
+        ValidationError::Expired
+    } else {
+        ValidationError::WrongName
+    }
+}
+
+/// The 2,592 octets `s` as an ML-DSA-87 key.
+fn public87(s: &[u8]) -> Public87
+    requires { length s.now ≡ 2592 }
+    ensures { result ≡ s.now }
+{
+    let mut out = [0u8; 2592];
+    out.clone_from_slice(s);
+    Public87::from_bytes(out)
+}
+
+/// The 1,952 octets `s` as an ML-DSA-65 key.
+fn public65(s: &[u8]) -> Public65
+    requires { length s.now ≡ 1952 }
+    ensures { result ≡ s.now }
+{
+    let mut out = [0u8; 1952];
+    out.clone_from_slice(s);
+    Public65::from_bytes(out)
+}
+
+/// The 4,627 octets `s` as an ML-DSA-87 signature.
+fn sig87(s: &[u8]) -> Sig87
+    requires { length s.now ≡ 4627 }
+    ensures { result ≡ s.now }
+{
+    let mut out = [0u8; 4627];
+    out.clone_from_slice(s);
+    Sig87::from_bytes(out)
+}
+
+/// A copy of `s`.
+fn copy(s: &[u8]) -> Vec<u8>
+    ensures { result ≡ s.now }
+{
+    let mut v = Vec::new();
+    v.extend_from_slice(s);
+    v
+}
+
+/// Validates the server chain `[leaf, intermediate]` under `anchor` for the canonical name
+/// `expected` at `now` (I2 `validate_server`, docs/PLAN.md §5.3, W0-D2-1 framing).
+#[partial]
+pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u8>], expected: &[u8], now: u64)
+    -> Result<ValidatedPeer, ValidationError>
+    ensures id { log.new.id ≡ log.old.id }
+    ensures shape {
+        length chain.now ≢ 2 → (result ≡ Err types.ChainShape) × (log.new.entries ≡ log.old.entries)
+    }
+    ensures structural {
+        (k : ℕ) → length chain.now ≡ 2 → specs.check anchor.now chain.now expected.now now ≡ Some k
+        → (result ≡ Err (specs.kind k)) × (log.new.entries ≡ log.old.entries)
+    }
+    ensures signed {
+        length chain.now ≡ 2 → specs.check anchor.now chain.now expected.now now ≡ None
+        → specs.Framed anchor.now chain.now log.old.entries log.new.entries result st.LOG_LIMIT
+    }
+{
+    if chain.len() != 2 {
+        return Err(ValidationError::ChainShape);
+    }
+    let leaf_der: &[u8] = &chain[0];
+    let int_der: &[u8] = &chain[1];
+    let facts = match pki_decode::check_path(&anchor.subject, leaf_der, int_der, expected, now) {
+        Err(k) => return Err(kind(k)),
+        Ok(f) => f,
+    };
+    prove! { specs.Good anchor.now chain.now expected.now now facts };
+    let n = log.len();
+    if n >= LOG_LIMIT {
+        return Err(ValidationError::LogFull);
+    }
+    let s0 = sig87(&int_der[facts.int_sig_start..]);
+    let ok0 = sig::verify_tbs(log, &anchor.key, &int_der[facts.int_tbs_start..facts.int_tbs_end], &s0);
+    if !ok0 {
+        return Err(ValidationError::BadSignature);
+    }
+    if log.len() >= LOG_LIMIT {
+        return Err(ValidationError::LogFull);
+    }
+    let ik = public87(&facts.int_key);
+    let s1 = sig87(&leaf_der[facts.leaf_sig_start..]);
+    let ok1 = sig::verify_tbs(log, &ik, &leaf_der[facts.leaf_tbs_start..facts.leaf_tbs_end], &s1);
+    if !ok1 {
+        return Err(ValidationError::BadSignature);
+    }
+    let mut h = [0u8; 48];
+    sha2::sha384(&anchor.spki, &mut h);
+    Ok(ValidatedPeer {
+        leaf_der: copy(leaf_der),
+        intermediate_der: copy(int_der),
+        leaf_public: public65(&facts.leaf_key),
+        anchor: h,
+        leaf_validity: (facts.leaf_not_before, facts.leaf_not_after),
+        entries: (n, n + 1),
+    })
+}

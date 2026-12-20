@@ -66,28 +66,3 @@ tie-one d r p h ls =
     ( ap (λ x. x.0) le2 ∙ sym X.0 ∙ ap (λ x. encode_tbs x.0) q
     , ap (λ x. x.2) le2 ∙ ap (λ x. x.2) q )
 
--- A valid path's sizes: the leaf's key is ML-DSA-65's, the intermediate's ML-DSA-87's, and both
--- signatures ML-DSA-87's.
-cond-none : {A : Type 0} (b : Bool) (x : A) (o : Option A) → cond b (Some x) o ≡ None → (b ≡ false) × (o ≡ None)
-cond-none true x o h = absurd (some-ne-none x h)
-cond-none false x o h = (refl, h)
-
-algs-true : (l i : Tbs) → not (algs_ok l i) ≡ false → algs_ok l i ≡ true
-algs-true l i h = grind
-
-pub path-sizes : (a : Anchor) (leaf int e : List ℕ) (now : ℕ) (l r : Tbs × ℕ × List ℕ)
-    → path_check a leaf int e now ≡ None → decode_cert leaf ≡ Some l → decode_cert int ≡ Some r
-    → (length l.0.key ≡ 1952) × (length r.0.key ≡ 2592) × (length l.2 ≡ 4627) × (length r.2 ≡ 4627)
-unfolding algs_ok
-path-sizes a leaf int e now l r h dl dr =
-    let pc : path_check a leaf int e now ≡ models_check a l.0 r.0 e now = rw (dl, dr) refl in
-    let mc = cond-none (not (algs_ok l.0 r.0)) 2 _ (sym pc ∙ h) in
-    let al : algs_ok l.0 r.0 ≡ true = algs-true l.0 r.0 mc.0 in
-    let au : (eqb r.0.key_alg 87 && eqb r.0.sig_alg 87 && eqb l.0.key_alg 65 && eqb l.0.sig_alg 87) ≡ true = al in
-    let XL = decode_cert-exact leaf l dl in
-    let XR = decode_cert-exact int r dr in
-    let FL = wf-facts l.0 XL.1 in
-    let FR = wf-facts r.0 XR.1 in
-    let kl : key_ok l.0.key_alg l.0.key ≡ true = FL.6 in
-    let kr : key_ok r.0.key_alg r.0.key ≡ true = FR.6 in
-    grind (au, kl, kr, XL.2, XL.3, XR.2, XR.3)

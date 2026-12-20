@@ -1,0 +1,96 @@
+-- The vocabulary of validate_server's contract (docs/PLAN.md §5.3; docs/REVIEWS.md W0-D2-1).
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, Result, Ok, Err, [], cond, drop, eqb, false, leb, length, ltb, take, true, ℕ,
+    ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from native.List use get_or
+from Rattle.pki_spec.specs.X509 use Tbs, encode_tbs
+from Rattle.pki_decode.specs use PathView, anchor
+from Rattle.pki_spec.specs.Envelope use envelope
+from Rattle.pki_spec.specs.Decode use decode_cert
+from Rattle.pki_spec.specs.Path use Anchor, path_check
+from Rattle.rattle_http_shared.specs.Sig use Entry, entry
+from Rattle.rattle_http_shared.types use CertIssue, Verify
+from Rattle.pki_validate.types use
+    BadSignature, CaConstraints, ChainShape, Expired, Extensions, LogFull, Malformed, Algorithm,
+    Linkage, ValidationError, WrongAnchor, WrongName
+from Rattle.fips180.specs.Sha2 use sha384
+
+-- The certificate at position k of the chain (the empty list past its end).
+abbrev pub nth : List (List ℕ) → ℕ → List ℕ
+nth c k = get_or c k []
+
+-- A trust anchor: its subject Name, its ML-DSA-87 key and its SPKI TLV.
+-- The structural check of chain = [leaf, intermediate].
+abbrev pub check : List ℕ × List ℕ × List ℕ → List (List ℕ) → List ℕ → ℕ → Option ℕ
+check a c expected now = path_check (anchor a.0) (nth c 0) (nth c 1) expected now
+
+-- The error of a structural kind (Path.antt's numbering).
+abbrev pub kind : ℕ → ValidationError
+kind k =
+    cond (eqb k 1) Malformed (cond (eqb k 2) Algorithm (cond (eqb k 3) Extensions
+    (cond (eqb k 4) CaConstraints (cond (eqb k 5) WrongAnchor (cond (eqb k 6) Linkage
+    (cond (eqb k 7) Expired WrongName))))))
+
+-- A certificate's signed span (which is, octet for octet, its decoded TBS's encoding),
+-- signature and key, from the decoder (empty for a certificate that does not decode).
+abbrev pub tbs_span : List ℕ → List ℕ
+tbs_span d = elim (decode_cert d) [ None ↦ [] | Some r ↦ encode_tbs r.0 ]
+
+abbrev pub sig_of : List ℕ → List ℕ
+sig_of d = elim (decode_cert d) [ None ↦ [] | Some r ↦ r.2 ]
+
+abbrev pub key_of : List ℕ → List ℕ
+key_of d = elim (decode_cert d) [ None ↦ [] | Some r ↦ r.0.key ]
+
+abbrev pub validity_of : List ℕ → ℕ × ℕ
+validity_of d = elim (decode_cert d) [ None ↦ (0, 0) | Some r ↦ (r.0.not_before, r.0.not_after) ]
+
+-- e0: the intermediate's TBS under the anchor's key; e1: the leaf's TBS under the
+-- intermediate's key.
+abbrev pub e0 : List ℕ × List ℕ × List ℕ → List (List ℕ) → Bool → Entry
+e0 a c ok = entry Verify CertIssue a.1 (tbs_span (nth c 1)) (sig_of (nth c 1)) ok
+
+abbrev pub e1 : List (List ℕ) → Bool → Entry
+e1 c ok = entry Verify CertIssue (key_of (nth c 1)) (tbs_span (nth c 0)) (sig_of (nth c 0)) ok
+
+-- A validated peer: leaf DER, intermediate DER, the leaf's key, SHA-384 of the anchor's SPKI, the
+-- leaf's validity, and the indices of e0 and e1.
+abbrev pub Peer : Type 0
+Peer = List ℕ × List ℕ × List ℕ × List ℕ × (ℕ × ℕ) × (ℕ × ℕ)
+
+abbrev pub peer_ok : List ℕ × List ℕ × List ℕ → List (List ℕ) → ℕ → Peer → Type 0
+peer_ok a c n p =
+    (p.0 ≡ nth c 0) × (p.1 ≡ nth c 1) × (p.2 ≡ key_of (nth c 0)) × (p.3 ≡ sha384 a.2)
+    × (p.4 ≡ validity_of (nth c 0)) × (p.5 ≡ (n, n + 1))
+
+-- The log and the result after the structural checks passed (W0-D2-1): exactly one of these,
+-- by the slot count and the two verifications' results.
+abbrev pub Framed : List ℕ × List ℕ × List ℕ → List (List ℕ) → List Entry → List Entry
+    → Result Peer ValidationError → ℕ → Type 0
+Framed a c old new r limit =
+    ((limit ≤ length old) × (r ≡ Err LogFull) × (new ≡ old))
+    ⊎ ((length old < limit) × (r ≡ Err BadSignature) × (new ≡ old ++ [ e0 a c false ]))
+    ⊎ ((length old + 1 ≡ limit) × (r ≡ Err LogFull) × (new ≡ old ++ [ e0 a c true ]))
+    ⊎ ((length old + 2 ≤ limit) × (r ≡ Err BadSignature)
+        × (new ≡ old ++ [ e0 a c true, e1 c false ]))
+    ⊎ ((length old + 2 ≤ limit) × (new ≡ old ++ [ e0 a c true, e1 c true ])
+        × (p : Peer) × (r ≡ Ok p) × peer_ok a c (length old) p)
+
+-- What validate_server knows once the path profile passed, with f check_path's facts.
+abbrev pub Good : List ℕ × List ℕ × List ℕ → List (List ℕ) → List ℕ → ℕ → PathView → Type 0
+Good a c expected now f =
+    (check a c expected now ≡ None)
+    × (f.leaf_tbs_start ≤ f.leaf_tbs_end) × (f.leaf_tbs_end ≤ f.leaf_sig_start)
+    × (f.leaf_sig_start ≤ length (nth c 0))
+    × (f.int_tbs_start ≤ f.int_tbs_end) × (f.int_tbs_end ≤ f.int_sig_start)
+    × (f.int_sig_start ≤ length (nth c 1))
+    × (take (f.leaf_tbs_end - f.leaf_tbs_start) (drop f.leaf_tbs_start (nth c 0)) ≡ tbs_span (nth c 0))
+    × (drop f.leaf_sig_start (nth c 0) ≡ sig_of (nth c 0))
+    × (take (f.int_tbs_end - f.int_tbs_start) (drop f.int_tbs_start (nth c 1)) ≡ tbs_span (nth c 1))
+    × (drop f.int_sig_start (nth c 1) ≡ sig_of (nth c 1))
+    × (f.int_key ≡ key_of (nth c 1)) × (f.leaf_key ≡ key_of (nth c 0))
+    × ((f.leaf_not_before, f.leaf_not_after) ≡ validity_of (nth c 0))
+    × (length f.leaf_key ≡ 1952) × (length f.int_key ≡ 2592)
+    × (length (drop f.leaf_sig_start (nth c 0)) ≡ 4627) × (length (drop f.int_sig_start (nth c 1)) ≡ 4627)

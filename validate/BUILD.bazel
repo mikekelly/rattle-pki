@@ -1,0 +1,17 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Server path validation (docs/PLAN.md §5.3, I2 with W0-D2-1): the structural path profile of
+# //decode, then the two signatures through the shared crate's CryptoLog, with the exact log
+# suffix on every return path.
+rattle_library(
+    name = "pki_validate",
+    deps = [
+        "//decode:pki_decode",
+        "//spec:pki_spec",
+        "@rattle//library/std",
+        "@rattle_http_shared//rattle_http_shared",
+        "@rattle_sha2//fips180",
+        "@rattle_sha2//sha2",
+    ],
+    visibility = ["//visibility:public"],
+)
