@@ -50,6 +50,9 @@ def main():
     check(code == 1, "input that is not UTF-8: status 1")
     code, out = run(b"canonical example.test\ncanonical EXAMPLE.test\nfromwire EXAMPLE.test\n")
     check(code == 0 and out[:3] == ["valid", "invalid", "example.test"], "canonical and fromwire")
+    # One IssuerIds per process: a second `chain` in the same process cannot take the issuer ids.
+    code, out = run(b"chain 1797768000 0123456789abcdef example.test\nchain 1797768000 0123456789abcdef example.test\n")
+    check(code == 0 and len(out[0].split()) == 5 and out[1] == "invalid", "IssuerIds::take succeeds once per process: the second chain is invalid")
     print("%d failure(s)" % len(failures))
     return 1 if failures else 0
 

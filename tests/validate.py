@@ -232,6 +232,22 @@ def main():
     check(enrolled(resigned, leaf, leaf_key) == "notenrolled", "check_enrolled: another DER with the same key (re-signed): notenrolled")
     check(enrolled(leaf, leaf, boot_key) == "notenrolled", "check_enrolled: the right DER, another key: notenrolled")
     check(enrolled(bytes(bad), leaf, leaf_key) == "refused", "check_enrolled is reached only after validation succeeds")
+    # The validated peer's fields, against values computed here.
+    line = "peer %s %s %s example.test %d\n" % (root.hex(), leaf.hex(), inter.hex(), T0)
+    out = subprocess.run([DRIVER], input=line.encode(), capture_output=True).stdout.decode().split()
+    root_spki = elements(contents(elements(contents(root))[0]))[6]
+    check(out[:3] == ["entries", "00000", "00001"], "peer: entries (0, 1) in a fresh log")
+    check(out[3:6] == ["validity", "%016x" % (T0 - 60), "%016x" % (T0 + 86400)], "peer: the leaf's validity [t0 - 60, t0 + 86400]")
+    check(out[6:8] == ["identity", "example.test"], "peer: identity is the expected name")
+    check(out[8:10] == ["anchor", hashlib.sha384(root_spki).hexdigest()], "peer: anchor is SHA-384 of the root's SPKI (hashlib)")
+    # The validation refusal kinds, exactly, for the root as intermediate and the IP SAN.
+    check(validate(root, leaf, root) == "extensions", "the root presented as the intermediate: extensions (three extensions, not four)")
+    check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:san_i] + [ip_san] + c.ext_list[san_i + 1 :])), inter) == "extensions", "a SAN with an iPAddress: extensions")
+    # e0 failing at capacity: BadSignature with e0 appended.
+    bad_i = bytearray(inter)
+    bad_i[-1] ^= 1
+    line = "validatelog 200 %s %s %s example.test %d\n" % (root.hex(), leaf.hex(), bytes(bad_i).hex(), T0)
+    check(subprocess.run([DRIVER], input=line.encode(), capture_output=True).stdout.decode().strip() == "badsignature 00201", "200 before, bad intermediate signature: BadSignature at e0, only e0 appended")
     print("%d failure(s)" % len(failures))
     return 1 if failures else 0
 

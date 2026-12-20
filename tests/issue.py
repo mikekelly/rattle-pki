@@ -54,9 +54,9 @@ def main():
         return open(path(name), "rb").read()
 
     out = issue(csr("a.der", ["subjectAltName=critical,DNS:example.test"]))
-    check(len(out) == 3, "OpenSSL's CSR (fresh key) accepted; root, intermediate and leaf returned")
-    if len(out) == 3:
-        root, inter, leaf = (bytes.fromhex(x) for x in out)
+    check(len(out) == 5 and out[3] == "00002" and out[4] == "00001", "OpenSSL's CSR (fresh key) accepted; root, intermediate and leaf returned; the leaf at serial 2, its Sign entry at index 1 of the finalize's own log (after the CSR's Verify entry)")
+    if len(out) == 5:
+        root, inter, leaf = (bytes.fromhex(x) for x in out[:3])
         for n, der in (("root", root), ("int", inter), ("leaf", leaf)):
             open(path(n + ".pem"), "w").write(pem(der))
         v = openssl("verify", "-x509_strict", "-purpose", "sslserver", "-no-CApath", "-no-CAstore", "-CAfile", path("root.pem"), "-untrusted", path("int.pem"), "-attime", str(T0), "-verify_hostname", "example.test", path("leaf.pem"))
@@ -69,10 +69,10 @@ def main():
         check(openssl("x509", "-in", path("leaf.pem"), "-noout", "-serial").stdout.decode().strip() == "serial=02", "the leaf takes the intermediate's serial 2 (1 went to the bootstrap leaf)")
     # The request's criticality is not copied, and requests for more are refused.
     out = issue(csr("b.der", ["subjectAltName=DNS:example.test"]))
-    if len(out) == 3:
+    if len(out) == 5:
         open(path("leaf2.pem"), "w").write(pem(bytes.fromhex(out[2])))
         txt = openssl("x509", "-in", path("leaf2.pem"), "-noout", "-text").stdout.decode()
-    check(len(out) == 3 and "X509v3 Subject Alternative Name: critical" in txt, "a non-critical SAN request: issued with the profile's critical SAN")
+    check(len(out) == 5 and "X509v3 Subject Alternative Name: critical" in txt, "a non-critical SAN request: issued with the profile's critical SAN")
     check(issue(csr("c.der", ["subjectAltName=critical,DNS:example.test", "basicConstraints=critical,CA:TRUE"])) == ["badcsr"], "a CSR asking for CA:TRUE: refused")
     check(issue(csr("d.der", ["subjectAltName=critical,DNS:other.test"])) == ["badcsr"], "a CSR for another name: refused")
     print("%d failure(s)" % len(failures))

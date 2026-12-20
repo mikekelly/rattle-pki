@@ -32,10 +32,12 @@
 //!   the result and the log's final length (five digits).
 //! - `verifycsrlog FILL DER NAME`: `verify_csr` after FILL unrelated entries: the result and the
 //!   log's final length.
+//! - `peer ROOT LEAF INT NAME NOW`: the validated peer's entries, validity, identity and anchor.
 //! - `enrolled ROOT LEAF INT NAME NOW DER KEY`: `validate_server`, then
 //!   `pki_validate::check_enrolled` against DER and KEY: `enrolled`, `notenrolled` or `refused`.
 //! - `issue CSR T0 RUN DNS`: once per process, the fixture bootstrap and the CA side of a
-//!   finalize for CSR (see `answer_issue`): root, intermediate and issued leaf DERs, or `badcsr`.
+//!   finalize for CSR (see `answer_issue`): root, intermediate and issued leaf DERs, the leaf's
+//!   serial and its signing entry's index (from `IssuedCertificate`), or `badcsr`.
 //! - `verifycsr DER NAME KEYS`: `pki_csr::verify_csr` with prohibited keys KEYS (hex,
 //!   comma-separated, or `-`): `valid` or the refusal's name.
 //! - `chain T0 RUN DNS`: once per process, a fixture bootstrap and enrollment through I1 (see
@@ -197,20 +199,12 @@ fn decimal(text: &[u8]) -> Option<u64> {
     Some(n)
 }
 
-/// A run-id: exactly 16 lower-case hex characters.
+/// A run-id: exactly 16 lower-case hex characters, through `pki_x509::issue::run_id`.
 fn run_id(text: &[u8]) -> Option<[u8; 16]> {
-    if text.len() != 16 {
-        return None;
+    match pki_x509::issue::run_id(text) {
+        Some(r) => Some(r.bytes()),
+        None => None,
     }
-    let mut out = [0u8; 16];
-    for i in 0usize..16 {
-        let c = text[i];
-        if !((c >= b'0' && c <= b'9') || (c >= b'a' && c <= b'f')) {
-            return None;
-        }
-        out[i] = c;
-    }
-    Some(out)
 }
 
 /// Exactly N octets, or None.
@@ -589,8 +583,11 @@ fn answer_issue(log_ids: &mut LogIds, f1: &[u8], f2: &[u8], f3: &[u8], f4: &[u8]
     let mut line: Vec<u8> = Vec::new();
     push_hex(&mut line, root_cert.der());
     push_hex(&mut line, int_cert.der());
-    let h = text::hex_line(leaf_cert.der());
-    line.extend_from_slice(h.as_slice());
+    push_hex(&mut line, leaf_cert.der());
+    line.extend_from_slice(decimal_text(leaf_cert.prepared().serial() as usize).as_slice());
+    line.push(b' ');
+    line.extend_from_slice(decimal_text(leaf_cert.sig_entry()).as_slice());
+    line.push(b'\n');
     Some(line)
 }
 
@@ -748,6 +745,52 @@ fn answer_verifycsrlog(log_ids: &mut LogIds, f1: &[u8], f2: &[u8], f3: &[u8]) ->
     Some(line)
 }
 
+/// `peer ROOT LEAF INT NAME NOW`: `validate_server` as in `validate`; on `Ok p`, the peer's fields:
+/// `entries E0 E1`, `validity NB NA`, `identity NAME`, `anchor HEX` (SHA-384 of the root's SPKI);
+/// otherwise `refused`.
+#[partial]
+fn answer_peer(log_ids: &mut LogIds, f: &[Vec<u8>]) -> Option<Vec<u8>> {
+    if f.len() != 6 {
+        return None;
+    }
+    let root = match text::unhex_up_to(f[1].as_slice(), 32768) { Some(b) => b, None => return None };
+    let leaf = match text::unhex_up_to(f[2].as_slice(), 32768) { Some(b) => b, None => return None };
+    let int = match text::unhex_up_to(f[3].as_slice(), 32768) { Some(b) => b, None => return None };
+    let now = match decimal(f[5].as_slice()) { Some(v) => v, None => return None };
+    let mut line: Vec<u8> = Vec::new();
+    let anchor = match pki_validate::anchor_from_root(root.as_slice()) {
+        Some(a) => a,
+        None => {
+            line.extend_from_slice(b"badroot\n");
+            return Some(line);
+        }
+    };
+    let mut chain: Vec<Vec<u8>> = Vec::new();
+    chain.push(leaf);
+    chain.push(int);
+    let mut log = sig::new_log(log_ids);
+    match pki_validate::validate_server(&mut log, &anchor, chain.as_slice(), f[4].as_slice(), now) {
+        Ok(p) => {
+            let (e0, e1) = p.entries();
+            let (nb, na) = p.leaf_validity();
+            line.extend_from_slice(b"entries ");
+            line.extend_from_slice(decimal_text(e0).as_slice());
+            line.push(b' ');
+            line.extend_from_slice(decimal_text(e1).as_slice());
+            line.extend_from_slice(b" validity ");
+            push_hex(&mut line, &be64(nb));
+            push_hex(&mut line, &be64(na));
+            line.extend_from_slice(b"identity ");
+            line.extend_from_slice(p.identity());
+            line.extend_from_slice(b" anchor ");
+            let h = text::hex_line(p.anchor());
+            line.extend_from_slice(h.as_slice());
+        }
+        Err(_) => line.extend_from_slice(b"refused\n"),
+    }
+    Some(line)
+}
+
 /// `enrolled ROOT LEAF INT NAME NOW DER KEY`: `validate_server` as in `validate`, then, on `Ok p`,
 /// `pki_validate::check_enrolled(&p, DER, KEY)` (KEY: 1,952 octets): `enrolled` or `notenrolled`,
 /// or the validation refusal as `refused`.
@@ -867,6 +910,9 @@ fn answer(log_ids: &mut LogIds, line: &[u8]) -> Option<Vec<u8>> {
     }
     if fields.len() == 7 && text::same(fields[0].as_slice(), b"validatelog") {
         return answer_validatelog(log_ids, fields.as_slice());
+    }
+    if fields.len() == 6 && text::same(fields[0].as_slice(), b"peer") {
+        return answer_peer(log_ids, fields.as_slice());
     }
     if fields.len() == 8 && text::same(fields[0].as_slice(), b"enrolled") {
         return answer_enrolled(log_ids, fields.as_slice());
