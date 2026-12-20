@@ -1,0 +1,29 @@
+rattle-pki
+Copyright (c) 2026 Mike Kelly. MIT License: LICENSE
+
+It builds on rattle-sha2 (SHA-384), rattle-mldsa and rattle-sha3 (through rattle-http's shared
+crate), which Bazel fetches, and on rattle-http/shared (local); their own NOTICE files list their
+sources and licences. It includes material from the following projects, under their own
+licences.
+
+Rattle
+  https://github.com/anthropics/rattle, commit 3237c1496bb7566637d2bacf51c67d8c984d4e56
+  Copyright 2026 Anthropic PBC. Apache License 2.0: third_party/rattle/LICENSE.txt, with
+  Rattle's NOTICE in third_party/rattle/NOTICE.txt
+  - MODULE.bazel repeats, modified, the Rust toolchain settings of rattle/MODULE.bazel.
+  - .bazelrc repeats some settings of rattle/.bazelrc.
+
+rattle-p384 (MIT, Copyright (c) 2026 Mike Kelly)
+  - cli/src/main.rt takes its `text` module, `invalid` and its serving loop from rattle-p384's
+    cli/src/main.rt (which takes them from rattle-mlkem's driver). The decode-by-re-encoding
+    technique follows rattle-p384's p384/src/der.rt; no text is copied.
+
+No donor source (Verilith, rattle-x509, RustCrypto formats, rcgen) is copied or ported: they
+were read as references only (rattle-http MANIFEST.md). Verilith's x509 exact-parser property
+(`crates/x509/README.md:121–148`, MIT OR Apache-2.0) is the semantic target of the decoder;
+the twin and code are written here from X.690 and RFC 5280.
+
+Standards
+  The twins and docs cite X.690 (ITU-T), RFC 5280, RFC 2986, RFC 2985, RFC 9881, RFC 7093,
+  RFC 9525 and RFC 1034 (Copyright (c) IETF Trust and the persons identified as the document
+  authors), paraphrasing them with short quotations.
