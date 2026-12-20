@@ -2,13 +2,13 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.pki_api.crate.needs use build_csr-returns-clause-built-goal, issue_by_root-assemble-requires-clause-signed-goal, issue_by_intermediate-assemble-requires-clause-signed-goal
-from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back
 from std.List use append-nil, append_assoc
 from RattleGenerated.Prelude use inl, inr, List, Some, length, ℕ, ◌≡◌, ◌++◌, ◌∷◌, []
 from native.List use get_elem?
 
-pub ruleset default_tactic = (auto, append-nil, append_assoc)
+pub ruleset default_tactic = (with_lists, append-nil, append_assoc)
 
 -- The entry a wrapper appends is at the index that was the log's length.
 pub logged-last : {E : Type 0} (xs : List E) (e : E) (i : ℕ) → i ≡ length xs → get_elem? (xs ++ (e ∷ [])) i ≡ Some e
