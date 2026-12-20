@@ -21,12 +21,23 @@
 //! - `cert ALG TBS SIG`: the Certificate (`pki_x509::encode_cert`).
 //! - `cri KEY65 CRIT DNS`: a CSR's CertificationRequestInfo, CRIT 0 or 1 (`pki_x509::encode_cri`).
 //! - `csr CRI SIG`: the CertificationRequest (`pki_x509::encode_csr`).
+//! - `split DER`: `A B ALG C` in decimal, where DER[A..B] is the signed span (the first
+//!   SEQUENCE, whole), ALG is 65 or 87 and DER[C..] is the signature; or `invalid`
+//!   (`pki_span::split`).
+//! - `chain T0 RUN DNS`: once per process, a fixture bootstrap and enrollment through I1 (see
+//!   `answer_chain`): the root, intermediate, `cat.test` leaf, DNS leaf and CSR DERs in hex.
+//! - `canonical NAME`: `valid` or `invalid` (`pki_dns::canonical`); `fromwire NAME`: the name
+//!   lower-cased if that is canonical, else `invalid` (`pki_dns::from_wire`).
 //! A request whose values are outside a function's precondition (a time from 2050, a key of the
 //! wrong length, a serial of 0, …) is answered `invalid` without a call. At a malformed line the
 //! driver stops with exit status 2; an input or output error gives status 1.
 
 #![targets("x86_64-linux")]
 #![total]
+
+use pki_x509::issue::{int_info, prepare_intermediate, prepare_leaf_tbs, prepare_root, root_info, IssuerIds};
+use rattle_http_shared::keys::{Entropy, FixtureEntropy};
+use rattle_http_shared::sig::{self, LogIds};
 
 /// Reading and writing the protocol's text. None of it makes a system call.
 mod text {
@@ -351,7 +362,149 @@ fn answer_csr(f1: &[u8], f2: &[u8]) -> Option<Vec<u8>> {
     Some(text::hex_line(pki_x509::encode_csr(cri.as_slice(), sig.as_slice()).as_slice()))
 }
 
+/// The last five decimal digits of `n`, with leading zeros (offsets here are below 16,385).
+fn decimal_text(n: usize) -> Vec<u8> {
+    let m: usize = n % 100000;
+    let mut out: Vec<u8> = Vec::new();
+    out.push(b'0' + (m / 10000 % 10) as u8);
+    out.push(b'0' + (m / 1000 % 10) as u8);
+    out.push(b'0' + (m / 100 % 10) as u8);
+    out.push(b'0' + (m / 10 % 10) as u8);
+    out.push(b'0' + (m % 10) as u8);
+    out
+}
+
+/// `split DER`: the offsets of the signed span, the algorithm and the signature's start, or
+/// `invalid` (`pki_span::split`).
+fn answer_split(f1: &[u8]) -> Option<Vec<u8>> {
+    let der = match text::unhex_up_to(f1, 32768) {
+        Some(b) => b,
+        None => return None,
+    };
+    match pki_span::split(der.as_slice()) {
+        Some((a, b, alg, c)) => {
+            let mut line: Vec<u8> = Vec::new();
+            line.extend_from_slice(decimal_text(a).as_slice());
+            line.push(b' ');
+            line.extend_from_slice(decimal_text(b).as_slice());
+            line.push(b' ');
+            line.extend_from_slice(decimal_text(alg as usize).as_slice());
+            line.push(b' ');
+            line.extend_from_slice(decimal_text(c).as_slice());
+            line.push(b'\n');
+            Some(line)
+        }
+        None => Some(invalid()),
+    }
+}
+
+/// `canonical NAME` and `fromwire NAME` (`pki_dns`): `valid`/`invalid`, and the name's
+/// lower-case form or `invalid`.
+fn answer_dns(canonical: bool, f1: &[u8]) -> Option<Vec<u8>> {
+    if canonical {
+        let mut line: Vec<u8> = Vec::new();
+        if pki_dns::canonical(f1) {
+            line.extend_from_slice(b"valid\n");
+        } else {
+            line.extend_from_slice(b"invalid\n");
+        }
+        return Some(line);
+    }
+    match pki_dns::from_wire(f1) {
+        Some(n) => {
+            let mut line: Vec<u8> = Vec::new();
+            line.extend_from_slice(n.as_slice());
+            line.push(b'\n');
+            Some(line)
+        }
+        None => Some(invalid()),
+    }
+}
+
+/// Appends `bytes` in hex and a space.
+fn push_hex(line: &mut Vec<u8>, bytes: &[u8]) {
+    let h = text::hex_line(bytes);
+    let n = h.len();
+    if n > 0 {
+        line.extend_from_slice(h.split_at(n - 1).0);
+    }
+    line.push(b' ');
+}
+
+/// `chain T0 RUN DNS`: in this one process (once), a whole bootstrap and one enrollment with
+/// fixture entropy: the root (ML-DSA-87), intermediate (ML-DSA-87), the `cat.test` bootstrap
+/// leaf (serial 1) and the DNS leaf (serial 2, ML-DSA-65), each prepared by `pki_x509`, signed
+/// through the shared crate's `sign_tbs_root`/`sign_tbs_intermediate` and assembled by
+/// `pki_api::assemble`; and the DNS leaf key's CSR from `pki_api::build_csr`. Keys come from
+/// `FixtureEntropy` named "rattle-pki fixture root", "… int", "… leaf", "… boot"; signing
+/// randomness from "rattle-pki fixture rnd". Prints the five DERs in hex, space-separated, or
+/// `invalid`.
+#[partial]
+fn answer_chain(f1: &[u8], f2: &[u8], f3: &[u8]) -> Option<Vec<u8>> {
+    let t0 = match decimal(f1) { Some(v) => v, None => return None };
+    let run = match run_id(f2) { Some(r) => r, None => return None };
+    let dns = f3;
+    if dns.len() > 253 || t0 < 60 || t0 >= 2524521600u64 {
+        return Some(invalid());
+    }
+    let mut log_ids = match LogIds::take() { Some(i) => i, None => return Some(invalid()) };
+    let mut issuer_ids = match IssuerIds::take() { Some(i) => i, None => return Some(invalid()) };
+    let mut log = sig::new_log(&mut log_ids);
+    let mut e_root = FixtureEntropy::new(b"rattle-pki fixture root");
+    let mut e_int = FixtureEntropy::new(b"rattle-pki fixture int");
+    let mut e_leaf = FixtureEntropy::new(b"rattle-pki fixture leaf");
+    let mut e_boot = FixtureEntropy::new(b"rattle-pki fixture boot");
+    let mut e_rnd = FixtureEntropy::new(b"rattle-pki fixture rnd");
+    let root_key = match sig::generate_root(&mut log, &mut e_root) { Some(k) => k, None => return Some(invalid()) };
+    let int_key = match sig::generate_intermediate(&mut log, &mut e_int) { Some(k) => k, None => return Some(invalid()) };
+    let leaf_key = match sig::generate_tls_leaf(&mut log, &mut e_leaf) { Some(k) => k, None => return Some(invalid()) };
+    let boot_key = match sig::generate_tls_leaf(&mut log, &mut e_boot) { Some(k) => k, None => return Some(invalid()) };
+    let root_pub: [u8; 2592] = root_key.public_key().to_bytes();
+    let int_pub: [u8; 2592] = int_key.public_key().to_bytes();
+    let leaf_pub: [u8; 1952] = leaf_key.public_key().to_bytes();
+    let boot_pub: [u8; 1952] = boot_key.public_key().to_bytes();
+    let mut root_serials = match issuer_ids.issuer() { Some(c) => c, None => return Some(invalid()) };
+    let mut int_serials = match issuer_ids.issuer() { Some(c) => c, None => return Some(invalid()) };
+    let root_id = root_serials.issuer();
+    let int_id = int_serials.issuer();
+    // The root: serial 1 of its own domain, self-signed.
+    let s1 = match root_serials.take() { Some(a) => a, None => return Some(invalid()) };
+    let p_root = match prepare_root(&run, s1, t0, &root_pub) { Ok(p) => p, Err(_) => return Some(invalid()) };
+    let rinfo = root_info(root_id, &run, t0, &root_pub);
+    let rnd1 = match e_rnd.draw() { Some(r) => r, None => return Some(invalid()) };
+    let root_cert = match pki_api::issue_by_root(&mut log, &root_key, p_root, root_id, rnd1) { Ok(c) => c, Err(_) => return Some(invalid()) };
+    // The intermediate: serial 2 of the root's domain.
+    let s2 = match root_serials.take() { Some(a) => a, None => return Some(invalid()) };
+    let p_int = match prepare_intermediate(&rinfo, &run, s2, t0, &int_pub) { Ok(p) => p, Err(_) => return Some(invalid()) };
+    let iinfo = int_info(int_id, &run, &rinfo, t0, &int_pub);
+    let rnd2 = match e_rnd.draw() { Some(r) => r, None => return Some(invalid()) };
+    let int_cert = match pki_api::issue_by_root(&mut log, &root_key, p_int, root_id, rnd2) { Ok(c) => c, Err(_) => return Some(invalid()) };
+    // The bootstrap leaf for cat.test: serial 1 of the intermediate's domain.
+    let cat: [u8; 8] = [99u8, 97u8, 116u8, 46u8, 116u8, 101u8, 115u8, 116u8];
+    let s3 = match int_serials.take() { Some(a) => a, None => return Some(invalid()) };
+    let p_boot = match prepare_leaf_tbs(&iinfo, s3, t0, &boot_pub, &cat) { Ok(p) => p, Err(_) => return Some(invalid()) };
+    let rnd3 = match e_rnd.draw() { Some(r) => r, None => return Some(invalid()) };
+    let boot_cert = match pki_api::issue_by_intermediate(&mut log, &int_key, p_boot, int_id, rnd3) { Ok(c) => c, Err(_) => return Some(invalid()) };
+    // The enrolled leaf for DNS: serial 2 of the intermediate's domain.
+    let s4 = match int_serials.take() { Some(a) => a, None => return Some(invalid()) };
+    let p_leaf = match prepare_leaf_tbs(&iinfo, s4, t0, &leaf_pub, dns) { Ok(p) => p, Err(_) => return Some(invalid()) };
+    let rnd4 = match e_rnd.draw() { Some(r) => r, None => return Some(invalid()) };
+    let leaf_cert = match pki_api::issue_by_intermediate(&mut log, &int_key, p_leaf, int_id, rnd4) { Ok(c) => c, Err(_) => return Some(invalid()) };
+    // The DNS leaf key's CSR.
+    let rnd5 = match e_rnd.draw() { Some(r) => r, None => return Some(invalid()) };
+    let csr = match pki_api::build_csr(&mut log, &leaf_key, dns, rnd5) { Ok(d) => d, Err(_) => return Some(invalid()) };
+    let mut line: Vec<u8> = Vec::new();
+    push_hex(&mut line, root_cert.der());
+    push_hex(&mut line, int_cert.der());
+    push_hex(&mut line, boot_cert.der());
+    push_hex(&mut line, leaf_cert.der());
+    let h = text::hex_line(csr.as_slice());
+    line.extend_from_slice(h.as_slice());
+    Some(line)
+}
+
 /// The line to print for one line of input, or None if it is malformed.
+#[partial]
 fn answer(line: &[u8]) -> Option<Vec<u8>> {
     let mut text = line;
     if !text.is_empty() && text[text.len() - 1] == b'\n' {
@@ -390,6 +543,18 @@ fn answer(line: &[u8]) -> Option<Vec<u8>> {
     }
     if fields.len() == 4 && text::same(fields[0].as_slice(), b"cri") {
         return answer_cri(fields[1].as_slice(), fields[2].as_slice(), fields[3].as_slice());
+    }
+    if fields.len() == 4 && text::same(fields[0].as_slice(), b"chain") {
+        return answer_chain(fields[1].as_slice(), fields[2].as_slice(), fields[3].as_slice());
+    }
+    if fields.len() == 2 && text::same(fields[0].as_slice(), b"split") {
+        return answer_split(fields[1].as_slice());
+    }
+    if fields.len() == 2 && text::same(fields[0].as_slice(), b"canonical") {
+        return answer_dns(true, fields[1].as_slice());
+    }
+    if fields.len() == 2 && text::same(fields[0].as_slice(), b"fromwire") {
+        return answer_dns(false, fields[1].as_slice());
     }
     if fields.len() == 3 && text::same(fields[0].as_slice(), b"csr") {
         return answer_csr(fields[1].as_slice(), fields[2].as_slice());

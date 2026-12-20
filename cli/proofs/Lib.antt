@@ -3,5 +3,6 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use with_elements
 from native.Bits use bit_laws
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back
 
-pub ruleset default_tactic = (with_elements, bit_laws)
+pub ruleset default_tactic = (with_elements, bit_laws, at_back)

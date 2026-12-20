@@ -23,6 +23,31 @@ git_override(
     remote = "https://github.com/mikekelly/rattle-sha2.git",
 )
 
+# The shared crate (rattle-http/shared: role-typed ML-DSA keys, the CryptoLog and its signing
+# and verification wrappers, INTERFACES.md I0/I1), unpublished, at the committed revision that
+# passed the I1 demonstrator gate (rattle-http e8a359b; WORKSTREAMS.md F-I1-GATE).
+bazel_dep(name = "rattle_http_shared")
+local_path_override(
+    module_name = "rattle_http_shared",
+    path = "../rattle-http/shared",
+)
+
+# The shared crate's dependencies, restated at the root with the programme pin set: the root's
+# overrides decide the graph (CONVENTIONS.md "Pin set").
+bazel_dep(name = "rattle_mldsa")
+git_override(
+    module_name = "rattle_mldsa",
+    commit = "f36032f396461e2c6e6f765230f46ea36685694d",
+    remote = "https://github.com/mikekelly/rattle-mldsa.git",
+)
+
+bazel_dep(name = "rattle_sha3")
+git_override(
+    module_name = "rattle_sha3",
+    commit = "74185faa48d67e42f3b32d1404e2fdb7fa183626",
+    remote = "https://github.com/mikekelly/rattle-sha3.git",
+)
+
 bazel_dep(name = "rules_rust", version = "0.74.0")
 
 # rules_rust reads only the root module's toolchain settings, so this repeats Rattle's

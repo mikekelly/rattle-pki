@@ -1,0 +1,150 @@
+//! I2 over I1 (rattle-http INTERFACES.md I2; docs/PLAN.md §5): certificate assembly after the
+//! issuer key's signing entry, CSR building through `sign_csr`, and the enrollment check. Every
+//! signature is made or checked through the shared crate's `CryptoLog` wrappers; nothing here
+//! links `rattle_mldsa` or makes an entry.
+//!
+//! - `assemble`: the Certificate of a prepared TBS and the issuer's signature, whose `ok` Sign
+//!   entry over exactly that TBS, under the issuer's key, the caller must hold (I2's `requires`).
+//! - `build_csr`: the CSR of a TLS leaf key for one DNS name, self-signed through `sign_csr`.
+
+#![targets("x86_64-linux")]
+
+use core::marker::Model;
+use pki_x509::issue::PreparedCertificate;
+use rattle_http_shared::keys::{IntermediateKey, Public87, RootKey, Rnd32, Sig87, TlsLeafKey};
+use rattle_http_shared::sig::{self, CryptoLog};
+use rattle_http_shared::SignError;
+
+ghost { use Rattle.rattle_http_shared.specs.Sig as s };
+ghost { use Rattle.rattle_http_shared.specs.Msg as msg };
+ghost { use Rattle.pki_spec.specs.X509 as x };
+ghost { use Rattle.pki_spec.specs.Csr as csr };
+ghost { from native.List use get_elem? };
+ghost { use Rattle.rattle_http_shared.types as st };
+
+/// An issued certificate: its DER, the TBS it was assembled from, its issuer's id and serial,
+/// and the index of the issuer's signing entry.
+#[derive(Drop)]
+pub struct IssuedCertificate {
+    der: Vec<u8>,
+    tbs: Vec<u8>,
+    issuer: u64,
+    serial: u64,
+    sig_entry: usize,
+}
+
+impl Model for IssuedCertificate {
+    ghost Value = { List ℕ × List ℕ × ℕ × ℕ × ℕ };
+    ghost IssuedCertificate = { λ der tbs issuer serial sig_entry. (der, tbs, issuer, serial, sig_entry) };
+}
+
+impl IssuedCertificate {
+    /// The certificate's DER.
+    pub fn der(&self) -> &[u8]
+        ensures { result.now ≡ self.now.0 }
+    {
+        self.der.as_slice()
+    }
+}
+
+/// The Certificate of the prepared TBS `p` and the ML-DSA-87 signature `sig`. The caller holds
+/// the issuer's signing entry for exactly that TBS: `log[sig_entry]` is an `ok` Sign/CertIssue
+/// entry under `issuer_public` over `p`'s TBS with signature `sig`, and `p` was prepared under
+/// that issuer (I2). Assembly never refuses.
+pub fn assemble(log: &CryptoLog, p: PreparedCertificate, sig: &Sig87, sig_entry: usize, issuer_public: &Public87, issuer: u64) -> IssuedCertificate
+    requires signed { get_elem? log.now.entries sig_entry ≡ Some (s.entry st.Sign st.CertIssue issuer_public.now (msg.tbs p.0) sig.now true) }
+    requires same_issuer { p.1 ≡ issuer }
+    ensures { result ≡ (x.encode_cert p.0 87 sig.now, p.0, p.1, p.2, sig_entry) }
+{
+    let bytes: [u8; 4627] = sig.to_bytes();
+    let der: Vec<u8> = pki_x509::encode_cert(p.tbs(), 87u8, &bytes);
+    let mut tbs: Vec<u8> = Vec::new();
+    tbs.extend_from_slice(p.tbs());
+    IssuedCertificate { der: der, tbs: tbs, issuer: p.issuer(), serial: p.serial(), sig_entry: sig_entry }
+}
+
+/// Why `build_csr` made no CSR.
+#[derive(Clone, Copy, Drop)]
+pub enum BuildError {
+    /// The name is longer than 253 octets (no canonical DNS name is).
+    Name,
+    /// `sign_csr` refused: its entry (or, for `LogFull`, none) is in the log.
+    Signing(SignError),
+}
+
+/// The CSR of the TLS leaf key `k` for the one DNS name `dns`, with a critical subjectAltName,
+/// self-signed through `sign_csr` with the randomness `rnd` (I2 `build_csr`): exactly
+/// `encode_csr (encode_cri k true dns) t` for the signature `t` of the one `ok` Sign entry that
+/// the call appended, over exactly that CRI.
+#[partial]
+pub fn build_csr(log: &mut CryptoLog, k: &TlsLeafKey, dns: &[u8], rnd: Rnd32) -> Result<Vec<u8>, BuildError>
+    ensures id { log.new.id ≡ log.old.id }
+    ensures built {
+        (d : List ℕ) → result ≡ Ok d →
+        (t : List ℕ) × (d ≡ csr.encode_csr (csr.encode_cri k.now true dns.now) t)
+        × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CsrSelf k.now (msg.csr_self (csr.encode_cri k.now true dns.now)) t true ])
+    }
+    ensures name { result ≡ Err types.BuildError.Name → (253 < length dns.now) × (log.new.entries ≡ log.old.entries) }
+{
+    if dns.len() > 253 {
+        return Err(BuildError::Name);
+    }
+    let public: [u8; 1952] = k.public_key().to_bytes();
+    let cri: Vec<u8> = pki_x509::encode_cri(&public, true, dns);
+    match sig::sign_csr(log, k, cri.as_slice(), rnd) {
+        Ok(signature) => {
+            let bytes: [u8; 3309] = signature.to_bytes();
+            Ok(pki_x509::encode_csr(cri.as_slice(), &bytes))
+        }
+        Err(e) => Err(BuildError::Signing(e)),
+    }
+}
+
+/// The root key's signature of the prepared TBS `p` through `sign_tbs_root`, and the certificate
+/// assembled from it (the root's self-certificate and the intermediate; I2 `bootstrap`, B's half
+/// of it). The log gains exactly the one Sign entry, whose index the certificate records.
+#[partial]
+pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, issuer: u64, rnd: Rnd32) -> Result<IssuedCertificate, SignError>
+    requires same_issuer { p.1 ≡ issuer }
+    ensures id { log.new.id ≡ log.old.id }
+    ensures issued {
+        (c : List ℕ × List ℕ × ℕ × ℕ × ℕ) → result ≡ Ok c →
+        (t : List ℕ) × (c ≡ (x.encode_cert p.0 87 t, p.0, p.1, p.2, length log.old.entries))
+        × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) t true ])
+    }
+{
+    let at: usize = log.len();
+    match sig::sign_tbs_root(log, k, p.tbs(), rnd) {
+        Ok(signature) => Ok(assemble(log, p, &signature, at, &k.public_key(), issuer)),
+        Err(e) => Err(e),
+    }
+}
+
+/// The intermediate key's signature of the prepared leaf TBS `p` through
+/// `sign_tbs_intermediate`, and the certificate assembled from it (the bootstrap leaf, and every
+/// ACME leaf: what F's signer does with a `SignAuthorization`). The log gains exactly the one
+/// Sign entry, whose index the certificate records.
+#[partial]
+pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: PreparedCertificate, issuer: u64, rnd: Rnd32) -> Result<IssuedCertificate, SignError>
+    requires same_issuer { p.1 ≡ issuer }
+    ensures id { log.new.id ≡ log.old.id }
+    ensures issued {
+        (c : List ℕ × List ℕ × ℕ × ℕ × ℕ) → result ≡ Ok c →
+        (t : List ℕ) × (c ≡ (x.encode_cert p.0 87 t, p.0, p.1, p.2, length log.old.entries))
+        × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) t true ])
+    }
+{
+    let at: usize = log.len();
+    match sig::sign_tbs_intermediate(log, k, p.tbs(), rnd) {
+        Ok(signature) => Ok(assemble(log, p, &signature, at, &k.public_key(), issuer)),
+        Err(e) => Err(e),
+    }
+}
+
+/// Whether `leaf_der` and `leaf_public` are exactly the expected leaf DER and ML-DSA-65 key (I2
+/// `check_enrolled`, on the two fields of a `ValidatedPeer` that it reads).
+pub fn check_enrolled(leaf_der: &[u8], leaf_public: &[u8], expected_der: &[u8], expected_public: &[u8]) -> bool
+    ensures { (result ≡ true) ↔ ((leaf_der.now ≡ expected_der.now) × (leaf_public.now ≡ expected_public.now)) }
+{
+    leaf_der == expected_der && leaf_public == expected_public
+}

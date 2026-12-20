@@ -1,0 +1,17 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# I2 (rattle-http INTERFACES.md) over I1: CSR building and verification, assembly, path
+# validation and enrollment checks, with every signature made or checked through the shared
+# crate's CryptoLog wrappers, and every decision proved against the log entry that decided it.
+rattle_library(
+    name = "pki_api",
+    deps = [
+        "//der:pki_der",
+        "//spec:pki_spec",
+        "//span:pki_span",
+        "//x509:pki_x509",
+        "@rattle//library/std",
+        "@rattle_http_shared//rattle_http_shared",
+    ],
+    visibility = ["//visibility:public"],
+)

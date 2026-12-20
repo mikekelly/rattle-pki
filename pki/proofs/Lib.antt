@@ -1,0 +1,37 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.pki_api.crate.needs use build_csr-returns-clause-built-goal, issue_by_root-assemble-requires-clause-signed-goal, issue_by_intermediate-assemble-requires-clause-signed-goal
+from Rattle.core.specs.Lemmas.Auto use auto, with_lists
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back
+from std.List use append-nil, append_assoc
+from RattleGenerated.Prelude use inl, inr, List, Some, length, ℕ, ◌≡◌, ◌++◌, ◌∷◌, []
+from native.List use get_elem?
+
+pub ruleset default_tactic = (with_lists, append-nil, append_assoc)
+
+-- The entry a wrapper appends is at the index that was the log's length.
+pub logged-last : {E : Type 0} (xs : List E) (e : E) (i : ℕ) → i ≡ length xs → get_elem? (xs ++ (e ∷ [])) i ≡ Some e
+logged-last xs e i h = at_back xs (e ∷ []) i 0 (omega only (h))
+
+pub build_csr-returns-clause-built {𝓁} : build_csr-returns-clause-built-goal {𝓁}
+build_csr-returns-clause-built known = λ d h.
+    elim known.match-sign_csr.branch [
+      inl way ↦
+        let t = way.in-Ok.field-0 in
+        let logged = (known.sign_csr.ensures.signed t way.in-Ok.is).1 in
+        (t,
+         cc only (h, way.value-is, way.encode_csr.ensures.value, way.to_bytes-bytes.ensures.value, way.as_slice-in-Ok.ensures.value, known.encode_cri-cri.ensures.value, known.to_bytes-public.ensures.value, known.public_key.ensures.value),
+         cc only (logged, known.as_slice.ensures.value, known.encode_cri-cri.ensures.value, known.to_bytes-public.ensures.value, known.public_key.ensures.value))
+    | inr way ↦ absurd (cc only (h, way.value-is))
+    ]
+
+pub issue_by_root-assemble-requires-clause-signed {𝓁} : issue_by_root-assemble-requires-clause-signed-goal {𝓁}
+issue_by_root-assemble-requires-clause-signed known =
+    let logged = (known.sign_tbs_root.ensures.signed known.in-Ok.field-0 known.in-Ok.is).1 in
+    rw (logged, known.public_key.ensures.value, known.tbs.ensures.value) (logged-last _ _ _ known.len-at.ensures.value)
+
+pub issue_by_intermediate-assemble-requires-clause-signed {𝓁} : issue_by_intermediate-assemble-requires-clause-signed-goal {𝓁}
+issue_by_intermediate-assemble-requires-clause-signed known =
+    let logged = (known.sign_tbs_intermediate.ensures.signed known.in-Ok.field-0 known.in-Ok.is).1 in
+    rw (logged, known.public_key.ensures.value, known.tbs.ensures.value) (logged-last _ _ _ known.len-at.ensures.value)
