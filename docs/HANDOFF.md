@@ -53,9 +53,10 @@ in `docs/REVIEWS.md`.
 
 ## Profile and interface change requests
 
-B-CR1..B-CR5 in rattle-http `docs/WORKSTREAMS.md` (fallible `prepare_root`/`prepare_intermediate`;
-D-X3/D-X4 deviations; the serial-padding editorial fix; `CsrError::LogFull`; `assemble`'s
-spelling and the `issue_by_*` helpers).
+B-CR1..B-CR8 in rattle-http `docs/WORKSTREAMS.md`: fallible `prepare_root`/`prepare_intermediate`
+(1); D-X3/D-X4 deviations (2); the serial-padding editorial fix (3); `CsrError::LogFull` (4);
+`assemble`'s spelling and the `issue_by_*` helpers (5); the issuer-key binding, corrected after
+B-R3 (6); further accepted-input restrictions (7); CSR refusal meanings (8).
 
 ## Next smallest useful claim
 

@@ -97,3 +97,23 @@ findings on missing semantic obligations, overstated claims and evidence gaps.
 | 18 | Further fixtures | **Fixed in part:** trailing-dot CSR SAN; per-certificate validity (an intermediate that expires before its leaf); an iPAddress beside the dNSName (`extensions`); the five W0-D2-1 framings and `verify_csr`'s three at the log's capacity through the driver (`validatelog`, `verifycsrlog`). Open: inspection of returned peer fields. |
 | 19 | Documentation overstatements | **Fixed:** SPEC-REVIEW (calendar evidence, DNS refinement), HANDOFF (test list, version checks), fixture revisions. |
 | 20–23 | Notes (spans, encoder octets, non-vacuous verification, `prove!` as hints) | Agreed; README qualifies `read_tlv`'s premises. |
+
+## B-R3: Astra 6.3 (high), conformance re-review of `e322acb`
+
+**Run:** `/home/ubuntu/code/rattle/logs/astra-pki-conformance-r2/`, read-only; driver hash
+confirmed. **Verdict:** "Revise before phase-1 exit"; the offline mixed-chain milestone stands; no
+new acceptance bypass through the core decoder. Its audit of B-R2: 1, 4, 6, 8, 11, 13 resolved;
+2, 3, 7, 9, 10, 12, 16–20 partly; 5, 14, 15 not resolved (pending decisions).
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | Issuer binding absent; B-CR6 wrongly said validation always catches a mismatch | **B-CR6 corrected** (rattle-http `d653070`): validation does not catch an intermediate with the right root Name, another key's identifier and the real root key's signature, since I2 does not compare its AKI with the anchor. W-der implementing the binding this session (see the end of this section). |
+| 2 | `PreparedCertificate.approved` and `PeerOk` weaker than the constructors | W-der (role-model equation), W-time (anchor SPKI tied to its key); the log entries stay operation-specific in `Framed`. |
+| 3 | Round trip still structural; `prepare_leaf` lacks `Ok → wf_tbs` | Open row in README (producer-level composition); W-der adds `prepare_leaf`'s `wf`. |
+| 4 | Categories for arbitrary inputs (unsupported algorithm, malformed OID, absent extensions) | W-time this session. |
+| 5 | Twin plants incomplete; classifier | **Fixed:** mandatory twin plants recorded (span, CSR CA extension, anchor signature, ok entry, framing; `docs/PROOFS.md`); `plant.sh` classifies timeouts and infrastructure failures first; plants are made in a checkout no other build reads (stated in PROOFS). |
+| 6 | Driver coverage; process-wide uniqueness untested | **Fixed:** the driver parses run-ids with the library `run_id`/`RunId`, prints `IssuedCertificate`'s serial and entry index and the peer's fields; `tests/protocol.py` shows a second `IssuerIds::take` failing in one process. |
+| 7 | README overstates; no Open rows | **Fixed:** the claims table is rewritten with premises, the hypotheses stated once, and an Open table; `encode_tbs-injective` is now a named lemma. PLAN's stronger M3 (validation of B's own chain through I1 and an OpenSSL chain) is met by `tests/validate.py`; the producer-level round trip is Open. |
+| 8 | Size and fixture gaps | **Fixed in part:** exact kinds for root-as-intermediate and IP SAN; failed e0 at capacity; peer fields. Open: exporting the 8-octet serial bound; maximum-length CSR generation through the driver; both SAN directions with canonical suffixes. |
+| 9 | Pending profile and CSR diagnostic decisions | Carried as B-CR7, B-CR8. |
+| 10 | Documentation | **Fixed:** PROOFS' SAN-prefix direction and differential scope; HANDOFF lists B-CR1..B-CR8. B-R2 rows 10 and 19 overstated "fixed": read them with these corrections. |
