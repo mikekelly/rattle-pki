@@ -1,0 +1,17 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The X.509 and PKCS#10 writers of rattle-pki (docs/PLAN.md §3, §5.1), each proved to write
+# exactly the twin's octets (//spec), on the DER writer of //der, UTCTime of //time and
+# SHA-384 of rattle-sha2 (subject key identifiers, RFC 7093 method 2).
+rattle_library(
+    name = "pki_x509",
+    deps = [
+        "//der:pki_der",
+        "//spec:pki_spec",
+        "//time:pki_time",
+        "@rattle//library/std",
+        "@rattle_sha2//fips180",
+        "@rattle_sha2//sha2",
+    ],
+    visibility = ["//visibility:public"],
+)

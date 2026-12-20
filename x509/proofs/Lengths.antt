@@ -1,0 +1,58 @@
+-- Length bounds on the twin's encodings, which the writers' `push_tlv` preconditions need.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, true, ℕ,
+    ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, inl, inr, refl
+from native.List use lengths, length-append
+from Rattle.pki_der.specs.Der use be_octets, high_first, int_pos, len_octets, tlv
+from Rattle.pki_der.specs.Lemmas.Tlv use length-len_octets
+from Rattle.pki_time.specs.Time use two, utc
+from Rattle.pki_spec.specs.X509 use alg_id, spki, tbs_head, tbs_tail, validity, V3
+
+pub len-tlv : (t : ℕ) (c : List ℕ) → length c < 65536 → length (tlv t c) ≤ length c + 4
+unfolding tlv
+len-tlv t c lt = grind (length-append, length-len_octets (length c) lt)
+
+pub len-be : (f n : ℕ) → length (be_octets f n) ≤ f
+unfolding be_octets
+len-be zero n = omega
+len-be (suc f) n = grind (length-append, len-be f (n / 256))
+
+pub len-int_pos : (n : ℕ) → length (int_pos n) ≤ 9
+unfolding int_pos
+len-int_pos n = grind (len-be 8 n)
+
+pub len-utc : (t : ℕ) → length (utc t) ≡ 13
+unfolding utc two
+len-utc t = refl
+
+pub len-validity : (nb na : ℕ) → length (validity nb na) ≡ 32
+unfolding validity
+len-validity nb na = grind (length-append, len-utc nb, len-utc na, length-len_octets 15 omega, length-len_octets 30 omega)
+
+pub len-alg : (a : ℕ) → (a ≡ 65) ⊎ (a ≡ 87) → length (alg_id a) ≡ 13
+unfolding alg_id
+len-alg a (inl e) = grind
+len-alg a (inr e) = grind
+
+pub len-spki : (a : ℕ) (k : List ℕ) → (a ≡ 65) ⊎ (a ≡ 87) → length k ≤ 2592 → length (spki a k) ≤ length k + 22
+unfolding spki
+len-spki a k h lk =
+    let p : length (0 ∷ k) < 65536 = grind (lengths) in
+    let b : length (tlv 3 (0 ∷ k)) ≤ length k + 5 = grind (lengths, len-tlv 3 (0 ∷ k) p) in
+    let inner : length (alg_id a ++ tlv 3 (0 ∷ k)) ≤ length k + 18 = grind (length-append, len-alg a h, b) in
+    let q : length (alg_id a ++ tlv 3 (0 ∷ k)) < 65536 = omega (inner, lk) in
+    grind (len-tlv 48 (alg_id a ++ tlv 3 (0 ∷ k)) q, inner)
+
+pub len-tbs_head : (n : ℕ) (i : List ℕ) → length (tbs_head (int_pos n) 87 i) ≤ length i + 32
+unfolding tbs_head
+len-tbs_head n i = grind (length-append, len-int_pos n, len-alg 87 (inr refl), len-tlv 2 (int_pos n) (omega (len-int_pos n)))
+
+pub len-tbs_tail : (nb na : ℕ) (s : List ℕ) (a : ℕ) (k e : List ℕ) → (a ≡ 65) ⊎ (a ≡ 87) → length k ≤ 2592 → length e < 1024
+    → length (tbs_tail nb na s a k e) ≤ length s + length k + length e + 70
+unfolding tbs_tail
+len-tbs_tail nb na s a k e h lk le =
+    let se : length (tlv 48 e) ≤ length e + 4 = len-tlv 48 e (omega le) in
+    let f : length (tlv 163 (tlv 48 e)) ≤ length e + 8 = grind (len-tlv 163 (tlv 48 e) (omega (se, le)), se) in
+    grind (length-append, len-validity nb na, len-spki a k h lk, f)

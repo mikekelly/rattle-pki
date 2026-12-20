@@ -1,0 +1,2 @@
+-- Nothing yet: the crate's contracts cite the twin in //spec directly.
+from RattleGenerated.Prelude use ℕ

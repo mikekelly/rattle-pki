@@ -1,0 +1,16 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# The test driver, as a proved whole program with what it calls in //x509, //der, //time and,
+# through them, rattle-sha2: its verdict says that the executable refines the program's MIR. It
+# reads requests on stdin and prints answers (see src/main.rt for the protocol).
+rattle_binary(
+    name = "pkicli",
+    deps = [
+        "//der:pki_der",
+        "//time:pki_time",
+        "//x509:pki_x509",
+        "@rattle//library/std",
+    ],
+    o3 = True,
+    whole_program = True,
+)

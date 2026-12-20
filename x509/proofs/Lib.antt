@@ -1,0 +1,22 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.pki_x509.crate.needs use tbs_of-push_tlv-requires-goal
+from Rattle.pki_x509.crate.proofs.Lengths use len-tbs_head, len-tbs_tail
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from std.List use append-nil, append_assoc
+from native.List use length-append
+from Rattle.pki_x509.crate.proofs.Lengths use len-alg, len-int_pos, len-spki, len-tlv, len-utc, len-validity
+
+pub mod Lengths
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+
+
+-- The TBS's contents fit a two-octet length: the head and tail lengths (proofs/Lengths.antt).
+pub tbs_of-push_tlv-requires {𝓁} : tbs_of-push_tlv-requires-goal {𝓁}
+tbs_of-push_tlv-requires known =
+    let h = len-tbs_head known.args.serial known.args.issuer.now in
+    let t = len-tbs_tail known.args.nb known.args.na known.args.subject.now known.args.key_alg known.args.key.now known.args.exts.now known.requires.alg known.requires.key_length known.requires.exts_length in
+    grind (h, t, length-append)
