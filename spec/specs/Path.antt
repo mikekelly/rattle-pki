@@ -65,7 +65,7 @@ mem _ [] = false
 mem o (x ∷ xs) = same o x || mem o xs
 
 -- extKeyUsage contains serverAuth (I2: "EKU containing serverAuth").
-abbrev pub eku_server : List ℕ → Bool
+unfoldable pub eku_server : List ℕ → Bool
 eku_server v = elim (read_all 6 (length v) (seq_body v)) [ None ↦ false | Some os ↦ mem OID_SERVER_AUTH os ]
 
 -- The one dNSName of a SAN value holding exactly one GeneralName.
@@ -74,7 +74,7 @@ one [] = None
 one (d ∷ []) = Some d
 one (_ ∷ (_ ∷ _)) = None
 
-abbrev pub san_one : List ℕ → Option (List ℕ)
+unfoldable pub san_one : List ℕ → Option (List ℕ)
 san_one v = elim (read_all 130 (length v) (seq_body v)) [ None ↦ None | Some ds ↦ one ds ]
 
 -- The key identifiers: SKI's OCTET STRING contents, AKI's [0] contents (both 20 octets in a

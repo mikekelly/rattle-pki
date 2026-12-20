@@ -1,0 +1,104 @@
+-- The issuance-to-validation round trip, structural part, at the model level (INTERFACES.md I2
+-- `validate_server` completeness; docs/PLAN.md §5.3): the intermediate that
+-- `prepare_intermediate` writes under a root, and a leaf that `prepare_leaf_tbs` writes under
+-- that intermediate for a canonical name, pass every check of the path profile
+-- (`models_check ≡ None`) for the root's anchor, the leaf's name and any time inside both
+-- validities.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    max, min, Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, refl, take,
+    true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_der.specs.Der use len_octets, read_tag, seq, tlv, small_tag
+from Rattle.pki_spec.specs.X509 use IssuerInfo, OID_SERVER_AUTH, int_model, int_name, leaf_model, leaf_na, leaf_nb, same, ski
+from Rattle.pki_spec.specs.Decode use bind, read_all, seq_body
+from native.List use length-append
+from Rattle.pki_spec.specs.Path use Anchor, algs_ok, ca_ok, eku_server, links_ok, models_check, name_ok_for, one, san_one, sets_ok, times_ok
+from Rattle.pki_spec.specs.Lemmas.Decode use same-itself
+from Rattle.pki_dns.specs.Dns use canonical
+from Rattle.pki_dns.specs.Lemmas.Facts use canonical-from_wire
+from Rattle.pki_spec.specs.Lemmas.DecodeModel use length-tlv-le, read_tag-tlv-nil
+
+pub aki-back : (k : List ℕ) → length k ≡ 20 → drop 4 (seq (tlv 128 k)) ≡ k
+aki-back k h = rw (h, h) refl
+
+pub ski-back : (k : List ℕ) → length k ≡ 20 → drop 2 (tlv 4 k) ≡ k
+ski-back k h = rw (h) refl
+
+pub read_all-nil : (t f : ℕ) → 1 ≤ f → read_all t f [] ≡ Some []
+read_all-nil t zero h = absurd (omega)
+read_all-nil t (suc f) h = refl
+
+pub san-back : (d : List ℕ) → 1 ≤ length d → length d ≤ 253 → san_one (seq (tlv 130 d)) ≡ Some d
+unfolding san_one
+san-back d l1 l2 =
+    let a : read_tag 48 (seq (tlv 130 d)) ≡ Some (tlv 130 d, []) = read_tag-tlv-nil 48 (tlv 130 d) refl (grind (length-tlv-le 130 d (omega))) in
+    let b : read_tag 130 (tlv 130 d) ≡ Some (d, []) = read_tag-tlv-nil 130 d refl (omega) in
+    subst (λ o. elim (read_all 130 (length (seq (tlv 130 d))) (elim o [ None ↦ [] | Some p ↦ p.0 ])) [ None ↦ None | Some ds ↦ one ds ] ≡ Some d) (sym a)
+      (subst (λ o. elim (bind o (λ c. bind (read_all 130 (length (len_octets (length (tlv 130 d)) ++ tlv 130 d)) c.1) (λ cs. Some (c.0 ∷ cs)))) [ None ↦ None | Some ds ↦ one ds ] ≡ Some d) (sym b)
+        (subst (λ o. elim (bind o (λ cs. Some (d ∷ cs))) [ None ↦ None | Some ds ↦ one ds ] ≡ Some d)
+          (sym (read_all-nil 130 (length (len_octets (length (tlv 130 d)) ++ tlv 130 d)) (grind (length-append))))
+          refl))
+
+-- The models of the chain: the intermediate under the root information `r`, and a leaf under
+-- the intermediate's information `ii` (whose Name and key identifier are the intermediate's).
+pub algs-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl now : ℕ)
+    → algs_ok (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) ≡ true
+unfolding algs_ok
+algs-chain r ii run ik lk dns si sl now = refl
+
+pub eku-const : eku_server (seq (tlv 6 OID_SERVER_AUTH)) ≡ true
+unfolding eku_server
+eku-const = refl
+
+pub sets-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl now : ℕ)
+    → 1 ≤ length dns → length dns ≤ 253
+    → sets_ok (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) ≡ true
+unfolding sets_ok
+sets-chain r ii run ik lk dns si sl now l1 l2 = rw (eku-const, san-back dns l1 l2) refl
+
+pub ca-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl now : ℕ)
+    → ca_ok (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) ≡ true
+unfolding ca_ok
+ca-chain r ii run ik lk dns si sl now = refl
+
+pub links-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl now : ℕ)
+    → ii.name ≡ int_name run → ii.key_id ≡ ski ik → length (ski ik) ≡ 20 → length run ≡ 16
+    → links_ok (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) ≡ true
+unfolding links_ok
+links-chain r ii run ik lk dns si sl now hn hk lk20 lr =
+    rw (hn, hk, aki-back (ski ik) lk20, ski-back (ski ik) lk20, same-itself (int_name run), same-itself (ski ik)) (simp (lr) refl)
+
+pub times-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl now t : ℕ)
+    → max (now - 60) r.not_before ≤ t → t ≤ min (now + 86400) r.not_after
+    → now - 60 ≤ t → t ≤ min (now + 86400) ii.not_after
+    → times_ok (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) t ≡ true
+unfolding times_ok
+times-chain r ii run ik lk dns si sl now t a b c d = grind
+
+pub name-chain : (ii : IssuerInfo) (lk dns : List ℕ) (sl now : ℕ)
+    → 1 ≤ length dns → length dns ≤ 253 → canonical dns ≡ true
+    → name_ok_for (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) dns ≡ true
+unfolding name_ok_for
+name-chain ii lk dns sl now l1 l2 hc = rw (san-back dns l1 l2, canonical-from_wire dns hc, same-itself dns) refl
+
+-- The anchor of a root: its subject Name and key.
+abbrev pub anchor : List ℕ → List ℕ → Anchor
+anchor n k = record { subject = n; key = k }
+
+-- The round trip, structural part: the generated intermediate and leaf pass every check of
+-- the path profile under the root's anchor, for the leaf's own name, at any time t inside both
+-- validities.
+pub chain-ok : (r ii : IssuerInfo) (rk run ik lk dns : List ℕ) (si sl now t : ℕ)
+    → ii.name ≡ int_name run → ii.key_id ≡ ski ik → length (ski ik) ≡ 20 → length run ≡ 16
+    → 1 ≤ length dns → length dns ≤ 253 → canonical dns ≡ true
+    → max (now - 60) r.not_before ≤ t → t ≤ min (now + 86400) r.not_after
+    → now - 60 ≤ t → t ≤ min (now + 86400) ii.not_after
+    → models_check (anchor r.name rk) (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) dns t ≡ None
+chain-ok r ii rk run ik lk dns si sl now t hn hk lk20 lr l1 l2 hc ta tb tc td =
+    rw (algs-chain r ii run ik lk dns si sl now, sets-chain r ii run ik lk dns si sl now l1 l2,
+        ca-chain r ii run ik lk dns si sl now, same-itself r.name,
+        links-chain r ii run ik lk dns si sl now hn hk lk20 lr,
+        times-chain r ii run ik lk dns si sl now t ta tb tc td,
+        name-chain ii lk dns sl now l1 l2 hc) refl
