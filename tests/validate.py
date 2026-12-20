@@ -162,6 +162,29 @@ def main():
     check(validate(root, leaf, rsign.cert(ci.tbs())) == "valid", "the intermediate re-signed by the root key: valid (sanity)")
     other_root = Signer(d, "boot", "ML-DSA-87")
     check(validate(root, leaf, other_root.cert(ci.tbs())) == "badsignature", "the intermediate signed by another key with the same names: badsignature (e0)")
+    # OpenSSL's own defaults (the Wave 0 recipe of PROFILE.md "Worst-case sizes"): random 20-octet
+    # serials, SHA-1 key identifiers, OpenSSL's extension order. With its default leaf SKI the leaf
+    # is outside the leaf's set; with the leaf SKI suppressed the chain must validate.
+    for leaf_ski, expect in (("hash", "extensions"), ("none", "valid")):
+        w = os.path.join(d, "w0-" + leaf_ski)
+        os.makedirs(w)
+        for role, alg in (("root", "ML-DSA-87"), ("int", "ML-DSA-87"), ("leaf", "ML-DSA-65")):
+            subprocess.run(["openssl", "genpkey", "-algorithm", alg, "-out", os.path.join(w, role + ".key")], check=True, capture_output=True)
+            subprocess.run(["openssl", "pkey", "-in", os.path.join(w, role + ".key"), "-pubout", "-out", os.path.join(w, role + ".pub")], check=True, capture_output=True)
+        cnf = os.path.join(w, "x.cnf")
+        open(cnf, "w").write("[root]\nbasicConstraints=critical,CA:TRUE,pathlen:1\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n"
+                             "[int]\nbasicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n"
+                             "[leaf]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=critical,DNS:example.test\nsubjectKeyIdentifier=%s\nauthorityKeyIdentifier=keyid:always\n" % leaf_ski)
+        nbt = "261220115900Z"
+        nat = "261221120000Z"
+        run = lambda *a: subprocess.run(["openssl"] + list(a), check=True, capture_output=True)
+        run("x509", "-new", "-subj", "/CN=rattle-cat test root 0123456789abcdef", "-key", os.path.join(w, "root.key"), "-not_before", nbt, "-not_after", nat, "-extfile", cnf, "-extensions", "root", "-out", os.path.join(w, "root.pem"))
+        run("x509", "-new", "-subj", "/CN=rattle-cat test intermediate 0123456789abcdef", "-force_pubkey", os.path.join(w, "int.pub"), "-CA", os.path.join(w, "root.pem"), "-CAkey", os.path.join(w, "root.key"), "-not_before", nbt, "-not_after", nat, "-extfile", cnf, "-extensions", "int", "-out", os.path.join(w, "int.pem"))
+        run("x509", "-new", "-subj", "/", "-force_pubkey", os.path.join(w, "leaf.pub"), "-CA", os.path.join(w, "int.pem"), "-CAkey", os.path.join(w, "int.key"), "-not_before", nbt, "-not_after", nat, "-extfile", cnf, "-extensions", "leaf", "-out", os.path.join(w, "leaf.pem"))
+        der = {r: run("x509", "-in", os.path.join(w, r + ".pem"), "-outform", "DER").stdout for r in ("root", "int", "leaf")}
+        ok = subprocess.run(["openssl", "verify", "-x509_strict", "-no-CApath", "-no-CAstore", "-CAfile", os.path.join(w, "root.pem"), "-untrusted", os.path.join(w, "int.pem"), "-attime", str(T0), os.path.join(w, "leaf.pem")], capture_output=True).returncode == 0
+        serial_len = len(contents(Cert(der["leaf"]).serial))
+        check(ok and validate(der["root"], der["leaf"], der["int"]) == expect, "OpenSSL default chain (leaf SKI %s, %d-octet serials), OpenSSL verify ok: B says %s" % (leaf_ski, serial_len, expect))
     print("%d failure(s)" % len(failures))
     return 1 if failures else 0
 
