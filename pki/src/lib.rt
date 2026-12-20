@@ -189,11 +189,3 @@ pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: Prepar
         Err(e) => Err(e),
     }
 }
-
-/// Whether `leaf_der` and `leaf_public` are exactly the expected leaf DER and ML-DSA-65 key (I2
-/// `check_enrolled`, on the two fields of a `ValidatedPeer` that it reads).
-pub fn check_enrolled(leaf_der: &[u8], leaf_public: &[u8], expected_der: &[u8], expected_public: &[u8]) -> bool
-    ensures { (result ≡ true) ↔ ((leaf_der.now ≡ expected_der.now) × (leaf_public.now ≡ expected_public.now)) }
-{
-    leaf_der == expected_der && leaf_public == expected_public
-}
