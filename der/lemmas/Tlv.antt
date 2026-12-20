@@ -9,7 +9,7 @@ from RattleGenerated.Prelude use
     ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
 from native.List use
     elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set,
-    length-append, take_left, drop_left, take-append-drop, length-take_of_le, length-drop
+    length-append, take_left, drop_left, take-append-drop, length-take_of_le, length-drop, drop-drop
 from std.List use Perm, append-nil, append_assoc, map, reverse
 from std.Option use none-ne-some, some-injective
 from std.Path use ap, subst, sym, ◌∙◌
@@ -146,3 +146,27 @@ pub read_tlv-length : (s : List ℕ) (x : ℕ × List ℕ × List ℕ) → read_
 read_tlv-length s x h =
     let e = read_tlv-exact s x h in
     grind (e.2, length-append (len_octets (length x.1) ++ x.1) x.2, length-append (len_octets (length x.1)) x.1)
+
+-- ── In a buffer ─────────────────────────────────────────────────────────────────────────────
+
+-- A TLV read at index `at` of `buf`: its contents run from `at + 1 + length (len_octets L)` for
+-- L octets, inside the buffer, and the rest of the buffer follows them.
+pub read_tlv-at : (buf : List ℕ) (at : ℕ) (x : ℕ × List ℕ × List ℕ) → at ≤ length buf
+    → read_tlv (drop at buf) ≡ Some x
+    → (at + 1 + length (len_octets (length x.1)) + length x.1 ≤ length buf)
+      × (take (length x.1) (drop (at + 1 + length (len_octets (length x.1))) buf) ≡ x.1)
+      × (drop (at + 1 + length (len_octets (length x.1)) + length x.1) buf ≡ x.2)
+read_tlv-at buf at x le h =
+    let lo = len_octets (length x.1) in
+    let e = read_tlv-exact (drop at buf) x h in
+    let ln = read_tlv-length (drop at buf) x h in
+    let hd : List ℕ = x.0 ∷ lo in
+    let d : drop at buf ≡ hd ++ (x.1 ++ x.2) = e.2 ∙ append_assoc (x.0 ∷ lo) x.1 x.2 in
+    let lh : length hd ≡ 1 + length lo = grind in
+    let ka : at + 1 + length lo ≡ at + length hd = omega (lh) in
+    let ds : drop (at + 1 + length lo) buf ≡ x.1 ++ x.2 =
+        ap (λ k. drop k buf) ka
+        ∙ sym (drop-drop (length hd) at buf) ∙ ap (λ l. drop (length hd) l) d ∙ drop_left hd (x.1 ++ x.2) in
+    ( grind (ln, length-drop at buf)
+    , ap (λ l. take (length x.1) l) ds ∙ take_left x.1 x.2
+    , sym (drop-drop (length x.1) (at + 1 + length lo) buf) ∙ ap (λ l. drop (length x.1) l) ds ∙ drop_left x.1 x.2 )

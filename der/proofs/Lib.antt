@@ -2,6 +2,17 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.pki_der.crate.needs use read_tlv-returns-clause-read-goal
+from Rattle.pki_der.specs.Lemmas.Tlv use read_tlv-at
+from Rattle.pki_der.specs.Span use span
 from std.List use append-nil, append_assoc
+from std.Path use ap, ◌∙◌
 
-pub ruleset default_tactic = (auto, append-nil, append_assoc)
+pub ruleset default_tactic = (auto, append-nil, append_assoc, drop_next)
+
+-- The reader's offsets, from the twin's (lemmas/Tlv.antt).
+pub read_tlv-returns-clause-read {𝓁} : read_tlv-returns-clause-read-goal {𝓁}
+read_tlv-returns-clause-read known = λ x h.
+    let v = read_tlv-at known.args.buf.now known.args.at x known.requires h in
+    (known.tlv_span.ensures.value ∙ ap (span known.args.at) h, v.0, v.1, v.2)

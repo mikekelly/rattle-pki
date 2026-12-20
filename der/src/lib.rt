@@ -5,6 +5,7 @@
 #![total]
 
 ghost { use Rattle.pki_der.specs.Der as der };
+ghost { use Rattle.pki_der.specs.Span as span };
 
 /// Appends the minimal definite length octets of `n` (X.690 §8.1.3, §10.1).
 pub fn push_len(out: &mut Vec<u8>, n: usize)
@@ -53,4 +54,87 @@ pub fn push_int_pos(out: &mut Vec<u8>, n: u64)
     }
     c.extend_from_slice(digits);
     push_tlv(out, 2u8, &c);
+}
+
+/// The minimal definite length at index `at` of `buf`, and the index of the octet after it.
+fn read_len_at(buf: &[u8], at: usize) -> Option<(usize, usize)>
+    requires { at ≤ length buf.now }
+    ensures value { span.lift buf.now result ≡ der.read_len (drop at buf.now) }
+    ensures place { (p : ℕ × ℕ) → result ≡ Some p → (p.1 ≡ at + length (der.len_octets p.0)) × (p.1 ≤ length buf.now) × (p.0 < 65536) }
+{
+    let n: usize = buf.len();
+    if at >= n {
+        return None;
+    }
+    let b: u8 = buf[at];
+    if b < 128u8 {
+        return Some((b as usize, at + 1usize));
+    }
+    if b == 129u8 {
+        if at + 1usize >= n {
+            return None;
+        }
+        let x: u8 = buf[at + 1usize];
+        if x < 128u8 {
+            return None;
+        }
+        return Some((x as usize, at + 2usize));
+    }
+    if b == 130u8 {
+        if at + 2usize >= n {
+            return None;
+        }
+        let x: u8 = buf[at + 1usize];
+        let y: u8 = buf[at + 2usize];
+        if x == 0u8 {
+            return None;
+        }
+        return Some(((x as usize) * 256usize + (y as usize), at + 3usize));
+    }
+    None
+}
+
+/// The TLV at index `at` of `buf`, as the twin reads it: its tag, and where its contents start
+/// and end.
+fn tlv_span(buf: &[u8], at: usize) -> Option<(u8, usize, usize)>
+    requires { at ≤ length buf.now }
+    ensures { result ≡ span.span at (der.read_tlv (drop at buf.now)) }
+{
+    let n: usize = buf.len();
+    if at >= n {
+        return None;
+    }
+    let t: u8 = buf[at];
+    if t % 32u8 == 31u8 {
+        return None;
+    }
+    match read_len_at(buf, at + 1usize) {
+        None => None,
+        Some((len, s)) => {
+            if len > n - s {
+                None
+            } else {
+                Some((t, s, s + len))
+            }
+        }
+    }
+}
+
+/// The TLV at index `at` of `buf`, exactly as the twin `read_tlv` reads `drop at buf`: None
+/// when the twin refuses; otherwise its tag, and the indices `s` and `e` where its contents
+/// start and end, so that the contents are `buf[s..e]` and the rest of the buffer is `buf[e..]`.
+pub fn read_tlv(buf: &[u8], at: usize) -> Option<(u8, usize, usize)>
+    requires { at ≤ length buf.now }
+    ensures span { result ≡ span.span at (der.read_tlv (drop at buf.now)) }
+    ensures refused { der.read_tlv (drop at buf.now) ≡ None → result ≡ None }
+    ensures read {
+        (x : ℕ × List ℕ × List ℕ) → der.read_tlv (drop at buf.now) ≡ Some x
+        → (result ≡ Some (x.0, at + 1 + length (der.len_octets (length x.1)),
+                at + 1 + length (der.len_octets (length x.1)) + length x.1))
+          × (at + 1 + length (der.len_octets (length x.1)) + length x.1 ≤ length buf.now)
+          × (take (length x.1) (drop (at + 1 + length (der.len_octets (length x.1))) buf.now) ≡ x.1)
+          × (drop (at + 1 + length (der.len_octets (length x.1)) + length x.1) buf.now ≡ x.2)
+    }
+{
+    tlv_span(buf, at)
 }

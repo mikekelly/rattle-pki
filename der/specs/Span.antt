@@ -1,0 +1,18 @@
+-- Positions in a buffer for the reader `read_tlv` of src/lib.rt: what the code returns, read
+-- as the twin's values (specs/Der.antt).
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take,
+    true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.pki_der.specs.Der use len_octets
+
+-- A length and the index of the octet after it, as the length and the octets from that index.
+abbrev pub lift : List ℕ → Option (ℕ × ℕ) → Option (ℕ × List ℕ)
+lift _ None = None
+lift buf (Some p) = Some (p.0, drop p.1 buf)
+
+-- A TLV read at index `at`, as its tag and the indices where its contents start and end.
+abbrev pub span : ℕ → Option (ℕ × List ℕ × List ℕ) → Option (ℕ × ℕ × ℕ)
+span _ None = None
+span at (Some x) = Some (x.0, at + 1 + length (len_octets (length x.1)), at + 1 + length (len_octets (length x.1)) + length x.1)
