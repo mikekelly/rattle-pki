@@ -135,6 +135,15 @@ def main():
     check(c is not None and verify(c) == "unsupported", "an iPAddress SAN: unsupported")
     c = ossl_csr("o9.der", ext=["subjectAltName=critical,DNS:example.test"], keyfile="k87.key")
     check(c is not None and verify(c) == "unsupported", "an ML-DSA-87 CSR: unsupported")
+    def at_fill(n, der):
+        line = "verifycsrlog %d %s example.test\n" % (n, der.hex())
+        return subprocess.run([DRIVER], input=line.encode(), capture_output=True).stdout.decode().strip()
+
+    check(at_fill(0, b_csr) == "valid 00001", "an empty log: valid, one CsrSelf entry")
+    check(at_fill(255, b_csr) == "valid 00256", "255 before: valid, the log exactly full")
+    check(at_fill(256, b_csr) == "logfull 00256", "256 before: LogFull, nothing appended")
+    check(at_fill(255, bytes(flipped)) == "badsignature 00256", "255 before, bad signature: BadSignature with its entry")
+    check(at_fill(256, b_csr + b"\x00") == "refused 00256", "256 before, malformed: the structural refusal comes first, log unchanged")
     print("%d failure(s)" % len(failures))
     return 1 if failures else 0
 
