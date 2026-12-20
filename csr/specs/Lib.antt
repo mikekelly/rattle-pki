@@ -23,17 +23,23 @@ any_same k (p ∷ ps) = same k p || any_same k ps
 abbrev pub start : List ℕ × ℕ × List ℕ → ℕ
 start e = 1 + length (len_octets (length (e.0 ++ (alg_id e.1 ++ bits0 e.2))))
 
--- After the profile: the name, then the key. `a` is the CRI's start and `l` its length; the key
--- starts 31 octets into the CRI (spec/lemmas/Csr.antt, `cri-key-at`).
-abbrev pub judge : List ℕ → List (List ℕ) → ℕ → ℕ → Option (List ℕ × List ℕ × List ℕ × Bool × List ℕ)
-    → Result (ℕ × ℕ × ℕ) CsrError
-judge _ _ _ _ None = Err UnsupportedProfile
-judge name proh a l (Some p) =
-  cond (same p.4 name) (cond (any_same p.2 proh) (Err KeyProhibited) (Ok (a, a + l, a + 31))) (Err NameMismatch)
+-- After the profile: the name, then the key. `a` is the CRI's start, `l` its length and `g` the
+-- signature's start; the key starts 31 octets into the CRI (spec/lemmas/Csr.antt, `cri-key-at`).
+abbrev pub judge : List ℕ → List (List ℕ) → ℕ → ℕ → ℕ → Option (List ℕ × List ℕ × List ℕ × Bool × List ℕ)
+    → Result (ℕ × ℕ × ℕ × ℕ) CsrError
+judge _ _ _ _ _ None = Err UnsupportedProfile
+judge name proh a l g (Some p) =
+  cond (same p.4 name) (cond (any_same p.2 proh) (Err KeyProhibited) (Ok (a, a + l, a + 31, g))) (Err NameMismatch)
 
-abbrev pub check_env : List ℕ → List (List ℕ) → Option (List ℕ × ℕ × List ℕ) → Result (ℕ × ℕ × ℕ) CsrError
-check_env _ _ None = Err Malformed
-check_env name proh (Some e) = judge name proh (start e) (length e.0) (csr_parts (Some e))
+abbrev pub check_env : List ℕ → List (List ℕ) → ℕ → Option (List ℕ × ℕ × List ℕ) → Result (ℕ × ℕ × ℕ × ℕ) CsrError
+check_env _ _ _ None = Err Malformed
+check_env name proh n (Some e) = judge name proh (start e) (length e.0) (n - length e.2) (csr_parts (Some e))
 
-abbrev pub check : List ℕ → List ℕ → List (List ℕ) → Result (ℕ × ℕ × ℕ) CsrError
-check d name proh = check_env name proh (envelope d)
+-- (cri_start, cri_end, key_start, sig_start), or the first refusal.
+abbrev pub check : List ℕ → List ℕ → List (List ℕ) → Result (ℕ × ℕ × ℕ × ℕ) CsrError
+check d name proh = check_env name proh (length d) (envelope d)
+
+-- Whether a result is Ok: the `ok` bit that `verify_csr`'s log entry records.
+abbrev pub verified : {A E : Type 0} → Result A E → Bool
+verified (Ok _) = true
+verified (Err _) = false

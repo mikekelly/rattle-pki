@@ -10,6 +10,7 @@ rattle_library(
         "//spec:pki_spec",
         "//span:pki_span",
         "@rattle//library/std",
+        "@rattle_http_shared//rattle_http_shared",
     ],
     visibility = ["//visibility:public"],
 )
