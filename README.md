@@ -78,10 +78,16 @@ proved driver `//cli:pkicli` links (its `tools/b build` verdict exits 0).
 | `verify_csr` on B's and OpenSSL's CSRs, and refusals with their kinds: other name, prohibited key, changed signature or key, trailing octet, truncation, non-minimal length, parameters present (signature and SPKI), unused bits, CA or keyUsage requested, non-empty subject, two names, upper case, wildcard, A-label, numeric TLD, 64-octet label, iPAddress, ML-DSA-87 key | Tested only | `tests/csr.py` |
 | The issuance-to-validation round trip, **structural half**: the generated intermediate and leaf certificates (any ML-DSA-87-length signatures) pass `path_check` under the root's anchor, for the leaf's canonical name, at any time inside both validities (`path-ok`, `chain-ok`) | Proved | `spec/lemmas/ChainOk.antt` |
 | I-R (B's part): the root's TBS never meets the intermediate role; the generated intermediate decodes to its own model and key | Proved | `spec/lemmas/Ir.antt` |
-| The issuance-to-validation round trip through `validate_server`: by `path-ok`, a generated chain passes every structural check, so `validate_server` reaches the signature stage and returns `Ok` exactly when both Verify entries are `ok` (the `signed` clause's fifth framing), given room for two entries | Proved: `round-trip` puts every generated chain (any ML-DSA-87-length signatures) through `validate_server`'s structural check (`check … ≡ None`), so its `signed` clause applies; with room, `Ok` exactly when both Verify entries are `ok` | `validate/lemmas/RoundTrip.antt`, `validate/src/lib.rt` |
+| The issuance-to-validation round trip through `validate_server` (`round-trip`): every chain from `prepare_intermediate` and `prepare_leaf_tbs` (any ML-DSA-87-length signatures) passes `validate_server`'s structural check under the root's anchor, for the leaf's canonical name, at any time inside both validities; its `signed` clause then gives, with room for two entries, `Ok` exactly when both appended Verify entries are `ok`. Completeness also needs H-MLDSA-VERIFY on signatures that `sign_tbs_*` made (correctness of ML-DSA), which is the programme's O3 | Proved (structure and framing); `Ok` for genuine signatures **given H-MLDSA-SIGN and H-MLDSA-VERIFY** | `validate/lemmas/RoundTrip.antt`, `spec/lemmas/ChainOk.antt`, `validate/src/lib.rt` |
 
 **Hypotheses relied on** (rattle-http THEOREM.md ledger): H-MLDSA-SIGN, H-MLDSA-KEYGEN (key
 generation in the driver), H-WRAP-SIGN, H-WRAP-KEYGEN; SHA-384 is proved in rattle-sha2.
+
+## Test counts (revision of this README; driver SHA-256 in docs/HANDOFF.md)
+
+`offline_chain` 21, `i1_chain` 19, `spans` 48, `csr` 28, `decode` 38, `validate` 34, `issue` 8,
+`protocol` 12: 208 checks, all passing, against OpenSSL 3.5.5. Planted bugs: `docs/PROOFS.md`
+(every mandatory B and crypto-consumer plant is caught by proof).
 
 ## What is not claimed
 

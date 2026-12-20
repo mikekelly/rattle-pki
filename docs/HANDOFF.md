@@ -22,6 +22,12 @@ library. Run them under `nice -n 19 taskset -c 24-31` on this host.
 Build only through `tools/b`: plain `slice-lock -- bazel` leaves the Bazel server holding the
 slice lock after the command ends (rattle-http F-CR4).
 
+## Last result (session 1)
+
+`tools/b build //cli:pkicli` exits 0 at the commit that records this; driver
+`bazel-bin/cli/pkicli` SHA-256 `b681f941ec32b1237ed3fa96fa16c6a97ba3ec694f04babee17ab051cd72ecbf`
+(at `30adc35`); every test passes (208 checks; `README.md` "Test counts").
+
 ## Pins and output bases
 
 - Rattle `3237c1496` (`../rattle/rattle`), compiler SHA-256 `f33002fb…47e0`, checked by `tools/b`.
@@ -29,16 +35,15 @@ slice lock after the command ends (rattle-http F-CR4).
   the programme pin set).
 - `rattle_http_shared` by `local_path_override` to `../rattle-http/shared`, built with
   rattle-http at `680b107` and `shared/` clean (code as at `e8a359b`, the F-I1-GATE revision).
-- Output bases: `~/code/rattle-pki` and the worker worktree `~/code/rattle-pki-workers`
-  (branch `workers`). Expunge the worker one (`bazel clean --expunge` there, then
-  `git worktree remove`) when the workers retire.
+- Output base: `~/code/rattle-pki` only (about 8 GB). The worker worktree's base was expunged
+  and the worktree removed at the end of session 1; branch `workers` is fully merged.
 
 ## First open obligation
 
-`validate_server` (INTERFACES.md I2 with W0-D2-1 framing) on top of the path check
-(`decode/src/lib.rt`: `models_check` is proved equal to `spec/specs/Path.antt`; `check_path` and
-`validate_server` are next), then its completeness from `spec/lemmas/ChainOk.antt` `path-ok` (the
-structural half, proved) and the two `verify_tbs` entries.
+No I2 contract is open. The first open items are integration: replace the byte-level `expected`
+and key parameters by I0's `DnsName` and `Public65`/`Public87` at the API surface (the DNS twins
+are proved equal, `dns/lemmas/Shared.antt`), and the Astra conformance review's findings
+(`docs/REVIEWS.md`, "B-R2").
 
 ## Profile and interface change requests
 
@@ -48,5 +53,6 @@ spelling and the `issue_by_*` helpers).
 
 ## Next smallest useful claim
 
-The programme's first milestone (M3): an OpenSSL-generated conforming chain accepted by B's
-`validate_server`, and the signature-dependent refusals (§8.5 part B).
+D2's integration: `validate_server` called from rattle-tls's client engine with the connection's
+own log (its contract is the W0-D2-1 framing D2 asked for), and the ValidationError → alert map of
+PLAN-D2 §4.5.
