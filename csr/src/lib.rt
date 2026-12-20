@@ -411,6 +411,9 @@ pub struct VerifiedCsr {
     name: Vec<u8>,
     sig_entry: usize,
     ghost sizes: { (length public ≡ 1952) × (length name ≤ 253) },
+    ghost accepted: {
+        (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (twin.read_csr der ≡ Some p) × (public ≡ p.2) × (name ≡ p.4)
+    },
 }
 
 impl Model for VerifiedCsr {
@@ -419,9 +422,13 @@ impl Model for VerifiedCsr {
 }
 
 impl VerifiedCsr {
-    /// The CSR's DER.
+    /// The CSR's DER, which the CSR twin accepts with this key and name (I2's invariant).
     pub fn der(&self) -> &[u8]
         ensures { result.now ≡ self.now.0 }
+        ensures accepted {
+            (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (twin.read_csr result.now ≡ Some p)
+            × (self.now.1 ≡ p.2) × (self.now.2 ≡ p.4)
+        }
     {
         self.der.as_slice()
     }

@@ -3,13 +3,15 @@ mod Verify ⦃this_target : ThisTarget⦄ where
 
 -- verify_csr's spans, from check_csr's answer and `check-ok` (lemmas/Check.antt).
 
-from Rattle.pki_csr.crate.needs use verify_csr-prove-in-Ok-goal, verify_csr-prove-in-Ok-2-goal, verify_csr-prove-goal, verify_csr-returns-clause-ok-goal
+from Rattle.pki_csr.crate.needs use verify_csr-prove-in-Ok-goal, verify_csr-prove-in-Ok-2-goal, verify_csr-prove-goal, verify_csr-returns-clause-ok-goal, verify_csr-invariant_of-result-goal
 from Rattle.pki_csr.specs.Lemmas.Check use err-ne-ok
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, Err, List, None, Ok, Option, Result, Some, [], cond, drop, length, refl, take, true, false, ℕ, ◌+◌, ◌-◌, ◌++◌, ◌∷◌, ◌≡◌, ◌<◌, ◌≤◌
 from std.Logic use inl, inr
-from std.Path use ap
+from std.Path use ap, subst
+from native.List use length-drop, length-take
+from Rattle.pki_spec.specs.Csr use read_csr
 from Rattle.pki_spec.specs.Lemmas.Envelope use same-eq
 from Rattle.pki_csr.specs.Lemmas.Check use check-ok
 from std.Path use sym, ◌∙◌
@@ -71,3 +73,20 @@ verify_csr-prove-in-Ok-2 known =
     let e : K.0.4 ≡ known.args.order_name.now = same-eq K.0.4 known.args.order_name.now K.2 in
     let l : length K.0.4 ≡ length known.args.order_name.now = ap length e in
     omega only (l, K.12)
+
+pub verify_csr-invariant_of-result {𝓁} : verify_csr-invariant_of-result-goal {𝓁}
+verify_csr-invariant_of-result known =
+    let P = known.prove-in-Ok in
+    let r = known.in-Ok.field-0 in
+    let d = known.args.der.now in
+    let k1952 : (r.2 + 1952) - r.2 ≡ 1952 = omega in
+    let key : known.copy-then-ok.result ≡ P.0.2 =
+        known.copy-then-ok.ensures.value ∙ known.inner-key.ensures.value ∙ ap (λ m. take m (drop r.2 d)) k1952 ∙ P.5 in
+    let lkey : length known.copy-then-ok.result ≡ 1952 = ap length key ∙ grind (known.prove, P.5, length-take, length-drop) in
+    let nm : known.copy-then-ok-2.result ≡ P.0.4 =
+        known.copy-then-ok-2.ensures.value ∙ sym (same-eq P.0.4 known.args.order_name.now P.2) in
+    let lnm : length known.copy-then-ok-2.result ≤ 253 = subst (λ u. length u ≤ 253) (sym known.copy-then-ok-2.ensures.value) known.prove-in-Ok-2 in
+    record {
+      sizes = (lkey, lnm);
+      accepted = (P.0, ap read_csr known.copy.ensures.value ∙ P.1, key, nm);
+    }
