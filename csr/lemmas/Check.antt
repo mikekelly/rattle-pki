@@ -16,7 +16,7 @@ from Rattle.pki_csr.types use CsrError, KeyProhibited, Malformed, NameMismatch, 
 from Rattle.pki_csr.specs use any_same, check, check_env, judge, start
 from Rattle.pki_der.specs.Der use bits0, len_octets, read_tlv, tlv
 from Rattle.pki_der.specs.Lemmas.Tlv use cond-none-some, read_tlv-exact
-from Rattle.pki_spec.specs.X509 use alg_id, same
+from Rattle.pki_spec.specs.X509 use alg_id, same, sig_len
 from Rattle.pki_spec.specs.Envelope use envelope
 from Rattle.pki_spec.specs.Lemmas.Envelope use envelope-body
 from Rattle.pki_spec.specs.Csr use csr_parts, decode_cri, encode_cri, read_csr
@@ -49,30 +49,33 @@ csr_parts-some e p h =
 
 -- Ok: the CSR is of the profile, its name is the order's, its key is none of the prohibited
 -- keys; `d[r.0..r.1]` is the CRI (the signed span) and the 1,952 octets from r.2 are the key.
-pub check-ok : (d nm : List ℕ) (ps : List (List ℕ)) (r : ℕ × ℕ × ℕ) → check d nm ps ≡ Ok r
+pub check-ok : (d nm : List ℕ) (ps : List (List ℕ)) (r : ℕ × ℕ × ℕ × ℕ) → check d nm ps ≡ Ok r
     → (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some p)
       × (same p.4 nm ≡ true) × (any_same p.2 ps ≡ false)
-      × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2)
+      × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2) × (drop r.3 d ≡ p.1)
+      × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d)
 check-ok d nm ps r h = go (envelope d) refl
   where
     go : (o : Option (List ℕ × ℕ × List ℕ)) → envelope d ≡ o
         → (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some p)
           × (same p.4 nm ≡ true) × (any_same p.2 ps ≡ false)
-          × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2)
-    go None q = absurd (err-ne-ok Malformed r (sym (ap (check_env nm ps) q) ∙ h))
+          × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2) × (drop r.3 d ≡ p.1)
+                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d)
+    go None q = absurd (err-ne-ok Malformed r (sym (ap (check_env nm ps (length d)) q) ∙ h))
     go (Some e) q = go2 (csr_parts (Some e)) refl
       where
         go2 : (u : Option (List ℕ × List ℕ × List ℕ × Bool × List ℕ)) → csr_parts (Some e) ≡ u
             → (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some p)
               × (same p.4 nm ≡ true) × (any_same p.2 ps ≡ false)
-              × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2)
+              × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2) × (drop r.3 d ≡ p.1)
+                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d)
         go2 None q2 = absurd (err-ne-ok UnsupportedProfile r
-            (sym (ap (judge nm ps (start e) (length e.0)) q2) ∙ sym (ap (check_env nm ps) q) ∙ h))
+            (sym (ap (judge nm ps (start e) (length e.0) (length d - length e.2)) q2) ∙ sym (ap (check_env nm ps (length d)) q) ∙ h))
         go2 (Some p) q2 =
             let a = start e in
             let l = length e.0 in
-            let jh : judge nm ps a l (Some p) ≡ Ok r =
-                sym (ap (judge nm ps a l) q2) ∙ sym (ap (check_env nm ps) q) ∙ h in
+            let jh : judge nm ps a l (length d - length e.2) (Some p) ≡ Ok r =
+                sym (ap (judge nm ps a l (length d - length e.2)) q2) ∙ sym (ap (check_env nm ps (length d)) q) ∙ h in
             let C = csr_parts-some e p q2 in
             let f = C.0 in
             let DC = decode_cri-exact e.0 f C.1 in
@@ -96,33 +99,61 @@ check-ok d nm ps r h = go (envelope d) refl
                 ap (take 1952) (sym (drop-drop 31 a d)) ∙ ap (λ u. take 1952 (drop 31 u)) dA
                 ∙ ap (take 1952) (drop-append_of_le 31 e.0 rest le0)
                 ∙ take-append_of_le 1952 (drop 31 e.0) rest le1 ∙ KA in
+            let lo2 = len_octets (length (0 ∷ e.2)) in
+            let y = 3 ∷ (lo2 ++ [ 0 ]) in
+            let alg = alg_id e.1 in
+            let bt : bits0 e.2 ≡ y ++ e.2 = ap (λ u. 3 ∷ u) (sym (append_assoc lo2 [ 0 ] e.2)) in
+            let xx = (48 ∷ lo) ++ (e.0 ++ (alg ++ y)) in
+            let ds : d ≡ xx ++ e.2 =
+                dX ∙ ap (λ u. (48 ∷ lo) ++ (e.0 ++ (alg ++ u))) bt
+                ∙ ap (λ u. (48 ∷ lo) ++ (e.0 ++ u)) (sym (append_assoc alg y e.2))
+                ∙ ap (λ u. (48 ∷ lo) ++ u) (sym (append_assoc e.0 (alg ++ y) e.2))
+                ∙ sym (append_assoc (48 ∷ lo) (e.0 ++ (alg ++ y)) e.2) in
+            let ln : length d - length e.2 ≡ length xx = ap (λ u. length u - length e.2) ds ∙ grind (length-append xx e.2) in
+            let sig : drop (length d - length e.2) d ≡ e.2 = ap (λ k. drop k d) ln ∙ ap (drop (length xx)) ds ∙ drop_left xx e.2 in
+            let lbody = length-append e.0 rest in
+            let ldX : length d ≡ length (48 ∷ lo) + length body = ap length dX ∙ length-append (48 ∷ lo) body in
+            let l2 : length e.2 ≡ 3309 = B.2 ∙ ap sig_len C.3 in
+            let ldsig : length d ≡ length xx + length e.2 = ap length ds ∙ length-append xx e.2 in
+            let lxx = ln in
             let fin : (same p.4 nm ≡ true) → (any_same p.2 ps ≡ false)
                 → (x : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some x)
                   × (same x.4 nm ≡ true) × (any_same x.2 ps ≡ false)
-                  × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2) =
+                  × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2) × (drop r.3 d ≡ x.1)
+                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d) =
                 λ sn an.
-                  let ro : Ok (a, a + l, a + 31) ≡ Ok r = sym (rw (sn, an) refl) ∙ jh in
-                  let rr : (a, a + l, a + 31) ≡ r = ap (ok_or (a, a + l, a + 31)) ro in
+                  let ro : Ok (a, a + l, a + 31, length d - length e.2) ≡ Ok r = sym (rw (sn, an) refl) ∙ jh in
+                  let rr : (a, a + l, a + 31, length d - length e.2) ≡ r = ap (ok_or (a, a + l, a + 31, length d - length e.2)) ro in
                   let r0 : r.0 ≡ a = sym (ap (λ u. u.0) rr) in
                   let r1 : r.1 ≡ a + l = sym (ap (λ u. u.1) rr) in
                   let r2 : r.2 ≡ a + 31 = sym (ap (λ u. u.2) rr) in
+                  let r3 : r.3 ≡ length d - length e.2 = sym (ap (λ u. u.3) rr) in
+                  let p1 : p.1 ≡ e.2 = ap (λ u. u.1) C.4 in
                   let p0 : p.0 ≡ e.0 = ap (λ u. u.0) C.4 in
                   let p2 : p.2 ≡ f.0 = ap (λ u. u.2) C.4 in
                   let sub : r.1 - r.0 ≡ l = omega only (r0, r1) in
                   ( p, ap csr_parts q ∙ q2, sn, an
                   , ap (λ k. take (r.1 - r.0) (drop k d)) r0 ∙ ap (λ k. take k (drop a d)) sub ∙ cri ∙ sym p0
-                  , ap (λ k. take 1952 (drop k d)) r2 ∙ key ∙ sym p2 ) in
+                  , ap (λ k. take 1952 (drop k d)) r2 ∙ key ∙ sym p2
+                  , ap (λ k. drop k d) r3 ∙ sig ∙ sym p1
+                  , omega only (r0, r1)
+                  , omega only (r0, r1, la, lbody, ldX)
+                  , omega only (r0, r2)
+                  , omega only (r0, r2, la, lbody, ldX, le0, le1, ld31)
+                  , omega only (r3, l2, ldsig, lxx) ) in
             go3 (same p.4 nm) refl (any_same p.2 ps) refl jh fin
           where
             go3 : (b1 : Bool) → same p.4 nm ≡ b1 → (b2 : Bool) → any_same p.2 ps ≡ b2
-                → judge nm ps (start e) (length e.0) (Some p) ≡ Ok r
+                → judge nm ps (start e) (length e.0) (length d - length e.2) (Some p) ≡ Ok r
                 → ((same p.4 nm ≡ true) → (any_same p.2 ps ≡ false)
                     → (x : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some x)
                       × (same x.4 nm ≡ true) × (any_same x.2 ps ≡ false)
-                      × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2))
+                      × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2) × (drop r.3 d ≡ x.1)
+                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d))
                 → (x : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some x)
                   × (same x.4 nm ≡ true) × (any_same x.2 ps ≡ false)
-                  × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2)
+                  × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2) × (drop r.3 d ≡ x.1)
+                    × (r.0 ≤ r.1) × (r.1 ≤ length d) × (r.0 ≤ r.2) × (r.2 + 1952 ≤ length d) × (r.3 + 3309 ≡ length d)
             go3 false s1 _ _ jh fin = absurd (err-ne-ok NameMismatch r (rw s1 refl ∙ jh))
             go3 true s1 true s2 jh fin = absurd (err-ne-ok KeyProhibited r (rw (s1, s2) refl ∙ jh))
             go3 true s1 false s2 jh fin = fin s1 s2

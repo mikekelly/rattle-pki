@@ -7,8 +7,15 @@
 ghost { use Rattle.pki_der.specs.Der as asn };
 ghost { use Rattle.pki_spec.specs.Csr as twin };
 ghost { use Rattle.pki_spec.specs.X509 as x509 };
+ghost { use Rattle.rattle_http_shared.specs.Sig as s };
+ghost { use Rattle.rattle_http_shared.specs.Msg as msg };
+ghost { use Rattle.rattle_http_shared.types as st };
 
+use core::marker::Model;
 use pki_der::{push_tlv, read_tlv};
+use rattle_http_shared::keys::{Public65, Sig65};
+use rattle_http_shared::sig::{self, CryptoLog};
+use rattle_http_shared::LOG_LIMIT;
 
 /// The octets `s[a..b]`.
 fn inner<'a>(s: &'a [u8], a: usize, b: usize) -> &'a [u8]
@@ -333,14 +340,15 @@ pub enum CsrError {
 }
 
 /// The structural check of a CSR against an order's one name and the prohibited keys: the
-/// first refusal that applies, or `(cri_start, cri_end, key_start)`, where `der[cri_start..
-/// cri_end]` is the CRI (the signed span) and the 1,952-octet key starts at `key_start`.
-pub fn check_csr(der: &[u8], order_name: &[u8], prohibited: &[Vec<u8>]) -> Result<(usize, usize, usize), CsrError>
+/// first refusal that applies, or `(cri_start, cri_end, key_start, sig_start)`, where
+/// `der[cri_start..cri_end]` is the CRI (the signed span), the 1,952-octet key starts at
+/// `key_start`, and the signature is `der[sig_start..]` (lemmas/Check.antt, `check-ok`).
+pub fn check_csr(der: &[u8], order_name: &[u8], prohibited: &[Vec<u8>]) -> Result<(usize, usize, usize, usize), CsrError>
     ensures { result ≡ specs.check der.now order_name.now prohibited.now }
 {
     match pki_span::split(der) {
         None => Err(CsrError::Malformed),
-        Some((a, b, alg, _c)) => {
+        Some((a, b, alg, c)) => {
             if alg != 65u8 {
                 return Err(CsrError::UnsupportedProfile);
             }
@@ -356,8 +364,144 @@ pub fn check_csr(der: &[u8], order_name: &[u8], prohibited: &[Vec<u8>]) -> Resul
                     if any_same(&key, prohibited) {
                         return Err(CsrError::KeyProhibited);
                     }
-                    Ok((a, b, a + 31usize))
+                    Ok((a, b, a + 31usize, c))
                 }
+            }
+        }
+    }
+}
+
+/// The 1,952 octets of an ML-DSA-65 public key.
+fn key_array(b: &[u8]) -> [u8; 1952]
+    requires { length b.now ≡ 1952 }
+    ensures { result ≡ b.now }
+{
+    let mut a: [u8; 1952] = [0u8; 1952];
+    a.copy_from_slice(b);
+    a
+}
+
+/// The 3,309 octets of an ML-DSA-65 signature.
+fn sig_array(b: &[u8]) -> [u8; 3309]
+    requires { length b.now ≡ 3309 }
+    ensures { result ≡ b.now }
+{
+    let mut a: [u8; 3309] = [0u8; 3309];
+    a.copy_from_slice(b);
+    a
+}
+
+/// Why `verify_csr` refused a CSR.
+#[derive(Drop)]
+pub enum CsrRefusal {
+    /// A structural refusal of `check_csr`; the log is unchanged.
+    Structure(CsrError),
+    /// The structure is right, but the signature does not verify; the log holds its entry.
+    BadSignature,
+    /// The structure is right, but the log was already at `LOG_LIMIT`; the log is unchanged.
+    LogFull,
+}
+
+/// A CSR whose structure, name, key and self-signature were checked (PLAN.md §5.2): its DER,
+/// its key, its name and the index of its Verify entry in the log.
+#[derive(Drop)]
+pub struct VerifiedCsr {
+    der: Vec<u8>,
+    public: Vec<u8>,
+    name: Vec<u8>,
+    sig_entry: usize,
+}
+
+impl Model for VerifiedCsr {
+    ghost Value = { List ℕ × List ℕ × List ℕ × ℕ };
+    ghost VerifiedCsr = { λ der public name sig_entry. (der, public, name, sig_entry) };
+}
+
+impl VerifiedCsr {
+    /// The CSR's DER.
+    pub fn der(&self) -> &[u8]
+        ensures { result.now ≡ self.now.0 }
+    {
+        self.der.as_slice()
+    }
+
+    /// The CSR's ML-DSA-65 public key.
+    pub fn public(&self) -> &[u8]
+        ensures { result.now ≡ self.now.1 }
+    {
+        self.public.as_slice()
+    }
+
+    /// The CSR's one DNS name, which is the order's.
+    pub fn name(&self) -> &[u8]
+        ensures { result.now ≡ self.now.2 }
+    {
+        self.name.as_slice()
+    }
+
+    /// The index of the CSR's Verify entry in the log.
+    pub fn sig_entry(&self) -> usize
+        ensures { result ≡ self.now.3 }
+    {
+        self.sig_entry
+    }
+}
+
+/// `verify_csr` (PLAN.md §5.2, I2): the structural check, then the self-signature over the CRI
+/// as received, through the log. Structural refusals and `LogFull` leave the log unchanged;
+/// otherwise the log gains exactly one Verify/CsrSelf entry over exactly (the key, the CRI, the
+/// signature), and the answer is `Ok` exactly when that entry's `ok` is true.
+#[partial]
+pub fn verify_csr(log: &mut CryptoLog, der: &[u8], order_name: &[u8], prohibited: &[Vec<u8>]) -> Result<VerifiedCsr, CsrRefusal>
+    ensures id { log.new.id ≡ log.old.id }
+    ensures refused {
+        (k : types.CsrError) → specs.check der.now order_name.now prohibited.now ≡ Err k
+        → (result ≡ Err (types.CsrRefusal.Structure k)) × (log.new.entries ≡ log.old.entries)
+    }
+    ensures full {
+        (r : ℕ × ℕ × ℕ × ℕ) → specs.check der.now order_name.now prohibited.now ≡ Ok r
+        → st.LOG_LIMIT ≤ length log.old.entries
+        → (result ≡ Err types.CsrRefusal.LogFull) × (log.new.entries ≡ log.old.entries)
+    }
+    ensures room {
+        (r : ℕ × ℕ × ℕ × ℕ) → specs.check der.now order_name.now prohibited.now ≡ Ok r
+        → length log.old.entries < st.LOG_LIMIT
+        → (log.new.entries ≡ log.old.entries ++ [ s.entry st.Verify st.CsrSelf (take 1952 (drop r.2 der.now))
+                (msg.csr_self (take (r.1 - r.0) (drop r.0 der.now))) (drop r.3 der.now) (specs.verified result) ])
+          × (specs.verified result ≡ true
+             → result ≡ Ok (der.now, take 1952 (drop r.2 der.now), order_name.now, length log.old.entries))
+          × (specs.verified result ≡ false → result ≡ Err types.CsrRefusal.BadSignature)
+    }
+    ensures ok {
+        (c : List ℕ × List ℕ × List ℕ × ℕ) → result ≡ Ok c
+        → (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (twin.read_csr der.now ≡ Some p)
+          × (c.0 ≡ der.now) × (c.1 ≡ p.2) × (c.2 ≡ order_name.now)
+          × (x509.same p.4 order_name.now ≡ true) × (specs.any_same p.2 prohibited.now ≡ false)
+          × (c.3 ≡ length log.old.entries)
+          × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Verify st.CsrSelf c.1 (msg.csr_self p.0) p.1 true ])
+    }
+{
+    match check_csr(der, order_name, prohibited) {
+        Err(e) => Err(CsrRefusal::Structure(e)),
+        Ok((a, b, k, g)) => {
+            prove! { (a ≤ b) × (b ≤ length der.now) × (a ≤ k) × (k + 1952 ≤ length der.now) × (g + 3309 ≡ length der.now) };
+            prove! {
+                (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (twin.read_csr der.now ≡ Some p)
+                × (x509.same p.4 order_name.now ≡ true) × (specs.any_same p.2 prohibited.now ≡ false)
+                × (take (b - a) (drop a der.now) ≡ p.0) × (take 1952 (drop k der.now) ≡ p.2) × (drop g der.now ≡ p.1)
+            };
+            let at: usize = log.len();
+            if at >= LOG_LIMIT {
+                return Err(CsrRefusal::LogFull);
+            }
+            let key: &[u8] = inner(der, k, k + 1952usize);
+            let pk: Public65 = Public65::from_bytes(key_array(key));
+            let sg: Sig65 = Sig65::from_bytes(sig_array(rest(der, g)));
+            let ok: bool = sig::verify_csr_sig(log, &pk, inner(der, a, b), &sg);
+            if ok {
+                Ok(VerifiedCsr { der: copy(der), public: copy(key), name: copy(order_name), sig_entry: at })
+            } else {
+                Err(CsrRefusal::BadSignature)
             }
         }
     }

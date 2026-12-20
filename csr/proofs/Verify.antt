@@ -1,0 +1,63 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Verify ⦃this_target : ThisTarget⦄ where
+
+-- verify_csr's spans, from check_csr's answer and `check-ok` (lemmas/Check.antt).
+
+from Rattle.pki_csr.crate.needs use verify_csr-prove-in-Ok-goal, verify_csr-prove-goal, verify_csr-returns-clause-ok-goal
+from Rattle.pki_csr.specs.Lemmas.Check use err-ne-ok
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, drop, length, refl, take, true, false, ℕ, ◌+◌, ◌-◌, ◌++◌, ◌∷◌, ◌≡◌, ◌<◌, ◌≤◌
+from std.Logic use inl, inr
+from std.Path use ap
+from Rattle.pki_csr.specs.Lemmas.Check use check-ok
+from std.Path use sym, ◌∙◌
+
+pub verify_csr-prove {𝓁} : verify_csr-prove-goal {𝓁}
+verify_csr-prove known =
+    let r = known.in-Ok.field-0 in
+    let K = check-ok known.args.der.now known.args.order_name.now known.args.prohibited.now r
+        (sym known.check_csr.ensures.value ∙ known.in-Ok.is) in
+    (K.7, K.8, K.9, K.10, K.11)
+
+pub verify_csr-prove-in-Ok {𝓁} : verify_csr-prove-in-Ok-goal {𝓁}
+verify_csr-prove-in-Ok known =
+    let r = known.in-Ok.field-0 in
+    let K = check-ok known.args.der.now known.args.order_name.now known.args.prohibited.now r
+        (sym known.check_csr.ensures.value ∙ known.in-Ok.is) in
+    (K.0, K.1, K.2, K.3, K.4, K.5, K.6)
+
+abbrev ok_or : {A E : Type 0} → A → Result A E → A
+ok_or _ (Ok a) = a
+ok_or d (Err _) = d
+
+pub verify_csr-returns-clause-ok {𝓁} : verify_csr-returns-clause-ok-goal {𝓁}
+verify_csr-returns-clause-ok known = λ c hc.
+    elim known.match-check_csr.branch [
+      inl way ↦ absurd (err-ne-ok _ c (sym way.value-2-is ∙ hc))
+    | inr way ↦
+        let P = way.prove-in-Ok in
+        let r = way.in-Ok.field-0 in
+        let d = known.args.der.now in
+        elim way.if-ok.branch [
+          inl w2 ↦
+            let v : List ℕ × List ℕ × List ℕ × ℕ = (w2.copy.result, w2.copy-then-ok.result, w2.copy-then-ok-2.result, way.len-at.result) in
+            let eq : Ok v ≡ Ok c = sym w2.value-is ∙ sym way.value-2-is ∙ hc in
+            let cc : v ≡ c = ap (ok_or v) eq in
+            let k1952 : (r.2 + 1952) - r.2 ≡ 1952 = omega in
+            let key : way.inner-key.result.now ≡ P.0.2 = way.inner-key.ensures.value ∙ ap (λ m. take m (drop r.2 d)) k1952 ∙ P.5 in
+            let c1 : c.1 ≡ P.0.2 = sym (ap (λ u. u.1) cc) ∙ w2.copy-then-ok.ensures.value ∙ key in
+            let pk : way.from_bytes-pk.result ≡ c.1 = way.from_bytes-pk.ensures.value ∙ way.key_array.ensures.value ∙ key ∙ sym c1 in
+            let cri : way.inner.result.now ≡ P.0.0 = way.inner.ensures.value ∙ P.4 in
+            let sg : way.from_bytes-sg.result ≡ P.0.1 = way.from_bytes-sg.ensures.value ∙ way.sig_array.ensures.value ∙ way.rest.ensures.value ∙ P.6 in
+            let room = way.verify_csr_sig-ok.ensures.room (omega only (way.if-at-ge256.is, way.len-at.ensures.value)) in
+            ( P.0, P.1
+            , sym (ap (λ u. u.0) cc) ∙ w2.copy.ensures.value
+            , c1
+            , sym (ap (λ u. u.2) cc) ∙ w2.copy-then-ok-2.ensures.value
+            , P.2, P.3
+            , sym (ap (λ u. u.3) cc) ∙ way.len-at.ensures.value
+            , room ∙ ap (λ x. known.args.log.old.entries ++ [ x ]) (grind (pk, cri, sg, w2.if-ok.is)) )
+        | inr w2 ↦ absurd (err-ne-ok _ c (sym w2.value-is ∙ sym way.value-2-is ∙ hc))
+        ]
+    ]
