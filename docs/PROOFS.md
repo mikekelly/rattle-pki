@@ -1,0 +1,50 @@
+# Proofs and planted bugs
+
+Every bug below was planted as an exact text replacement in a working tree that no other build
+read, checked with the crate's trial (`tools/b run //PKG:CRATE.dev`), and reverted
+(`tools/plant.sh` for the lead's; by hand, compared byte for byte, for the workers'). "Caught by
+proof" means the trial refused the build (a goal the tactic could not prove, or a hand-written
+answer that no longer type-checks because the claim is false). None was caught by neither.
+
+| Bug | Where | Caught by |
+|---|---|---|
+| **Mandatory (B)** signed span off by one: span start + 1 | `span/src/lib.rt` `split_core` | proof |
+| **Mandatory (B)** signed span off by one: span end + 1 | `span/src/lib.rt` `first_at` | proof (`value`, `place`) |
+| signature accepted with a non-zero unused-bits octet | `span/src/lib.rt` | proof |
+| trailing octets after the outer SEQUENCE accepted | `span/src/lib.rt` | proof |
+| **Mandatory (B)** non-minimal long-form length accepted (`0x81 0x7f`) | `der/src/lib.rt` reader | proof |
+| **Mandatory (B)** non-minimal length accepted, twin | `der/specs/Der.antt` `read_len1` | twin exactness lemma and KAT `read_len [129, 5] ≡ None` |
+| wrong high-tag test (30 for 31); 0x83 read as 0x82; `x == 1` for `x == 0` on 0x82; contents filling the buffer refused | `der/src/lib.rt` | proof |
+| pad octet pushed as 1; `n < 255` in `push_len` | `der/src/lib.rt` writer | proof |
+| day + 1 in `civil`; a false month bound; `Some(t + 1)`; field-range check dropped | `time/src/lib.rt` | proof |
+| trailing `-` accepted; `xn--` accepted; 64 for 63; leading `-` read as trailing | `dns/src/lib.rt` | proof |
+| the same three in the twin | `dns/specs/Dns.antt` | KATs |
+| leaf extension order swapped (EKU before KU) | `x509/src/lib.rt` `leaf_exts` | proof |
+| root SKI over the wrong octets | `x509/src/lib.rt` `root_exts` | proof |
+| 2050 admission guard off by one second | `x509/src/issue.rt` `prepare_root` | proof |
+| serial counter not advanced | `x509/src/issue.rt` `take` | proof |
+| leaf prepared from another issuer's serial token | `x509/src/issue.rt` `prepare_leaf_tbs` | proof |
+| leaf basicConstraints written as cA TRUE | `x509/src/lib.rt` `leaf_exts` | proof |
+| leaf notBefore `now − 59` | `x509/src/lib.rt` `leaf_tbs` | proof |
+| **Mandatory (crypto consumer)** an entry from before the operation: `assemble` cites index 0 | `pki/src/lib.rt` `issue_by_root` | proof (assemble's `requires`) |
+| **Mandatory (crypto consumer)** an entry for a different message: the leaf signed over the TBS without its first octet | `pki/src/lib.rt` `issue_by_intermediate` | proof |
+| **Mandatory (crypto consumer)** an entry for a different message: the CSR signed over a CRI off by one | `pki/src/lib.rt` `build_csr` | proof |
+| the entry after the signing one cited (index + 1) | `pki/src/lib.rt` `issue_by_root` | proof |
+| `check_enrolled` ignores the key | `pki/src/lib.rt` | proof |
+
+Plants for the CSR check and the decoder are recorded by their workers in their hand-offs and
+copied here when they land (W-der: CA extension accepted, name compared as a prefix, prohibited
+key not refused, CRI span off by one; W-time: redundant serial `00`, explicit `critical FALSE`,
+duplicate extension, unknown OID, short ML-DSA-87 key).
+
+**Still to plant** (gated on `validate_server`, `verify_csr`): SAN compared as a prefix; the
+intermediate's signature under the anchor key skipped; a decision that accepts without its `ok`
+entry (`true` for the check) in `verify_csr` and `validate_server`; BadSignature reported as
+LogFull.
+
+## Twin plants and the writers
+
+The writers' twin plants are caught twice over: by the writers' proofs (code and twin disagree)
+and, independently of the twin, by the OpenSSL encoder differential (`tests/offline_chain.py`:
+OpenSSL's TBS and CRI equal B's octet for octet). Neither catches a bug that is in the twin, the
+code and OpenSSL alike.

@@ -7,6 +7,9 @@
 -- `dns_name_from_wire`; no wildcard, no CN), and `now` inside both validities, inclusive.
 -- Signatures are not here: `validate_server`'s log entries carry them (I2).
 --
+-- The six checks of two decoded certificates are `unfoldable` (not `abbrev`), so that goals
+-- and lemmas can name them; a proof opens one with `unfolding NAME`.
+--
 -- `path_check` returns None when the chain is valid, else the first failing kind, in this
 -- order (docs/REVIEWS.md, W0-D2-1): 1 Malformed, 2 Algorithm, 3 Extensions, 4 CaConstraints,
 -- 5 WrongAnchor, 6 Linkage, 7 Expired, 8 WrongName.
@@ -62,7 +65,7 @@ mem _ [] = false
 mem o (x ∷ xs) = same o x || mem o xs
 
 -- extKeyUsage contains serverAuth (I2: "EKU containing serverAuth").
-abbrev pub eku_server : List ℕ → Bool
+unfoldable pub eku_server : List ℕ → Bool
 eku_server v = elim (read_all 6 (length v) (seq_body v)) [ None ↦ false | Some os ↦ mem OID_SERVER_AUTH os ]
 
 -- The one dNSName of a SAN value holding exactly one GeneralName.
@@ -71,7 +74,7 @@ one [] = None
 one (d ∷ []) = Some d
 one (_ ∷ (_ ∷ _)) = None
 
-abbrev pub san_one : List ℕ → Option (List ℕ)
+unfoldable pub san_one : List ℕ → Option (List ℕ)
 san_one v = elim (read_all 130 (length v) (seq_body v)) [ None ↦ None | Some ds ↦ one ds ]
 
 -- The key identifiers: SKI's OCTET STRING contents, AKI's [0] contents (both 20 octets in a
@@ -84,13 +87,13 @@ aki_of m = drop 4 (value_of OID_AKI m.exts)
 
 -- Algorithms: the intermediate's key and signature ML-DSA-87; the leaf's key ML-DSA-65, its
 -- signature ML-DSA-87.
-abbrev pub algs_ok : Tbs → Tbs → Bool
+unfoldable pub algs_ok : Tbs → Tbs → Bool
 algs_ok l i = eqb i.key_alg 87 && eqb i.sig_alg 87 && eqb l.key_alg 65 && eqb l.sig_alg 87
 
 -- The extension sets, as sets: exactly these OIDs (there are no duplicates, so the count and
 -- the presence of each fix the set), each with its criticality; the leaf's EKU contains
 -- serverAuth and its SAN holds exactly one GeneralName.
-abbrev pub sets_ok : Tbs → Tbs → Bool
+unfoldable pub sets_ok : Tbs → Tbs → Bool
 sets_ok l i =
     eqb (length i.exts) 4 && present OID_BC true i.exts && present OID_KU true i.exts &&
       present OID_SKI false i.exts && present OID_AKI false i.exts &&
@@ -101,24 +104,24 @@ sets_ok l i =
 
 -- The CA bits: intermediate cA TRUE, pathLen 0, keyCertSign and cRLSign; leaf cA FALSE,
 -- digitalSignature.
-abbrev pub ca_ok : Tbs → Tbs → Bool
+unfoldable pub ca_ok : Tbs → Tbs → Bool
 ca_ok l i =
     same (value_of OID_BC i.exts) BC_INT && same (value_of OID_KU i.exts) KU_CA_BITS &&
     same (value_of OID_BC l.exts) BC_LEAF_VALUE && same (value_of OID_KU l.exts) KU_LEAF_BITS
 
 -- The links: the leaf's issuer is the intermediate's subject (byte-equal), which is not empty;
 -- the leaf's AKI is the intermediate's SKI; the leaf's subject is empty.
-abbrev pub links_ok : Tbs → Tbs → Bool
+unfoldable pub links_ok : Tbs → Tbs → Bool
 links_ok l i =
     not (same i.subject NAME_EMPTY) && same l.issuer i.subject && same (aki_of l) (ski_of i) &&
     same l.subject NAME_EMPTY
 
 -- Both validities contain now, inclusive (RFC 5280 §4.1.2.5).
-abbrev pub times_ok : Tbs → Tbs → ℕ → Bool
+unfoldable pub times_ok : Tbs → Tbs → ℕ → Bool
 times_ok l i now = leb i.not_before now && leb now i.not_after && leb l.not_before now && leb now l.not_after
 
 -- The leaf's one dNSName names `expected` (a canonical name) after `dns_name_from_wire`.
-abbrev pub name_ok_for : Tbs → List ℕ → Bool
+unfoldable pub name_ok_for : Tbs → List ℕ → Bool
 name_ok_for l expected =
     elim (san_one (value_of OID_SAN l.exts)) [
       None ↦ false

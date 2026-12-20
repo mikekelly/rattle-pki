@@ -1,0 +1,83 @@
+# rattle-pki
+
+The strict DER, X.509 and PKCS#10 subset of the rattle-http programme (workstream **B: PKI and
+issuance**), in [Rattle](https://github.com/anthropics/rattle) at `3237c1496`. It writes and reads
+exactly the certificates and CSRs of rattle-http's `PROFILE.md` "PKI profile": an ML-DSA-87 root
+and intermediate, ML-DSA-65 leaves and CSRs (RFC 9881), and provides INTERFACES.md I2 over the
+shared crate's I1 `CryptoLog` wrappers.
+
+**Status (20 Dec 2026, session 1).** Interim encoder checkpoint (M1) met; the offline mixed chain
+is now made through I1 by the proved driver and verified by OpenSSL 3.5.5 (first half of M3).
+`validate_server` and `verify_csr` are in progress (see "Open"). Plan: `docs/PLAN.md` revision 2;
+review: `docs/REVIEWS.md`; how to resume: `docs/HANDOFF.md`.
+
+## Crates
+
+| Package | Crate | What |
+|---|---|---|
+| `//der` | `pki_der` | X.690 DER subset twin, writer (`push_tlv`, `push_int_pos`), exact reader `read_tlv` |
+| `//time` | `pki_time` | UTCTime ↔ POSIX seconds, 1970–2049: `utc_time`, `parse_utc`, round trip |
+| `//dns` | `pki_dns` | canonical DNS names and `from_wire` (stand-in for I0's `DnsName` rules) |
+| `//spec` | `pki_spec` | twin: X.509 writer model, signed envelope, decoder, CSR, path profile |
+| `//span` | `pki_span` | `split`: exact signed-span extraction for certificates and CSRs |
+| `//x509` | `pki_x509` | TBS/certificate/CRI/CSR writers, SKI, `prepare_*`, serial counters, issuer ids |
+| `//csr` | `pki_csr` | `check_csr`: the CSR's structural check (all refusal kinds but the signature) |
+| `//decode` | `pki_decode` | the exact certificate decoder (in progress) |
+| `//pki` | `pki_api` | I2 over I1: `assemble`, `issue_by_root`, `issue_by_intermediate`, `build_csr`, `check_enrolled` |
+| `//cli` | `pkicli` | the proved driver (protocol in `cli/src/main.rt`) |
+
+## Reproduce
+
+```sh
+tools/b build //cli:pkicli                 # verdict: slice-lock 24-31, Bazel, Rattle f33002fb…
+python3 -I tests/i1_chain.py               # chain made through I1, verified by OpenSSL 3.5.5
+python3 -I tests/offline_chain.py          # interim checkpoint and the OpenSSL encoder differential
+python3 -I tests/spans.py                  # signed spans against OpenSSL's signature checks
+```
+
+## Claims
+
+Statuses as in rattle-http CONVENTIONS.md. "Proved" means AnTT checks it in a library that the
+proved driver `//cli:pkicli` links (its `tools/b build` verdict exits 0).
+
+| Claim | Status | Where |
+|---|---|---|
+| DER: `read_tlv (tlv t c ++ r) ≡ Some (t, c, r)` (round trip) and `read_tlv s ≡ Some x → s ≡ tlv x.0 x.1 ++ x.2` (exactness), offsets | Proved | `der/lemmas/Tlv.antt` |
+| `push_len`, `push_tlv`, `push_int_pos` write the twin's octets; `read_tlv` is two-sided against the twin with offsets | Proved | `der/src/lib.rt` |
+| `utc_time`, `parse_utc` exact; `parse_utc (utc t) ≡ Some t` for t < 2050 | Proved | `time/src/lib.rt`, `time/lemmas/RoundTrip.antt` |
+| `canonical`, `from_wire` equal the DNS twin; `from_wire` gives canonical names | Proved | `dns/` |
+| TBS writers for root, intermediate and leaf equal `encode_tbs (role_model …)`; `encode_cert`, `encode_cri`, `encode_csr` equal the twin; SKI = first 20 octets of SHA-384(key) (RFC 7093 method 2) | Proved (SHA-384 by rattle-sha2's proof) | `x509/src/lib.rt` |
+| Every prepared TBS is at most 3,543 octets, so every certificate is at most 8,192 | Proved (TBS bound); the certificate bound by arithmetic (`cert_len87 = l + 4649`) | `x509/src/lib.rt`, `issue.rt` |
+| `prepare_root`, `prepare_intermediate`, `prepare_leaf_tbs`: the TBS of the role model with the token's serial and issuer; refused exactly when the token is another issuer's or the window is empty or not UTCTime-representable | Proved | `x509/src/issue.rt` |
+| Serial tokens: from one counter, strictly increasing from 1, never past 2^63 − 1, carrying their issuer; each issuer id comes with exactly one counter | Proved, given the run fact that `IssuerIds::take` succeeds once per process (as F-CR1) | `x509/src/issue.rt` |
+| A CSR cannot grant CA privileges: a leaf's extension list is the constant list with only the name and the issuer's key identifier varying | Proved (equation of `leaf_exts`/`leaf_tbs`) | `x509/src/lib.rt`, `spec/specs/X509.antt` |
+| Exact signed-span extraction: `split` is two-sided against `envelope`; the span is the whole first SEQUENCE TLV at its exact offset, the signature excludes the BIT STRING header, the outer SEQUENCE is the whole input, ≤ 8,192 octets; envelope theorems (completeness and exactness) | Proved | `span/src/lib.rt`, `spec/lemmas/Envelope.antt` |
+| Decoder twin: exactness (`decode_tbs b ≡ Some m → encode_tbs m ≡ b × wf_tbs m`), the model theorem, `wf_tbs` of the role models | Proved | `spec/lemmas/Decode*.antt` |
+| `check_csr` equals the CSR twin's check, every structural refusal kind in order | Proved | `csr/src/lib.rt` |
+| `assemble`: the DER is `encode_cert p.tbs 87 sig`, given the caller's `ok` Sign/CertIssue entry over exactly that TBS under the issuer key (I2's `requires`) | Proved | `pki/src/lib.rt` |
+| `issue_by_root`, `issue_by_intermediate`: one signing through I1 and the assembled certificate; the log gains exactly that entry, at the recorded index. O1 proved (the wrapper builds M from the TBS; role-typed key); O2 proved (the certificate's index is the appended `ok` entry); O3 **Proved, given H-MLDSA-SIGN**; inside the wrapper the **Reviewed** bridge H-WRAP-SIGN (shared crate) | Proved, given H-MLDSA-SIGN | `pki/src/lib.rt` |
+| `build_csr`: the CSR is `encode_csr (encode_cri k true dns) t` for the `t` of the one `ok` CsrSelf Sign entry it appended over exactly that CRI. O1/O2/O3 as above | Proved, given H-MLDSA-SIGN | `pki/src/lib.rt` |
+| `check_enrolled` is `leaf_der ≡ expected_der × leaf_public ≡ expected_public` | Proved | `pki/src/lib.rt` |
+| The offline mixed chain (root and intermediate ML-DSA-87, leaves ML-DSA-65) and CSR made by the proved driver through I1 are accepted by OpenSSL 3.5.5 (`x509 -text`, `verify -x509_strict -purpose sslserver -verify_hostname`, `req -verify`); its keys equal OpenSSL's ML-DSA KeyGen of the same seeds | Tested only | `tests/i1_chain.py`, `testdata/chain2/` |
+| OpenSSL 3.5.5 builds the same root, intermediate and leaf TBS, and the same CRI, octet for octet, from a configuration of PLAN §3 | Tested only | `tests/offline_chain.py`, `testdata/chain1/` |
+| `split` agrees with an independent reading, and OpenSSL's ML-DSA verification accepts the signature over exactly B's span (and refuses it over the span plus one octet), for B's and OpenSSL's certificates and CSRs; refusals of trailing octets, parameters present, unused bits, wrong signature length, non-minimal and indefinite lengths, and the 8,192/8,193 boundary | Tested only | `tests/spans.py` |
+| `validate_server` (I2, with W0-D2-1 framing) and the path structure check against `spec/specs/Path.antt` | **Open**: first goal the Rattle decoder `decode_cert` (W-time, `decode/src/lib.rt`) | `spec/specs/Path.antt` |
+| `verify_csr` over I1 | **Open**: in progress (W-der, `csr/`) on `check_csr` | `csr/` |
+| The issuance-to-validation round trip | **Open**: needs `validate_server` | — |
+| The CSR completeness lemma `decode_cri (encode_cri k b n) ≡ Some (k, b, n)` | **Open** at hand-off unless `spec/lemmas/Csr.antt` says otherwise | `spec/lemmas/Csr.antt` |
+
+**Hypotheses relied on** (rattle-http THEOREM.md ledger): H-MLDSA-SIGN, H-MLDSA-KEYGEN (key
+generation in the driver), H-WRAP-SIGN, H-WRAP-KEYGEN; SHA-384 is proved in rattle-sha2.
+
+## What is not claimed
+
+- No general X.509, PKCS#10 or DER conformance: only PROFILE.md's subset; input outside it is
+  refused. Names are compared byte for byte (PROFILE.md deviation 3). No revocation.
+- Validity is limited to 1970–2049 (UTCTime years 1950–1969 refused; proposed D-X3) and CN
+  values to printable ASCII of at most 64 octets (proposed D-X4).
+- OpenSSL 3.5.5 refuses a certificate at exactly its notAfter second (RFC 5280: inclusive); B's
+  validator is inclusive. A measured peer behaviour, not a claim about OpenSSL.
+- Signatures in `testdata/chain1/` are OpenSSL's (pre-I1 external signer); `chain2/` is B's
+  through I1.
+- No constant time, no secret erasure; fixture keys come from public seeds.
+- Driver output (parsing and printing) has no contract; tests check it.
