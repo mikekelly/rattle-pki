@@ -6,9 +6,11 @@ load("@rattle//bazel:rules.bzl", "rattle_library")
 rattle_library(
     name = "pki_api",
     deps = [
+        "//csr:pki_csr",
         "//der:pki_der",
         "//spec:pki_spec",
         "//span:pki_span",
+        "//time:pki_time",
         "//x509:pki_x509",
         "@rattle//library/std",
         "@rattle_http_shared//rattle_http_shared",
