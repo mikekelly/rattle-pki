@@ -55,6 +55,9 @@ pub struct ValidatedPeer {
     anchor: [u8; 48],
     leaf_validity: (u64, u64),
     entries: (usize, usize),
+    ghost ok: {
+        specs.PeerOk leaf_der intermediate_der leaf_public identity anchor leaf_validity entries
+    },
 }
 
 impl Model for ValidatedPeer {
@@ -299,4 +302,31 @@ impl ValidatedPeer {
     {
         self.entries
     }
+}
+
+/// Whether `a` and `b` are the same octets.
+fn same(a: &[u8], b: &[u8]) -> bool
+    ensures { result ≡ x.same a.now b.now }
+{
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether the validated peer `p` is the enrolled credential: its leaf DER is `expected_der`
+/// and its leaf key is `expected_public` (I2 `check_enrolled`, review finding 4).
+pub fn check_enrolled(p: &ValidatedPeer, expected_der: &[u8], expected_public: &Public65) -> bool
+    ensures { (result ≡ true) ↔ ((p.now.0 ≡ expected_der.now) × (p.now.2 ≡ expected_public.now)) }
+{
+    let k = p.leaf_public.to_bytes();
+    let e = expected_public.to_bytes();
+    same(&p.leaf_der, expected_der) && same(&k, &e)
 }

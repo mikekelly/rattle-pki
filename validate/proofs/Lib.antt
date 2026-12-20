@@ -4,13 +4,14 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
 from std.List use append-nil, append_assoc
 from Rattle.pki_validate.crate.needs use validate_server-prove-goal, validate_server-returns-in-Err-clause-structural-goal, validate_server-returns-in-Err-clause-signed-goal, validate_server-returns-then-not-ok0-clause-signed-goal
-from Rattle.pki_validate.crate.needs use validate_server-returns-then-len-ge256-clause-signed-goal, validate_server-returns-then-not-ok1-clause-signed-goal, validate_server-returns-clause-signed-goal
+from Rattle.pki_validate.crate.needs use check_enrolled-returns-goal, validate_server-invariant_of-result-goal, validate_server-returns-then-len-ge256-clause-signed-goal, validate_server-returns-then-not-ok1-clause-signed-goal, validate_server-returns-clause-signed-goal
 from native.List use length-append
 from Rattle.fips180.specs.Sha2 use sha384
 from Rattle.rattle_http_shared.specs.Sig use entry
 from Rattle.rattle_http_shared.specs.Msg use tbs
 from Rattle.rattle_http_shared.types use CertIssue, Verify
-from Rattle.pki_validate.crate.proofs.Support use checks-err, checks-ok, e0-eq, e1-eq, good, key87-length, same-check, same-empty
+from Rattle.pki_validate.crate.proofs.Support use checks-err, checks-ok, e0-eq, e1-eq, good, key87-length, peer-inv, same-check, same-empty, same-end, same-lengths, same-step, both-same, same-eq, same-true
+from Rattle.pki_spec.specs.X509 use same
 from Rattle.pki_validate.specs use Good, check, e0, e1
 from native.List use drop-take
 from RattleGenerated.Prelude use drop, take, inl, inr, refl, true, false, ◌++◌, ◌∷◌, ◌-◌, ◌+◌, ◌≤◌
@@ -18,14 +19,15 @@ from Rattle.pki_decode.specs use anchor
 from Rattle.pki_spec.specs.Path use path_check
 from std.Option use none-ne-some
 from Rattle.pki_validate.specs use nth
-from RattleGenerated.Prelude use [], length, ◌≡◌, ◌<◌
+from RattleGenerated.Prelude use [], List, length, ℕ, ◌≡◌, ◌<◌
 from native.List use get_elem?-eq-get_or
 from std.Option use some-injective
 from std.Path use ap, sym, ◌∙◌
 
 pub mod Support
 
-pub ruleset default_tactic = (with_elements, append-nil, append_assoc, key87-length, same-empty)
+pub ruleset default_tactic = (with_elements, append-nil, append_assoc, key87-length, same-empty,
+    same-lengths, same-step, same-end)
 
 pub validate_server-prove {𝓁} : validate_server-prove-goal {𝓁}
 validate_server-prove known =
@@ -264,3 +266,92 @@ validate_server-returns-clause-signed known two sn =
           ∙ ap sha384 (known.deref-3.ensures.value ∙ sym (ap (λ x. x.2) known.fields_of-anchor.is))
       , (λ i. (sym (ap (λ x. x.leaf_not_before) fe) i, sym (ap (λ x. x.leaf_not_after) fe) i)) ∙ G.13
       , ap (λ m. (m, m + 1)) known.len-n.ensures.value )))))
+
+pub validate_server-invariant_of-result {𝓁} : validate_server-invariant_of-result-goal {𝓁}
+validate_server-invariant_of-result known =
+    let c = known.args.chain.now in
+    let a = known.args.anchor.now in
+    let lch : length c ≡ 2 = sym known.len.ensures.value ∙ known.if-len-ne2.is in
+    let l0 : known.deref-leaf_der.result.now ≡ nth c 0 =
+        known.deref-leaf_der.ensures.value
+          ∙ sym (some-injective _ _ (sym (get_elem?-eq-get_or c [] (omega (lch))) ∙ known.element-chain.is)) in
+    let l1 : known.deref-int_der.result.now ≡ nth c 1 =
+        known.deref-int_der.ensures.value
+          ∙ sym (some-injective _ _ (sym (get_elem?-eq-get_or c [] (omega (lch))) ∙ known.element-chain-2.is)) in
+    let a0 : known.deref.result.now ≡ a.0 =
+        known.deref.ensures.value ∙ sym (ap (λ x. x.0) known.fields_of-anchor.is) in
+    let q : path_check (anchor known.deref.result.now) known.deref-leaf_der.result.now known.deref-int_der.result.now known.args.expected.now known.args.now ≡ check a c known.args.expected.now known.args.now =
+        same-check a c known.args.expected.now known.args.now _ _ _ a0 l0 l1 in
+    let f = known.in-Ok.field-0 in
+    let e = known.args.expected.now in
+    let now = known.args.now in
+    let G : Good a c e now f = known.prove in
+    let fe = known.fields_of-facts.is in
+    let old = known.args.log.old.entries in
+    let lt0 : length old < 256 = omega (known.len-n.ensures.value, known.if-n-ge256.is) in
+    let R0 = known.verify_tbs-ok0.ensures.room lt0 in
+    let span0 : known.index-2.result.now ≡ take (f.int_tbs_end - f.int_tbs_start) (drop f.int_tbs_start (nth c 1)) =
+        known.index-2.ensures.value
+          ∙ drop-take known.fields_of-facts.int_tbs_start known.fields_of-facts.int_tbs_end known.deref-int_der.result.now
+          ∙ rw (l1, sym (ap (λ x. x.int_tbs_start) fe), sym (ap (λ x. x.int_tbs_end) fe)) refl in
+    let sig0 : known.sig87-s0.result ≡ drop f.int_sig_start (nth c 1) =
+        known.sig87-s0.ensures.value ∙ known.index.ensures.value
+          ∙ rw (l1, sym (ap (λ x. x.int_sig_start) fe)) refl in
+    let key0 : known.fields_of-anchor.key ≡ a.1 = sym (ap (λ x. x.1) known.fields_of-anchor.is) in
+    let E0 = e0-eq a c e now f G _ _ _ known.verify_tbs-ok0.result key0 span0 sig0 in
+    let N0 : known.borrow-verify_tbs.new.entries ≡ old ++ [ e0 a c true ] =
+        R0 ∙ ap (λ x. old ++ [ x ]) (E0 ∙ ap (e0 a c) known.if-not-ok0.is) in
+    let lt1 : length known.borrow-verify_tbs.new.entries < 256 = omega (known.len-2.ensures.value, known.if-len-ge256.is) in
+    let R1 = known.verify_tbs-ok1.ensures.room lt1 in
+    let span1 : known.index-4.result.now ≡ take (f.leaf_tbs_end - f.leaf_tbs_start) (drop f.leaf_tbs_start (nth c 0)) =
+        known.index-4.ensures.value
+          ∙ drop-take known.fields_of-facts.leaf_tbs_start known.fields_of-facts.leaf_tbs_end known.deref-leaf_der.result.now
+          ∙ rw (l0, sym (ap (λ x. x.leaf_tbs_start) fe), sym (ap (λ x. x.leaf_tbs_end) fe)) refl in
+    let sig1 : known.sig87-s1.result ≡ drop f.leaf_sig_start (nth c 0) =
+        known.sig87-s1.ensures.value ∙ known.index-3.ensures.value
+          ∙ rw (l0, sym (ap (λ x. x.leaf_sig_start) fe)) refl in
+    let key1 : known.public87-ik.result ≡ f.int_key =
+        known.public87-ik.ensures.value ∙ known.deref-2.ensures.value ∙ sym (ap (λ x. x.int_key) fe) in
+    let E1 = e1-eq a c e now f G _ _ _ known.verify_tbs-ok1.result key1 span1 sig1 in
+    let L2 : length old + 2 ≤ 256 = omega (lt1, ap length N0, length-append old [ e0 a c true ]) in
+    record { ok = (
+    peer-inv a c e now (length old) known.copy.result known.copy-2.result known.public65.result
+      known.copy-3.result known.borrow-sha384.new
+      (known.fields_of-facts.leaf_not_before, known.fields_of-facts.leaf_not_after)
+      (known.len-n.result, known.len-n.result + 1) G.0
+      (known.copy.ensures.value ∙ l0) (known.copy-2.ensures.value ∙ l1) known.copy-3.ensures.value
+      (ap (λ m. (m, m + 1)) known.len-n.ensures.value)
+      ( known.copy.ensures.value ∙ l0
+      , known.copy-2.ensures.value ∙ l1
+      , known.public65.ensures.value ∙ known.deref-4.ensures.value ∙ sym (ap (λ x. x.leaf_key) fe) ∙ G.12
+      , known.copy-3.ensures.value
+      , known.sha384.ensures.value
+          ∙ ap sha384 (known.deref-3.ensures.value ∙ sym (ap (λ x. x.2) known.fields_of-anchor.is))
+      , (λ i. (sym (ap (λ x. x.leaf_not_before) fe) i, sym (ap (λ x. x.leaf_not_after) fe) i)) ∙ G.13
+      , ap (λ m. (m, m + 1)) known.len-n.ensures.value )) }
+
+pub check_enrolled-returns {𝓁} : check_enrolled-returns-goal {𝓁}
+check_enrolled-returns known =
+    let A : List ℕ = known.deref.result.now in
+    let E : List ℕ = known.args.expected_der.now in
+    let K : List ℕ = known.to_bytes-k.result in
+    let Ep : List ℕ = known.to_bytes-e.result in
+    let d0 : known.args.p.now.0 ≡ A = ap (λ x. x.0) known.fields_of-p.is ∙ sym known.deref.ensures.value in
+    let d2 : known.args.p.now.2 ≡ K = ap (λ x. x.2) known.fields_of-p.is ∙ sym known.to_bytes-k.ensures.value in
+    let de : known.args.expected_public.now ≡ Ep = sym known.to_bytes-e.ensures.value in
+    let s0 : known.same.result ≡ same A E = known.same.ensures.value in
+    elim known.after-if-same.branch [
+      inl way ↦
+        let s1 : way.same-then-same.result ≡ same K Ep = way.same-then-same.ensures.value in
+        ( λ _. ( d0 ∙ same-true A E (sym s0 ∙ way.if-same.is)
+               , d2 ∙ same-true K Ep (sym s1 ∙ way.if-same-then-same.is) ∙ sym de )
+        , λ _. way.value-is )
+    | inr way ↦
+        ( λ h. absurd (grind only (h, way.value-is))
+        , λ e. elim way.not-then-same.branch [
+            inl w ↦ absurd (grind only (w.if-same.is, s0, same-eq A E (sym d0 ∙ e.0)))
+          | inr w ↦
+              let s1 : w.same-then-same.result ≡ same K Ep = w.same-then-same.ensures.value in
+              absurd (grind only (w.if-same-then-same.is, s1, same-eq K Ep (sym d2 ∙ e.1 ∙ de)))
+          ] )
+    ]

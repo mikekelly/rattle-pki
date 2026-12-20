@@ -9,7 +9,7 @@ from std.Path use ap, subst, sym, ◌∙◌
 from Rattle.pki_spec.specs.Path use Anchor, path_check
 from Rattle.pki_decode.specs use PathView, Ties
 from Rattle.pki_decode.specs.Lemmas.Path use path-sizes
-from Rattle.pki_validate.specs use Good, check, e0, e1, key_of, nth, sig_of, tbs_span, validity_of
+from Rattle.pki_validate.specs use Good, PeerOk, check, e0, e1, key_of, nth, peer_ok, sig_of, tbs_span, validity_of
 from Rattle.rattle_http_shared.specs.Sig use entry
 from Rattle.rattle_http_shared.specs.Msg use tbs
 from Rattle.rattle_http_shared.types use CertIssue, Verify
@@ -18,7 +18,9 @@ from Rattle.pki_spec.specs.Decode use decode_cert, key_ok
 from Rattle.pki_spec.specs.Lemmas.Decode use decode_cert-exact
 from Rattle.pki_spec.specs.Lemmas.DecodeModel use wf-facts
 from Rattle.pki_spec.specs.X509 use NAME_EMPTY, Tbs, encode_tbs, same
-from native.List use get_or
+from native.List use drop-length, get_elem?, get_or
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from RattleGenerated.Prelude use ◌↔◌
 from RattleGenerated.Prelude use ◌&&◌
 
 -- check_path's `checks` clause, read both ways.
@@ -87,3 +89,46 @@ same-empty [] = refl
 same-empty (x ∷ []) = grind
 same-empty (x ∷ y ∷ []) = grind
 same-empty (x ∷ y ∷ z ∷ r) = grind
+
+pub same-true : (a b : List ℕ) → same a b ≡ true → a ≡ b
+same-true [] [] _ = refl
+same-true [] (_ ∷ _) h = grind
+same-true (_ ∷ _) [] h = grind
+same-true (x ∷ xs) (y ∷ ys) h = grind (same-true xs ys)
+
+pub same-itself : (a : List ℕ) → same a a ≡ true
+same-itself [] = refl
+same-itself (x ∷ xs) = grind (same-itself xs)
+
+pub same-lengths : (a b : List ℕ) → length a ≢ length b → same a b ≡ false
+same-lengths [] [] h = absurd (h refl)
+same-lengths [] (_ ∷ _) _ = refl
+same-lengths (_ ∷ _) [] _ = refl
+same-lengths (x ∷ xs) (y ∷ ys) h = grind (same-lengths xs ys)
+
+pub same-step : (u b : List ℕ) (i x y : ℕ) → get_elem? u i ≡ Some x → get_elem? b i ≡ Some y
+    → same (drop i u) (drop i b) ≡ (eqb x y && same (drop (i + 1) u) (drop (i + 1) b))
+same-step u b i x y hu hb = rw (drop_next u i hu, drop_next b i hb) refl
+
+pub same-end : (u b : List ℕ) → length u ≡ length b → same (drop (length u) u) (drop (length u) b) ≡ true
+same-end u b e = rw (drop-length u, e, drop-length b) refl
+
+-- Two equalities, as a test.
+pub both-same : (a b c d : List ℕ) → ((same a b && same c d) ≡ true) ↔ ((a ≡ b) × (c ≡ d))
+both-same a b c d =
+    ( λ h. (same-true a b (grind only (h)), same-true c d (grind only (h)))
+    , λ e. rw (e.0, e.1, same-itself b, same-itself d) refl )
+
+-- From validate_server's facts about the chain to the peer's own invariant.
+pub peer-inv : (a : List ℕ × List ℕ × List ℕ) (c : List (List ℕ)) (e : List ℕ) (now n : ℕ)
+    (ld id lp ident anc : List ℕ) (val ent : ℕ × ℕ)
+    → check a c e now ≡ None → ld ≡ nth c 0 → id ≡ nth c 1 → ident ≡ e → ent ≡ (n, n + 1)
+    → peer_ok a c e n (ld, id, lp, ident, anc, val, ent)
+    → PeerOk ld id lp ident anc val ent
+unfolding PeerOk
+peer-inv a c e now n ld id lp ident anc val ent h e0 e1 e2 e3 P =
+    ( a, now, rw (e0, e1, e2) h,
+      ( refl, refl, rw (e0) P.2, refl, P.4, rw (e0) P.5, rw (e3) refl ) )
+
+pub same-eq : (a b : List ℕ) → a ≡ b → same a b ≡ true
+same-eq a b e = subst (λ y. same a y ≡ true) e (same-itself a)

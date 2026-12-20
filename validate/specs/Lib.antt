@@ -109,3 +109,12 @@ root_anchor d =
         cond (eqb r.0.key_alg 87 && not (same r.0.subject NAME_EMPTY))
           (Some (r.0.subject, r.0.key, spki 87 r.0.key)) None
     ]
+
+-- What every ValidatedPeer carries (review finding 3): some trust anchor and time under which
+-- its own two DERs pass the path profile for its identity, and its fields are what
+-- validate_server derives from them (peer_ok, with the entries at n and n + 1).
+unfoldable pub PeerOk : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → ℕ × ℕ → ℕ × ℕ → Type 0
+PeerOk leaf int key identity anchor validity entries =
+    (a : List ℕ × List ℕ × List ℕ) × (now : ℕ)
+    × (check a [ leaf, int ] identity now ≡ None)
+    × peer_ok a [ leaf, int ] identity entries.0 (leaf, int, key, identity, anchor, validity, entries)
