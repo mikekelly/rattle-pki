@@ -118,6 +118,7 @@ impl SerialCounter {
     pub fn take(&mut self) -> Option<SerialAlloc>
         ensures taken { (a : ℕ × ℕ) → result ≡ Some a → (a ≡ self.old) × (self.new ≡ (self.old.0, self.old.1 + 1)) }
         ensures exhausted { result ≡ None → (self.new ≡ self.old) × (2 ^ 63 ≤ self.old.1) }
+        ensures exhaustion { (result ≡ None) ↔ (2 ^ 63 ≤ self.old.1) }
     {
         if self.next >= 9223372036854775808u64 {
             return None;

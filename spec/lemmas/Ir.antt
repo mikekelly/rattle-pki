@@ -7,7 +7,8 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use [], ◌++◌, ◌∷◌, ◌+◌, Bool, List, None, Option, Some, false, length, refl, true, ℕ, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
 from Rattle.pki_time.specs.Time use T2050
-from Rattle.pki_spec.specs.X509 use NAME_EMPTY, encode_ext, spki, alg_id, IssuerInfo, Tbs, encode_cert, encode_tbs, int_model, root_model, ski, DER_CAP, sig_len
+from RattleGenerated.Prelude use cond
+from Rattle.pki_spec.specs.X509 use OID_SAN, NAME_EMPTY, encode_ext, spki, alg_id, IssuerInfo, Tbs, encode_cert, encode_tbs, int_model, root_model, ski, DER_CAP, sig_len
 from Rattle.pki_spec.specs.Decode use decode_cert, issuer_ok, name_ok, printable
 from Rattle.pki_spec.specs.Path use sets_ok
 from Rattle.pki_spec.specs.Lemmas.DecodeModel use decode_cert-model
@@ -20,7 +21,7 @@ from Rattle.pki_der.specs.Lemmas.Tlv use le-append-l, tlv-inner
 from Rattle.pki_dns.specs.Dns use canonical
 from RattleGenerated.Prelude use inl
 from std.Path use ap, ◌∙◌
-from Rattle.pki_der.specs.Der use bits0, seq, set, tlv
+from Rattle.pki_der.specs.Der use bits0, len_octets, seq, set, tlv
 from native.List use length-append
 
 -- (1) For every leaf model l, the root's TBS fails the extension-set check as an intermediate.
@@ -92,3 +93,39 @@ csr-accepts k dns t lk cn lt =
     let D = decode_cri-encode k true dns lk ld in
     let r : read_csr d ≡ Some (c, t, k, true, dns) = ap csr_parts E ∙ grind (D, cn) in
     (r, rw r refl, cap)
+
+-- A TLV whose contents are shorter than 256 octets has at most three header octets.
+pub tlv-le3 : (t : ℕ) (c : List ℕ) → length c < 256 → length (tlv t c) ≤ length c + 3
+tlv-le3 t c h = grind (length-append (len_octets (length c)) c, h)
+
+-- The tighter published maximum (PLAN.md §3 "Sizes", Astra conformance finding 16): every CSR
+-- that `build_csr` writes is at most 5,617 octets, the size of one with a 253-octet name.
+pub csr-max : (k dns sig : List ℕ) (c : Bool) → length k ≡ 1952 → length dns ≤ 253 → length sig ≡ 3309
+    → length (encode_csr (encode_cri k c dns) sig) ≤ 5617
+csr-max k dns sig c lk ld ls =
+    let g1 : length (tlv 130 dns) ≤ 256 = grind (tlv-le3 130 dns (omega only (ld)), ld) in
+    let g2 : length (seq (tlv 130 dns)) ≤ 260 = grind (tlv-le 48 (tlv 130 dns), g1) in
+    let g3 : length (tlv 4 (seq (tlv 130 dns))) ≤ 264 = grind (tlv-le 4 (seq (tlv 130 dns)), g2) in
+    let cl : length {A = ℕ} (cond c [ 1, 1, 255 ] []) ≤ 3 = grind in
+    let ec = (tlv 6 OID_SAN ++ cond c [ 1, 1, 255 ] []) ++ tlv 4 (seq (tlv 130 dns)) in
+    let g4 : length ec ≤ 272 =
+        grind (length-append (tlv 6 OID_SAN ++ cond c [ 1, 1, 255 ] []) (tlv 4 (seq (tlv 130 dns))),
+               length-append (tlv 6 OID_SAN) (cond c [ 1, 1, 255 ] []), cl, g3) in
+    let e = encode_ext (san_req c dns) in
+    let g5 : length e ≤ 276 = grind (tlv-le 48 ec, g4) in
+    let g6 : length (seq e) ≤ 280 = grind (tlv-le 48 e, g5) in
+    let g7 : length (set (seq e)) ≤ 284 = grind (tlv-le 49 (seq e), g6) in
+    let ac = tlv 6 OID_EXT_REQ ++ set (seq e) in
+    let g8 : length ac ≤ 295 = grind (length-append (tlv 6 OID_EXT_REQ) (set (seq e)), g7) in
+    let g9 : length (seq ac) ≤ 299 = grind (tlv-le 48 ac, g8) in
+    let g10 : length (tlv 160 (seq ac)) ≤ 303 = grind (tlv-le 160 (seq ac), g9) in
+    let p : length (spki 65 k) ≤ 1974 =
+        grind (tlv-le 48 (alg_id 65 ++ bits0 k), length-append (alg_id 65) (bits0 k), alg_id-le 65, tlv-le 3 (0 ∷ k), lk) in
+    let body = (([ 2, 1, 0 ] ++ NAME_EMPTY) ++ spki 65 k) ++ tlv 160 (seq ac) in
+    let g11 : length body ≤ 2282 =
+        grind (length-append (([ 2, 1, 0 ] ++ NAME_EMPTY) ++ spki 65 k) (tlv 160 (seq ac)),
+               length-append ([ 2, 1, 0 ] ++ NAME_EMPTY) (spki 65 k), p, g10) in
+    let cri : length (encode_cri k c dns) ≤ 2286 = grind (tlv-le 48 body, g11) in
+    let b : length (bits0 sig) ≤ 3314 = grind (tlv-le 3 (0 ∷ sig), ls) in
+    grind (tlv-le 48 ((encode_cri k c dns ++ alg_id 65) ++ bits0 sig), length-append (encode_cri k c dns ++ alg_id 65) (bits0 sig),
+           length-append (encode_cri k c dns) (alg_id 65), cri, alg_id-le 65, b)
