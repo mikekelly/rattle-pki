@@ -7,14 +7,17 @@
 
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    max, min, Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, refl, take,
+    max, min, ◌^◌, Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, refl, take,
     true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
 from std.Path use ap, subst, sym, ◌∙◌
 from Rattle.pki_der.specs.Der use len_octets, read_tag, seq, tlv, small_tag
-from Rattle.pki_spec.specs.X509 use IssuerInfo, OID_SERVER_AUTH, int_model, int_name, leaf_model, leaf_na, leaf_nb, same, ski
-from Rattle.pki_spec.specs.Decode use bind, read_all, seq_body
+from Rattle.pki_spec.specs.X509 use DER_CAP, Tbs, encode_cert, encode_tbs, IssuerInfo, OID_SERVER_AUTH, int_model, int_name, leaf_model, leaf_na, leaf_nb, same, ski
+from Rattle.pki_spec.specs.Decode use bind, decode_cert, name_ok, printable, read_all, seq_body
+from Rattle.pki_time.specs.Time use T2050
+from Rattle.pki_spec.specs.Lemmas.DecodeModel use decode_cert-model
+from Rattle.pki_spec.specs.Lemmas.DecodeRoles use int_model-wf, leaf_model-wf
 from native.List use length-append
-from Rattle.pki_spec.specs.Path use Anchor, algs_ok, ca_ok, eku_server, links_ok, models_check, name_ok_for, one, san_one, sets_ok, times_ok
+from Rattle.pki_spec.specs.Path use path_check, Anchor, algs_ok, ca_ok, eku_server, links_ok, models_check, name_ok_for, one, san_one, sets_ok, times_ok
 from Rattle.pki_spec.specs.Lemmas.Decode use same-itself
 from Rattle.pki_dns.specs.Dns use canonical
 from Rattle.pki_dns.specs.Lemmas.Facts use canonical-from_wire
@@ -102,3 +105,31 @@ chain-ok r ii rk run ik lk dns si sl now t hn hk lk20 lr l1 l2 hc ta tb tc td =
         links-chain r ii run ik lk dns si sl now hn hk lk20 lr,
         times-chain r ii run ik lk dns si sl now t ta tb tc td,
         name-chain ii lk dns sl now l1 l2 hc) refl
+
+-- The round trip on the certificates' octets: with any signatures of ML-DSA-87's length, the
+-- generated leaf and intermediate certificates pass `path_check` (so `valid`), under the premises
+-- of `prepare_intermediate` and `prepare_leaf_tbs` (THEOREM.md I-3's completeness half).
+pub path-ok : (r ii : IssuerInfo) (rk run ik lk dns s0 s1 : List ℕ) (si sl now t : ℕ)
+    → ii.name ≡ int_name run → ii.key_id ≡ ski ik → length (ski ik) ≡ 20 → length run ≡ 16
+    → 1 ≤ length dns → length dns ≤ 253 → canonical dns ≡ true
+    → max (now - 60) r.not_before ≤ t → t ≤ min (now + 86400) r.not_after
+    → now - 60 ≤ t → t ≤ min (now + 86400) ii.not_after
+    → 1 ≤ si → si < 2 ^ 63 → name_ok r.name ≡ true → length r.key_id ≡ 20 → now < T2050
+    → r.not_before < T2050 → r.not_after < T2050 → length ik ≡ 2592 → printable run ≡ true
+    → 1 ≤ sl → sl < 2 ^ 63 → name_ok ii.name ≡ true → length ii.key_id ≡ 20
+    → leaf_nb now < T2050 → leaf_na ii now < T2050 → length lk ≡ 1952 → printable dns ≡ true
+    → length s0 ≡ 4627 → length s1 ≡ 4627
+    → length (encode_cert (encode_tbs (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns)) 87 s0) ≤ DER_CAP
+    → length (encode_cert (encode_tbs (int_model r run si now ik)) 87 s1) ≤ DER_CAP
+    → path_check (anchor r.name rk)
+        (encode_cert (encode_tbs (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns)) 87 s0)
+        (encode_cert (encode_tbs (int_model r run si now ik)) 87 s1) dns t ≡ None
+path-ok r ii rk run ik lk dns s0 s1 si sl now t hn hk lk20 lr l1 l2 hc ta tb tc td
+    i0 i1 rn rk20 tn rnb rna lik pr  e0 e1 nn ik20 tnb tna llk pd  ls0 ls1 cap0 cap1 =
+    let L : Tbs = leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns in
+    let I : Tbs = int_model r run si now ik in
+    let hl = decode_cert-model L s0 (leaf_model-wf ii sl (leaf_nb now) (leaf_na ii now) lk dns e0 e1 nn ik20 tnb tna llk l1 l2 pd) ls0 cap0 in
+    let hi = decode_cert-model I s1 (int_model-wf r run si now ik i0 i1 rn rk20 tn rnb rna lik lk20 lr pr) ls1 cap1 in
+    subst (λ o. elim o [ None ↦ Some 1 | Some l ↦ elim (decode_cert (encode_cert (encode_tbs I) 87 s1)) [ None ↦ Some 1 | Some i ↦ models_check (anchor r.name rk) l.0 i.0 dns t ] ] ≡ None) (sym hl)
+      (subst (λ o. elim o [ None ↦ Some 1 | Some i ↦ models_check (anchor r.name rk) L i.0 dns t ] ≡ None) (sym hi)
+        (chain-ok r ii rk run ik lk dns si sl now t hn hk lk20 lr l1 l2 hc ta tb tc td))
