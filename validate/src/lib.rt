@@ -37,6 +37,7 @@ pub struct TrustAnchor {
     subject: Vec<u8>,
     key: Public87,
     spki: Vec<u8>,
+    ghost ok: { spki ≡ x.spki 87 key },
 }
 
 impl Model for TrustAnchor {

@@ -47,6 +47,9 @@ sig_of d = elim (decode_cert d) [ None ↦ [] | Some r ↦ r.2 ]
 abbrev pub key_of : List ℕ → List ℕ
 key_of d = elim (decode_cert d) [ None ↦ [] | Some r ↦ r.0.key ]
 
+abbrev pub sig_alg_of : List ℕ → ℕ
+sig_alg_of d = elim (decode_cert d) [ None ↦ 0 | Some r ↦ r.0.sig_alg ]
+
 abbrev pub validity_of : List ℕ → ℕ × ℕ
 validity_of d = elim (decode_cert d) [ None ↦ (0, 0) | Some r ↦ (r.0.not_before, r.0.not_after) ]
 
@@ -97,6 +100,7 @@ Good a c expected now f =
     × ((f.leaf_not_before, f.leaf_not_after) ≡ validity_of (nth c 0))
     × (length f.leaf_key ≡ 1952) × (length f.int_key ≡ 2592)
     × (length (drop f.leaf_sig_start (nth c 0)) ≡ 4627) × (length (drop f.int_sig_start (nth c 1)) ≡ 4627)
+    × (sig_alg_of (nth c 0) ≡ 87) × (sig_alg_of (nth c 1) ≡ 87)
 
 -- The trust anchor of a root certificate (PLAN.md §5.3, finding 17): its subject Name, its
 -- ML-DSA-87 key and that key's SPKI TLV, if the root decodes with an ML-DSA-87 key and a
@@ -110,11 +114,16 @@ root_anchor d =
           (Some (r.0.subject, r.0.key, spki 87 r.0.key)) None
     ]
 
--- What every ValidatedPeer carries (review finding 3): some trust anchor and time under which
--- its own two DERs pass the path profile for its identity, and its fields are what
--- validate_server derives from them (peer_ok, with the entries at n and n + 1).
+-- What every ValidatedPeer carries (review findings B-R1 3, B-R2 2): a trust anchor whose SPKI
+-- is ML-DSA-87's for its key, and a time, under which its own two DERs pass the path profile for
+-- its identity; both certificates are signed with ML-DSA-87; and its fields are what
+-- validate_server derives (peer_ok: the leaf key, SHA-384 of that anchor's SPKI, the leaf's
+-- validity, entries at n and n + 1). The log entries themselves (both `ok`, at n and n + 1) are
+-- the operation's: validate_server's `Framed` states them over the caller's log.
 unfoldable pub PeerOk : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → ℕ × ℕ → ℕ × ℕ → Type 0
 PeerOk leaf int key identity anchor validity entries =
     (a : List ℕ × List ℕ × List ℕ) × (now : ℕ)
+    × (a.2 ≡ spki 87 a.1)
     × (check a [ leaf, int ] identity now ≡ None)
+    × (sig_alg_of leaf ≡ 87) × (sig_alg_of int ≡ 87)
     × peer_ok a [ leaf, int ] identity entries.0 (leaf, int, key, identity, anchor, validity, entries)

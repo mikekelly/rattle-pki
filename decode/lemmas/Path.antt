@@ -39,3 +39,15 @@ path-sizes a leaf int e now l r h dl dr =
     let kl : key_ok l.0.key_alg l.0.key ≡ true = FL.6 in
     let kr : key_ok r.0.key_alg r.0.key ≡ true = FR.6 in
     grind (au, kl, kr, XL.2, XL.3, XR.2, XR.3)
+
+-- A valid path's certificates are both signed with ML-DSA-87.
+pub path-algs : (a : Anchor) (leaf int e : List ℕ) (now : ℕ) (l r : Tbs × ℕ × List ℕ)
+    → path_check a leaf int e now ≡ None → decode_cert leaf ≡ Some l → decode_cert int ≡ Some r
+    → (l.0.sig_alg ≡ 87) × (r.0.sig_alg ≡ 87)
+unfolding algs_ok
+path-algs a leaf int e now l r h dl dr =
+    let pc : path_check a leaf int e now ≡ models_check a l.0 r.0 e now = path_check-strict a leaf int e now l r dl dr in
+    let mc = cond-none (not (algs_ok l.0 r.0)) 2 _ (sym pc ∙ h) in
+    let al : algs_ok l.0 r.0 ≡ true = algs-true l.0 r.0 mc.0 in
+    let au : (eqb r.0.key_alg 87 && eqb r.0.sig_alg 87 && eqb l.0.key_alg 65 && eqb l.0.sig_alg 87) ≡ true = al in
+    grind (au)
