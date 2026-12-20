@@ -219,6 +219,19 @@ def main():
     check(validate(root, leaf, short_int, now=T0 + 3601) == "expired", "the same at 13:00:01 (leaf still valid): expired")
     ip_san = ext(bytes.fromhex("551d11"), tlv(0x30, tlv(0x82, b"example.test") + tlv(0x87, bytes([127, 0, 0, 1]))), True)
     check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:san_i] + [ip_san] + c.ext_list[san_i + 1 :])), inter) in ("extensions", "malformed"), "a SAN with an iPAddress beside the dNSName: refused (%s)" % validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:san_i] + [ip_san] + c.ext_list[san_i + 1 :])), inter))
+    # check_enrolled on the validated peer (I2): the exact DER and key.
+    leaf_key = contents(elements(contents(Cert(leaf).spki))[1])[1:]
+    boot_key = contents(elements(contents(Cert(boot).spki))[1])[1:]
+
+    def enrolled(l, der, key):
+        line = "enrolled %s %s %s example.test %d %s %s\n" % (root.hex(), l.hex(), inter.hex(), T0, der.hex(), key.hex())
+        return subprocess.run([DRIVER], input=line.encode(), capture_output=True).stdout.decode().strip()
+
+    check(enrolled(leaf, leaf, leaf_key) == "enrolled", "check_enrolled: the downloaded DER and the generated key: enrolled")
+    resigned = isign.cert(c.tbs())
+    check(enrolled(resigned, leaf, leaf_key) == "notenrolled", "check_enrolled: another DER with the same key (re-signed): notenrolled")
+    check(enrolled(leaf, leaf, boot_key) == "notenrolled", "check_enrolled: the right DER, another key: notenrolled")
+    check(enrolled(bytes(bad), leaf, leaf_key) == "refused", "check_enrolled is reached only after validation succeeds")
     print("%d failure(s)" % len(failures))
     return 1 if failures else 0
 

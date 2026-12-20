@@ -32,6 +32,8 @@
 //!   the result and the log's final length (five digits).
 //! - `verifycsrlog FILL DER NAME`: `verify_csr` after FILL unrelated entries: the result and the
 //!   log's final length.
+//! - `enrolled ROOT LEAF INT NAME NOW DER KEY`: `validate_server`, then
+//!   `pki_validate::check_enrolled` against DER and KEY: `enrolled`, `notenrolled` or `refused`.
 //! - `issue CSR T0 RUN DNS`: once per process, the fixture bootstrap and the CA side of a
 //!   finalize for CSR (see `answer_issue`): root, intermediate and issued leaf DERs, or `badcsr`.
 //! - `verifycsr DER NAME KEYS`: `pki_csr::verify_csr` with prohibited keys KEYS (hex,
@@ -746,6 +748,47 @@ fn answer_verifycsrlog(log_ids: &mut LogIds, f1: &[u8], f2: &[u8], f3: &[u8]) ->
     Some(line)
 }
 
+/// `enrolled ROOT LEAF INT NAME NOW DER KEY`: `validate_server` as in `validate`, then, on `Ok p`,
+/// `pki_validate::check_enrolled(&p, DER, KEY)` (KEY: 1,952 octets): `enrolled` or `notenrolled`,
+/// or the validation refusal as `refused`.
+#[partial]
+fn answer_enrolled(log_ids: &mut LogIds, f: &[Vec<u8>]) -> Option<Vec<u8>> {
+    if f.len() != 8 {
+        return None;
+    }
+    let root = match text::unhex_up_to(f[1].as_slice(), 32768) { Some(b) => b, None => return None };
+    let leaf = match text::unhex_up_to(f[2].as_slice(), 32768) { Some(b) => b, None => return None };
+    let int = match text::unhex_up_to(f[3].as_slice(), 32768) { Some(b) => b, None => return None };
+    let now = match decimal(f[5].as_slice()) { Some(v) => v, None => return None };
+    let der = match text::unhex_up_to(f[6].as_slice(), 32768) { Some(b) => b, None => return None };
+    let kb = match text::unhex_up_to(f[7].as_slice(), 8192) { Some(b) => b, None => return None };
+    let key = match key65(kb.as_slice()) { Some(k) => k, None => return Some(invalid()) };
+    let expected_public = rattle_http_shared::keys::Public65::from_bytes(key);
+    let mut line: Vec<u8> = Vec::new();
+    let anchor = match pki_validate::anchor_from_root(root.as_slice()) {
+        Some(a) => a,
+        None => {
+            line.extend_from_slice(b"badroot\n");
+            return Some(line);
+        }
+    };
+    let mut chain: Vec<Vec<u8>> = Vec::new();
+    chain.push(leaf);
+    chain.push(int);
+    let mut log = sig::new_log(log_ids);
+    match pki_validate::validate_server(&mut log, &anchor, chain.as_slice(), f[4].as_slice(), now) {
+        Ok(p) => {
+            if pki_validate::check_enrolled(&p, der.as_slice(), &expected_public) {
+                line.extend_from_slice(b"enrolled\n");
+            } else {
+                line.extend_from_slice(b"notenrolled\n");
+            }
+        }
+        Err(_) => line.extend_from_slice(b"refused\n"),
+    }
+    Some(line)
+}
+
 /// `verifycsr DER NAME KEYS`: `pki_csr::verify_csr` in a fresh log, against the order's one
 /// name NAME and the prohibited keys KEYS (hex, comma-separated, or `-` for none): `valid`, or
 /// the refusal (`malformed`, `unsupported`, `namemismatch`, `keyprohibited`, `badsignature`,
@@ -824,6 +867,9 @@ fn answer(log_ids: &mut LogIds, line: &[u8]) -> Option<Vec<u8>> {
     }
     if fields.len() == 7 && text::same(fields[0].as_slice(), b"validatelog") {
         return answer_validatelog(log_ids, fields.as_slice());
+    }
+    if fields.len() == 8 && text::same(fields[0].as_slice(), b"enrolled") {
+        return answer_enrolled(log_ids, fields.as_slice());
     }
     if fields.len() == 6 && text::same(fields[0].as_slice(), b"validate") {
         return answer_validate(log_ids, fields.as_slice());
