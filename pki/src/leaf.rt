@@ -10,6 +10,7 @@ ghost { use Rattle.pki_spec.specs.X509 as x };
 ghost { use Rattle.pki_time.specs.Time as time };
 ghost { use Rattle.pki_der.specs.Der as der };
 ghost { use Rattle.pki_x509.types as xt };
+ghost { use Rattle.pki_spec.specs.Decode as dec };
 
 /// The approval of the leaf profile (I2): a unit token.
 #[derive(Drop)]
@@ -41,6 +42,11 @@ pub fn prepare_leaf(csr: &VerifiedCsr, issuer: &IssuerInfo, serial: SerialAlloc,
     ensures ok_when {
         (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
         (serial.0 ≡ issuer.now.0) × (60 ≤ now) × (now < time.T2050) × (now - 60 < min (now + 86400) issuer.now.4)
+    }
+    ensures wf {
+        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        dec.wf_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now)
+            (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) csr.now.1 csr.now.2) ≡ true
     }
     ensures no_ca {
         (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
