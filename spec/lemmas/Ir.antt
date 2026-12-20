@@ -1,0 +1,33 @@
+-- B's part of THEOREM.md I-R (root signing; docs/PLAN.md §6.6, Astra B-R1 finding 15):
+-- (1) the root's own TBS never satisfies the path profile's intermediate role, whatever its
+-- key, run-id, serial or time: it has three extensions, and the intermediate role has exactly
+-- four (and its pathLen is 1, not 0); (2) the generated intermediate certificate decodes to its
+-- own model, so a validated intermediate's key is the key that `prepare_intermediate` wrote.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, false, length, refl, true, ℕ, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+from Rattle.pki_time.specs.Time use T2050
+from Rattle.pki_spec.specs.X509 use IssuerInfo, Tbs, encode_cert, encode_tbs, int_model, root_model, ski, DER_CAP, sig_len
+from Rattle.pki_spec.specs.Decode use decode_cert, name_ok, printable
+from Rattle.pki_spec.specs.Path use sets_ok
+from Rattle.pki_spec.specs.Lemmas.DecodeModel use decode_cert-model
+from Rattle.pki_spec.specs.Lemmas.DecodeRoles use int_model-wf
+
+-- (1) For every leaf model l, the root's TBS fails the extension-set check as an intermediate.
+pub root-not-intermediate : (l : Tbs) (run : List ℕ) (serial t0 : ℕ) (key : List ℕ)
+    → sets_ok l (root_model run serial t0 key) ≡ false
+root-not-intermediate l run serial t0 key = refl
+
+-- (2) The intermediate's certificate, with any signature of ML-DSA-87's length, decodes to
+-- exactly its model (so to its key), under prepare_intermediate's premises.
+pub intermediate-decodes : (root : IssuerInfo) (run : List ℕ) (serial now : ℕ) (key s : List ℕ)
+    → 1 ≤ serial → serial < 2 ^ 63 → name_ok root.name ≡ true → length root.key_id ≡ 20
+    → now < T2050 → root.not_before < T2050 → root.not_after < T2050 → length key ≡ 2592
+    → length (ski key) ≡ 20 → length run ≡ 16 → printable run ≡ true
+    → length s ≡ 4627
+    → length (encode_cert (encode_tbs (int_model root run serial now key)) 87 s) ≤ DER_CAP
+    → decode_cert (encode_cert (encode_tbs (int_model root run serial now key)) 87 s)
+        ≡ Some (int_model root run serial now key, 87, s)
+intermediate-decodes root run serial now key s s0 s1 rn ri tn tb ta lk ls lr pr lsig cap =
+    decode_cert-model (int_model root run serial now key) s
+        (int_model-wf root run serial now key s0 s1 rn ri tn tb ta lk ls lr pr) lsig cap
