@@ -128,7 +128,7 @@ def main():
     check(c is not None and verify(c) == "unsupported", "a non-empty subject: unsupported")
     c = ossl_csr("o6.der", ext=["subjectAltName=critical,DNS:example.test,DNS:www.example.test"])
     check(c is not None and verify(c) == "unsupported", "two dNSNames: unsupported")
-    for bad, what in (("Example.test", "upper case"), ("*.example.test", "a wildcard"), ("xn--a.test", "an A-label"), ("example.123", "an all-digit last label"), ("a" * 64 + ".test", "a 64-octet label")):
+    for bad, what in (("Example.test", "upper case"), ("*.example.test", "a wildcard"), ("xn--a.test", "an A-label"), ("example.123", "an all-digit last label"), ("a" * 64 + ".test", "a 64-octet label"), ("example.test.", "a trailing dot")):
         c = ossl_csr("o7.der", ext=["subjectAltName=critical,DNS:" + bad])
         check(c is not None and verify(c, bad) == "unsupported", "CSR name with %s (%s): unsupported" % (what, bad))
     c = ossl_csr("o8.der", ext=["subjectAltName=critical,IP:127.0.0.1"])
