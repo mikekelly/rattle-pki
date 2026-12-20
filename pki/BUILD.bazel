@@ -8,6 +8,7 @@ rattle_library(
     deps = [
         "//csr:pki_csr",
         "//der:pki_der",
+        "//dns:pki_dns",
         "//spec:pki_spec",
         "//span:pki_span",
         "//time:pki_time",

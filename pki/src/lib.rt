@@ -21,6 +21,7 @@ ghost { use Rattle.rattle_http_shared.specs.Sig as s };
 ghost { use Rattle.rattle_http_shared.specs.Msg as msg };
 ghost { use Rattle.pki_spec.specs.X509 as x };
 ghost { use Rattle.pki_spec.specs.Csr as csr };
+ghost { use Rattle.pki_dns.specs.Dns as dn };
 ghost { from native.List use get_elem? };
 ghost { use Rattle.rattle_http_shared.types as st };
 
@@ -68,16 +69,20 @@ pub fn assemble(log: &CryptoLog, p: PreparedCertificate, sig: &Sig87, sig_entry:
 /// Why `build_csr` made no CSR.
 #[derive(Clone, Copy, Drop)]
 pub enum BuildError {
-    /// The name is longer than 253 octets (no canonical DNS name is).
+    /// The name is not a canonical DNS name (PROFILE.md "DNS names"); nothing was signed.
     Name,
     /// `sign_csr` refused: its entry (or, for `LogFull`, none) is in the log.
     Signing(SignError),
 }
 
-/// The CSR of the TLS leaf key `k` for the one DNS name `dns`, with a critical subjectAltName,
-/// self-signed through `sign_csr` with the randomness `rnd` (I2 `build_csr`): exactly
-/// `encode_csr (encode_cri k true dns) t` for the signature `t` of the one `ok` Sign entry that
-/// the call appended, over exactly that CRI.
+/// The CSR of the TLS leaf key `k` for the one canonical DNS name `dns`, with a critical
+/// subjectAltName, self-signed through `sign_csr` with the randomness `rnd` (I2 `build_csr`):
+/// exactly `encode_csr (encode_cri k true dns) t` for the signature `t` of the one `ok` Sign entry
+/// that the call appended, over exactly that CRI; the CSR is accepted (`accepts`), reads back as
+/// (CRI, t, k, true, dns), and is at most DER_CAP octets. Refused with `Name`, the log unchanged,
+/// exactly when `dns` is not canonical; otherwise the signing errors frame the log as `sign_csr`
+/// does: `LogFull` exactly at `LOG_LIMIT`, with the log unchanged, and any other error with the
+/// one unsuccessful Sign entry. A successful signature is never refused afterwards.
 #[partial]
 pub fn build_csr(log: &mut CryptoLog, k: &TlsLeafKey, dns: &[u8], rnd: Rnd32) -> Result<Vec<u8>, BuildError>
     ensures id { log.new.id ≡ log.old.id }
@@ -85,12 +90,25 @@ pub fn build_csr(log: &mut CryptoLog, k: &TlsLeafKey, dns: &[u8], rnd: Rnd32) ->
         (d : List ℕ) → result ≡ Ok d →
         (t : List ℕ) × (d ≡ csr.encode_csr (csr.encode_cri k.now true dns.now) t)
         × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CsrSelf k.now (msg.csr_self (csr.encode_cri k.now true dns.now)) t true ])
+        × (csr.read_csr d ≡ Some (csr.encode_cri k.now true dns.now, t, k.now, true, dns.now))
+        × (csr.accepts d ≡ true) × (length d ≤ x.DER_CAP)
     }
-    ensures name { result ≡ Err types.BuildError.Name → (253 < length dns.now) × (log.new.entries ≡ log.old.entries) }
+    ensures name { result ≡ Err types.BuildError.Name → (dn.canonical dns.now ≡ false) × (log.new.entries ≡ log.old.entries) }
+    ensures named { dn.canonical dns.now ≡ false → result ≡ Err types.BuildError.Name }
+    ensures full {
+        dn.canonical dns.now ≡ true
+        → ((result ≡ Err (types.BuildError.Signing st.LogFull)) ↔ (st.LOG_LIMIT ≤ length log.old.entries))
+    }
+    ensures kept { result ≡ Err (types.BuildError.Signing st.LogFull) → log.new.entries ≡ log.old.entries }
+    ensures failed {
+        (e : st.SignError) → result ≡ Err (types.BuildError.Signing e) → e ≢ st.LogFull
+        → log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CsrSelf k.now (msg.csr_self (csr.encode_cri k.now true dns.now)) [] false ]
+    }
 {
-    if dns.len() > 253 {
+    if !pki_dns::canonical(dns) {
         return Err(BuildError::Name);
     }
+    prove! { length dns.now ≤ 253 };
     let public: [u8; 1952] = k.public_key().to_bytes();
     let cri: Vec<u8> = pki_x509::encode_cri(&public, true, dns);
     match sig::sign_csr(log, k, cri.as_slice(), rnd) {
@@ -114,6 +132,12 @@ pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, i
         (t : List ℕ) × (c ≡ (x.encode_cert p.0 87 t, p.0, p.1, p.2, length log.old.entries))
         × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) t true ])
     }
+    ensures full { (result ≡ Err st.LogFull) ↔ (st.LOG_LIMIT ≤ length log.old.entries) }
+    ensures kept { result ≡ Err st.LogFull → log.new.entries ≡ log.old.entries }
+    ensures failed {
+        (e : st.SignError) → result ≡ Err e → e ≢ st.LogFull
+        → log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) [] false ]
+    }
 {
     let at: usize = log.len();
     match sig::sign_tbs_root(log, k, p.tbs(), rnd) {
@@ -134,6 +158,12 @@ pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: Prepar
         (c : List ℕ × List ℕ × ℕ × ℕ × ℕ) → result ≡ Ok c →
         (t : List ℕ) × (c ≡ (x.encode_cert p.0 87 t, p.0, p.1, p.2, length log.old.entries))
         × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) t true ])
+    }
+    ensures full { (result ≡ Err st.LogFull) ↔ (st.LOG_LIMIT ≤ length log.old.entries) }
+    ensures kept { result ≡ Err st.LogFull → log.new.entries ≡ log.old.entries }
+    ensures failed {
+        (e : st.SignError) → result ≡ Err e → e ≢ st.LogFull
+        → log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) [] false ]
     }
 {
     let at: usize = log.len();

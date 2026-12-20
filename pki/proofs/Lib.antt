@@ -7,6 +7,12 @@ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back
 from std.List use append-nil, append_assoc
 from RattleGenerated.Prelude use inl, inr, List, Some, length, ℕ, ◌≡◌, ◌++◌, ◌∷◌, []
 from native.List use get_elem?
+from Rattle.pki_spec.specs.Lemmas.Ir use csr-accepts
+from Rattle.pki_spec.specs.Csr use accepts, encode_cri, encode_csr, read_csr
+from Rattle.pki_spec.specs.X509 use DER_CAP
+from Rattle.pki_dns.specs.Dns use canonical
+from std.Path use ap, subst, sym, ◌∙◌
+from RattleGenerated.Prelude use true, ◌≤◌
 
 pub ruleset default_tactic = (with_lists, append-nil, append_assoc)
 
@@ -20,9 +26,16 @@ build_csr-returns-clause-built known = λ d h.
       inl way ↦
         let t = way.in-Ok.field-0 in
         let logged = (known.sign_csr.ensures.signed t way.in-Ok.is).1 in
-        (t,
-         cc only (h, way.value-is, way.encode_csr.ensures.value, way.to_bytes-bytes.ensures.value, way.as_slice-in-Ok.ensures.value, known.encode_cri-cri.ensures.value, known.to_bytes-public.ensures.value, known.public_key.ensures.value),
-         cc only (logged, known.as_slice.ensures.value, known.encode_cri-cri.ensures.value, known.to_bytes-public.ensures.value, known.public_key.ensures.value))
+        let de : d ≡ encode_csr (encode_cri known.args.k.now true known.args.dns.now) t =
+            cc only (h, way.value-is, way.encode_csr.ensures.value, way.to_bytes-bytes.ensures.value, way.as_slice-in-Ok.ensures.value, known.encode_cri-cri.ensures.value, known.to_bytes-public.ensures.value, known.public_key.ensures.value) in
+        let lk : length known.args.k.now ≡ 1952 =
+            grind (known.to_bytes-public.ensures.value, known.public_key.ensures.value, known.to_bytes-public.range-length) in
+        let lt : length t ≡ 3309 = grind (way.to_bytes-bytes.ensures.value, way.to_bytes-bytes.range-length) in
+        let cn : canonical known.args.dns.now ≡ true = grind (known.canonical.ensures.value, known.if-not-canonical.is) in
+        let A = csr-accepts known.args.k.now known.args.dns.now t lk cn lt in
+        (t, de,
+         cc only (logged, known.as_slice.ensures.value, known.encode_cri-cri.ensures.value, known.to_bytes-public.ensures.value, known.public_key.ensures.value),
+         ap read_csr de ∙ A.0, ap accepts de ∙ A.1, subst (λ u. length u ≤ DER_CAP) (sym de) A.2)
     | inr way ↦ absurd (cc only (h, way.value-is))
     ]
 
