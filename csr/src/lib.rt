@@ -410,6 +410,7 @@ pub struct VerifiedCsr {
     public: Vec<u8>,
     name: Vec<u8>,
     sig_entry: usize,
+    ghost sizes: { (length public ≡ 1952) × (length name ≤ 253) },
 }
 
 impl Model for VerifiedCsr {
@@ -428,6 +429,7 @@ impl VerifiedCsr {
     /// The CSR's ML-DSA-65 public key.
     pub fn public(&self) -> &[u8]
         ensures { result.now ≡ self.now.1 }
+        ensures size { length result.now ≡ 1952 }
     {
         self.public.as_slice()
     }
@@ -435,6 +437,7 @@ impl VerifiedCsr {
     /// The CSR's one DNS name, which is the order's.
     pub fn name(&self) -> &[u8]
         ensures { result.now ≡ self.now.2 }
+        ensures size { length result.now ≤ 253 }
     {
         self.name.as_slice()
     }
@@ -490,6 +493,7 @@ pub fn verify_csr(log: &mut CryptoLog, der: &[u8], order_name: &[u8], prohibited
                 × (x509.same p.4 order_name.now ≡ true) × (specs.any_same p.2 prohibited.now ≡ false)
                 × (take (b - a) (drop a der.now) ≡ p.0) × (take 1952 (drop k der.now) ≡ p.2) × (drop g der.now ≡ p.1)
             };
+            prove! { length order_name.now ≤ 253 };
             let at: usize = log.len();
             if at >= LOG_LIMIT {
                 return Err(CsrRefusal::LogFull);

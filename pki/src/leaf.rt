@@ -1,0 +1,63 @@
+//! I2's `prepare_leaf` (rattle-http INTERFACES.md I2; docs/PLAN.md §5.1): the TBSCertificate
+//! of an ACME leaf for a `VerifiedCsr`, under the intermediate `issuer`, with a serial token
+//! from the intermediate's counter. The leaf takes only the CSR's key and name: whatever else the
+//! CSR's DER requested, the TBS's extensions are the leaf profile's (`no_ca`).
+
+use pki_csr::VerifiedCsr;
+use pki_x509::issue::{IssueError, IssuerInfo, PreparedCertificate, SerialAlloc};
+
+ghost { use Rattle.pki_spec.specs.X509 as x };
+ghost { use Rattle.pki_time.specs.Time as time };
+ghost { use Rattle.pki_der.specs.Der as der };
+ghost { use Rattle.pki_x509.types as xt };
+
+/// The approval of the leaf profile (I2): a unit token.
+#[derive(Drop)]
+pub struct ApprovedLeafProfile {}
+
+/// The 1,952 octets of an ML-DSA-65 public key.
+#[total]
+fn key_array(b: &[u8]) -> [u8; 1952]
+    requires { length b.now ≡ 1952 }
+    ensures { result ≡ b.now }
+{
+    let mut a: [u8; 1952] = [0u8; 1952];
+    a.copy_from_slice(b);
+    a
+}
+
+/// The leaf's TBSCertificate for the verified CSR `csr` under `issuer`, with the token `serial`,
+/// at `now`: the CSR's key and its one name, validity [now − 60, min(now + 86400, issuer's
+/// notAfter)]. Refused with `WrongIssuer` exactly when the token is another issuer's, else with
+/// `Validity` exactly when `now` < 60, or `now` is from 2050, or that window is empty.
+#[total]
+pub fn prepare_leaf(csr: &VerifiedCsr, issuer: &IssuerInfo, serial: SerialAlloc, now: u64, _profile: &ApprovedLeafProfile) -> Result<PreparedCertificate, IssueError>
+    ensures ok {
+        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        p ≡ (x.encode_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now)
+                (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) csr.now.1 csr.now.2),
+             serial.0, serial.1, csr.now.1)
+    }
+    ensures ok_when {
+        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (serial.0 ≡ issuer.now.0) × (60 ≤ now) × (now < time.T2050) × (now - 60 < min (now + 86400) issuer.now.4)
+    }
+    ensures no_ca {
+        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        p.0 ≡ x.tbs_of (der.int_pos serial.1) 87 issuer.now.1 (x.leaf_nb now)
+                (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) x.NAME_EMPTY 65 csr.now.1
+                (x.leaf_exts csr.now.2 issuer.now.2)
+    }
+    ensures cert {
+        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p → (s : List ℕ) → length s ≡ 4627 → length (x.encode_cert p.0 87 s) ≤ 8192
+    }
+    ensures kinds { (e : xt.issue-IssueError) → result ≡ Err e → (e ≡ xt.issue-IssueError.WrongIssuer) ⊎ (e ≡ xt.issue-IssueError.Validity) }
+    ensures wrong { result ≡ Err xt.issue-IssueError.WrongIssuer → serial.0 ≢ issuer.now.0 }
+    ensures validity {
+        result ≡ Err xt.issue-IssueError.Validity → (serial.0 ≡ issuer.now.0)
+        × ((now < 60) ⊎ (time.T2050 ≤ now) ⊎ (min (now + 86400) issuer.now.4 ≤ now - 60))
+    }
+{
+    let key: [u8; 1952] = key_array(csr.public());
+    pki_x509::issue::prepare_leaf_tbs(issuer, serial, now, &key, csr.name())
+}
