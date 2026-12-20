@@ -5,14 +5,15 @@
 -- own model, so a validated intermediate's key is the key that `prepare_intermediate` wrote.
 
 from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use ◌++◌, ◌∷◌, ◌+◌, Bool, List, None, Option, Some, false, length, refl, true, ℕ, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use [], ◌++◌, ◌∷◌, ◌+◌, Bool, List, None, Option, Some, false, length, refl, true, ℕ, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
 from Rattle.pki_time.specs.Time use T2050
-from Rattle.pki_spec.specs.X509 use alg_id, IssuerInfo, Tbs, encode_cert, encode_tbs, int_model, root_model, ski, DER_CAP, sig_len
+from Rattle.pki_spec.specs.X509 use NAME_EMPTY, encode_ext, spki, alg_id, IssuerInfo, Tbs, encode_cert, encode_tbs, int_model, root_model, ski, DER_CAP, sig_len
 from Rattle.pki_spec.specs.Decode use decode_cert, name_ok, printable
 from Rattle.pki_spec.specs.Path use sets_ok
 from Rattle.pki_spec.specs.Lemmas.DecodeModel use decode_cert-model
-from Rattle.pki_spec.specs.Lemmas.DecodeRoles use alg_id-le, int_model-wf, tlv-le
-from Rattle.pki_der.specs.Der use bits0
+from Rattle.pki_spec.specs.Lemmas.DecodeRoles use alg_id-le, ext-le, int_model-wf, tlv-le
+from Rattle.pki_spec.specs.Csr use OID_EXT_REQ, encode_cri, encode_csr, san_req
+from Rattle.pki_der.specs.Der use bits0, seq, set, tlv
 from native.List use length-append
 
 -- (1) For every leaf model l, the root's TBS fails the extension-set check as an intermediate.
@@ -43,3 +44,21 @@ cert-cap t s ls lt =
     let a : length (alg_id 87) ≤ 13 = alg_id-le 87 in
     let inner : length ((t ++ alg_id 87) ++ bits0 s) ≤ 8188 = grind (length-append, a, b, lt) in
     grind (tlv-le 48 ((t ++ alg_id 87) ++ bits0 s), inner)
+
+-- Every CSR that `build_csr` writes (a 1,952-octet key, a name of at most 253 octets, a 3,309-
+-- octet signature) is at most 8,192 octets (PROFILE.md "Size limits": CSR DER).
+pub csr-cap : (k dns sig : List ℕ) (c : Bool) → length k ≡ 1952 → length dns ≤ 253 → length sig ≡ 3309
+    → length (encode_csr (encode_cri k c dns) sig) ≤ DER_CAP
+csr-cap k dns sig c lk ld ls =
+    let san : length (seq (tlv 130 dns)) ≤ 261 = grind (tlv-le 48 (tlv 130 dns), tlv-le 130 dns, ld) in
+    let e : length (encode_ext (san_req c dns)) ≤ 282 = grind (ext-le (san_req c dns), san) in
+    let a : length (tlv 160 (seq (tlv 6 OID_EXT_REQ ++ set (seq (encode_ext (san_req c dns)))))) ≤ 320 =
+        grind (tlv-le 160 (seq (tlv 6 OID_EXT_REQ ++ set (seq (encode_ext (san_req c dns))))),
+               tlv-le 48 (tlv 6 OID_EXT_REQ ++ set (seq (encode_ext (san_req c dns)))),
+               length-append (tlv 6 OID_EXT_REQ) (set (seq (encode_ext (san_req c dns)))),
+               tlv-le 49 (seq (encode_ext (san_req c dns))), tlv-le 48 (encode_ext (san_req c dns)), e) in
+    let p : length (spki 65 k) ≤ 1980 = grind (tlv-le 48 (alg_id 65 ++ bits0 k), length-append (alg_id 65) (bits0 k), alg_id-le 65, tlv-le 3 (0 ∷ k), lk) in
+    let cri : length (encode_cri k c dns) ≤ 2320 =
+        grind (tlv-le 48 ((([ 2, 1, 0 ] ++ NAME_EMPTY) ++ spki 65 k) ++ tlv 160 (seq (tlv 6 OID_EXT_REQ ++ set (seq (encode_ext (san_req c dns)))))),
+               length-append, a, p) in
+    grind (tlv-le 48 ((encode_cri k c dns ++ alg_id 65) ++ bits0 sig), length-append, cri, alg_id-le 65, tlv-le 3 (0 ∷ sig), ls)
