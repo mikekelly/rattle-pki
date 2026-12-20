@@ -135,6 +135,12 @@ pub fn read_tlv(buf: &[u8], at: usize) -> Option<(u8, usize, usize)>
           × (take (length x.1) (drop (at + 1 + length (der.len_octets (length x.1))) buf.now) ≡ x.1)
           × (drop (at + 1 + length (der.len_octets (length x.1)) + length x.1) buf.now ≡ x.2)
     }
+    ensures missing { result ≡ None → der.read_tlv (drop at buf.now) ≡ None }
+    ensures found {
+        (t s e : ℕ) → result ≡ Some (t, s, e)
+        → (der.read_tlv (drop at buf.now) ≡ Some (t, take (e - s) (drop s buf.now), drop e buf.now))
+          × (at < s) × (s ≤ e) × (e ≤ length buf.now)
+    }
 {
     tlv_span(buf, at)
 }
