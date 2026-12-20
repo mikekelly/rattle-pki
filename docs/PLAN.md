@@ -48,6 +48,12 @@ log entries that decided it.
 
 ## 2. Layout and crates
 
+**As built (session 1).** Besides the crates below: `//dns` (`pki_dns`, the DNS stand-in, proved
+equal to the shared crate's twin), `//span` (`pki_span`, `split`), `//decode` (`pki_decode`, the
+decoder and `check_path`), `//csr` (`pki_csr`, `check_csr`, `verify_csr`). The per-issuer
+counters are made by `IssuerIds::issuer` (take-once ids, one counter per id) rather than only by
+`bootstrap_prepare`. The README's claims table is the current state.
+
 Crate names carry the `pki_` prefix. Each twin lives with the crate that implements it, so that
 the delegated crates (`//der`, `//time`) depend on nothing but `std` and can be built in parallel.
 
