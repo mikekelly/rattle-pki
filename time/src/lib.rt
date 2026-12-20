@@ -55,3 +55,125 @@ pub fn utc_time(t: u64) -> [u8; 13]
         tens(hh), units(hh), tens(mi), units(mi), tens(ss), units(ss), 90u8,
     ]
 }
+
+/// Whether `c` is an ASCII digit.
+fn digit(c: u8) -> bool
+    ensures { result ≡ specs.Time.digit c }
+{
+    48 <= c && c <= 57
+}
+
+/// Whether octets 0–11 of the 13 octets `b` are all digits.
+fn digits(b: &[u8]) -> bool
+    requires { length b.now ≡ 13 }
+    ensures { result ≡ specs.Time.digits b.now }
+{
+    digit(b[0]) && digit(b[1]) && digit(b[2]) && digit(b[3]) && digit(b[4]) && digit(b[5])
+        && digit(b[6]) && digit(b[7]) && digit(b[8]) && digit(b[9]) && digit(b[10])
+        && digit(b[11])
+}
+
+/// The two-digit number at positions `i` and `i + 1` of `b`.
+fn pair(b: &[u8], i: usize) -> u64
+    requires { i + 1 < length b.now }
+    ensures { result ≡ specs.Time.pair b.now i }
+    ensures small { result < 2300 }
+{
+    (b[i] as u64).saturating_sub(48) * 10 + (b[i + 1] as u64).saturating_sub(48)
+}
+
+/// The year of a UTCTime YY: 19YY for YY ≥ 50, 20YY for YY < 50.
+fn year_of(yy: u64) -> u64
+    requires { yy < 2300 }
+    ensures { result ≡ specs.Time.year_of yy }
+{
+    if yy < 50 { 2000 + yy } else { 1900 + yy }
+}
+
+/// The Gregorian leap rule.
+fn leap(y: u64) -> bool
+    ensures { result ≡ specs.Time.leap y }
+{
+    (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
+}
+
+/// The number of days in month `m` of year `y`.
+fn month_days(y: u64, m: u64) -> u64
+    ensures { result ≡ specs.Time.month_days y m }
+{
+    if m == 2 {
+        if leap(y) { 29 } else { 28 }
+    } else if m == 4 || m == 6 || m == 9 || m == 11 {
+        30
+    } else {
+        31
+    }
+}
+
+/// Whether the fields name a date from 1970 and a time of day.
+fn fields_ok(y: u64, m: u64, d: u64, h: u64, mi: u64, s: u64) -> bool
+    ensures { result ≡ specs.Time.fields_ok y m d h mi s }
+{
+    1970 <= y && 1 <= m && m <= 12 && 1 <= d && d <= month_days(y, m) && h < 24 && mi < 60
+        && s < 60
+}
+
+/// The day from 1970-01-01 of year `y`, month `m` and day `d`, as `specs.Time.days` computes
+/// it (Hinnant's `days_from_civil`).
+fn days(y: u64, m: u64, d: u64) -> u64
+    requires { y < 10000 × m < 100 × d < 100 }
+    ensures { result ≡ specs.Time.days y m d }
+    ensures small { result < 4000000 }
+{
+    let yy = if m <= 2 { y.saturating_sub(1) } else { y };
+    let era = yy / 400;
+    let yoe = yy.saturating_sub(era * 400);
+    let mp = if 3 <= m { m.saturating_sub(3) } else { m + 9 };
+    let doy = ((153 * mp + 2) / 5 + d).saturating_sub(1);
+    let doe = (yoe * 365 + yoe / 4).saturating_sub(yoe / 100) + doy;
+    (era * 146097 + doe).saturating_sub(719468)
+}
+
+/// Whether `u` and `b` are the same octets.
+fn same(u: &[u8], b: &[u8]) -> bool
+    ensures { result ≡ specs.Time.same u.now b.now }
+{
+    if u.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < u.len() {
+        if u[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The POSIX time of the UTCTime octets `b`, if `b` is exactly `YYMMDDHHMMSSZ` for a real time
+/// from 1970-01-01T00:00:00Z to 2049-12-31T23:59:59Z; otherwise `None`.
+pub fn parse_utc(b: &[u8]) -> Option<u64>
+    ensures { result ≡ specs.Time.parse_utc b.now }
+{
+    if b.len() != 13 || !digits(b) || b[12] != 90 {
+        return None;
+    }
+    let y = year_of(pair(b, 0));
+    let m = pair(b, 2);
+    let d = pair(b, 4);
+    let h = pair(b, 6);
+    let mi = pair(b, 8);
+    let s = pair(b, 10);
+    if !fields_ok(y, m, d, h, mi, s) {
+        return None;
+    }
+    let t = days(y, m, d) * 86400 + h * 3600 + mi * 60 + s;
+    if t < 2524608000 {
+        let u = utc_time(t);
+        if same(&u, b) {
+            return Some(t);
+        }
+    }
+    None
+}

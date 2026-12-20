@@ -1,6 +1,9 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.pki_time.crate.proofs.Support use same-end, same-lengths, same-step
 
-pub ruleset default_tactic = (auto)
+pub mod Support
+
+pub ruleset default_tactic = (with_elements, same-lengths, same-step, same-end)
