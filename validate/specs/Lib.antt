@@ -5,7 +5,7 @@ from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, Result, Ok, Err, [], cond, drop, eqb, false, leb, length, ltb, take, true, ℕ,
     ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from native.List use get_or
-from Rattle.pki_spec.specs.X509 use Tbs, encode_tbs
+from Rattle.pki_spec.specs.X509 use Tbs, encode_tbs, spki
 from Rattle.pki_decode.specs use PathView, anchor
 from Rattle.pki_spec.specs.Envelope use envelope
 from Rattle.pki_spec.specs.Decode use decode_cert
@@ -55,28 +55,28 @@ e0 a c ok = entry Verify CertIssue a.1 (tbs_span (nth c 1)) (sig_of (nth c 1)) o
 abbrev pub e1 : List (List ℕ) → Bool → Entry
 e1 c ok = entry Verify CertIssue (key_of (nth c 1)) (tbs_span (nth c 0)) (sig_of (nth c 0)) ok
 
--- A validated peer: leaf DER, intermediate DER, the leaf's key, SHA-384 of the anchor's SPKI, the
--- leaf's validity, and the indices of e0 and e1.
+-- A validated peer: leaf DER, intermediate DER, the leaf's key, its identity (the expected
+-- name), SHA-384 of the anchor's SPKI, the leaf's validity, and the indices of e0 and e1.
 abbrev pub Peer : Type 0
-Peer = List ℕ × List ℕ × List ℕ × List ℕ × (ℕ × ℕ) × (ℕ × ℕ)
+Peer = List ℕ × List ℕ × List ℕ × List ℕ × List ℕ × (ℕ × ℕ) × (ℕ × ℕ)
 
-abbrev pub peer_ok : List ℕ × List ℕ × List ℕ → List (List ℕ) → ℕ → Peer → Type 0
-peer_ok a c n p =
-    (p.0 ≡ nth c 0) × (p.1 ≡ nth c 1) × (p.2 ≡ key_of (nth c 0)) × (p.3 ≡ sha384 a.2)
-    × (p.4 ≡ validity_of (nth c 0)) × (p.5 ≡ (n, n + 1))
+abbrev pub peer_ok : List ℕ × List ℕ × List ℕ → List (List ℕ) → List ℕ → ℕ → Peer → Type 0
+peer_ok a c expected n p =
+    (p.0 ≡ nth c 0) × (p.1 ≡ nth c 1) × (p.2 ≡ key_of (nth c 0)) × (p.3 ≡ expected)
+    × (p.4 ≡ sha384 a.2) × (p.5 ≡ validity_of (nth c 0)) × (p.6 ≡ (n, n + 1))
 
 -- The log and the result after the structural checks passed (W0-D2-1): exactly one of these,
 -- by the slot count and the two verifications' results.
-abbrev pub Framed : List ℕ × List ℕ × List ℕ → List (List ℕ) → List Entry → List Entry
+abbrev pub Framed : List ℕ × List ℕ × List ℕ → List (List ℕ) → List ℕ → List Entry → List Entry
     → Result Peer ValidationError → ℕ → Type 0
-Framed a c old new r limit =
+Framed a c expected old new r limit =
     ((limit ≤ length old) × (r ≡ Err LogFull) × (new ≡ old))
     ⊎ ((length old < limit) × (r ≡ Err BadSignature) × (new ≡ old ++ [ e0 a c false ]))
     ⊎ ((length old + 1 ≡ limit) × (r ≡ Err LogFull) × (new ≡ old ++ [ e0 a c true ]))
     ⊎ ((length old + 2 ≤ limit) × (r ≡ Err BadSignature)
         × (new ≡ old ++ [ e0 a c true, e1 c false ]))
     ⊎ ((length old + 2 ≤ limit) × (new ≡ old ++ [ e0 a c true, e1 c true ])
-        × (p : Peer) × (r ≡ Ok p) × peer_ok a c (length old) p)
+        × (p : Peer) × (r ≡ Ok p) × peer_ok a c expected (length old) p)
 
 -- What validate_server knows once the path profile passed, with f check_path's facts.
 abbrev pub Good : List ℕ × List ℕ × List ℕ → List (List ℕ) → List ℕ → ℕ → PathView → Type 0
@@ -94,3 +94,12 @@ Good a c expected now f =
     × ((f.leaf_not_before, f.leaf_not_after) ≡ validity_of (nth c 0))
     × (length f.leaf_key ≡ 1952) × (length f.int_key ≡ 2592)
     × (length (drop f.leaf_sig_start (nth c 0)) ≡ 4627) × (length (drop f.int_sig_start (nth c 1)) ≡ 4627)
+
+-- The trust anchor of a root certificate (PLAN.md §5.3, finding 17): its subject Name, its
+-- ML-DSA-87 key and that key's SPKI TLV, if the root decodes with an ML-DSA-87 key.
+abbrev pub root_anchor : List ℕ → Option (List ℕ × List ℕ × List ℕ)
+root_anchor d =
+    elim (decode_cert d) [
+      None ↦ None
+    | Some r ↦ cond (eqb r.0.key_alg 87) (Some (r.0.subject, r.0.key, spki 87 r.0.key)) None
+    ]

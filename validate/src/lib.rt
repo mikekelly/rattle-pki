@@ -51,6 +51,7 @@ pub struct ValidatedPeer {
     leaf_der: Vec<u8>,
     intermediate_der: Vec<u8>,
     leaf_public: Public65,
+    identity: Vec<u8>,
     anchor: [u8; 48],
     leaf_validity: (u64, u64),
     entries: (usize, usize),
@@ -59,8 +60,8 @@ pub struct ValidatedPeer {
 impl Model for ValidatedPeer {
     ghost Value = { specs.Peer };
     ghost ValidatedPeer = {
-        λ leaf_der intermediate_der leaf_public anchor leaf_validity entries.
-            (leaf_der, intermediate_der, leaf_public, anchor, leaf_validity, entries)
+        λ leaf_der intermediate_der leaf_public identity anchor leaf_validity entries.
+            (leaf_der, intermediate_der, leaf_public, identity, anchor, leaf_validity, entries)
     };
 }
 
@@ -141,7 +142,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
     }
     ensures signed {
         length chain.now ≡ 2 → specs.check anchor.now chain.now expected.now now ≡ None
-        → specs.Framed anchor.now chain.now log.old.entries log.new.entries result st.LOG_LIMIT
+        → specs.Framed anchor.now chain.now expected.now log.old.entries log.new.entries result st.LOG_LIMIT
     }
 {
     if chain.len() != 2 {
@@ -178,8 +179,117 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
         leaf_der: copy(leaf_der),
         intermediate_der: copy(int_der),
         leaf_public: public65(&facts.leaf_key),
+        identity: copy(expected),
         anchor: h,
         leaf_validity: (facts.leaf_not_before, facts.leaf_not_after),
         entries: (n, n + 1),
     })
+}
+
+/// `x.spki 87 key`: the SubjectPublicKeyInfo TLV of an ML-DSA-87 key.
+fn spki87(key: &[u8]) -> Vec<u8>
+    requires { length key.now ≡ 2592 }
+    ensures { result ≡ x.spki 87 key.now }
+{
+    let mut bits = Vec::new();
+    bits.push(0u8);
+    bits.extend_from_slice(key);
+    let mut inner = Vec::new();
+    inner.extend_from_slice(&[48, 11, 6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 19]);
+    pki_der::push_tlv(&mut inner, 3, &bits);
+    let mut spki = Vec::new();
+    pki_der::push_tlv(&mut spki, 48, &inner);
+    spki
+}
+
+/// The anchor of a decoded root with a 2,592-octet ML-DSA-87 key.
+fn anchor_of(m: &pki_decode::TbsOut) -> TrustAnchor
+    requires { length m.now.key ≡ 2592 }
+    ensures { result ≡ (m.now.subject, m.now.key, x.spki 87 m.now.key) }
+{
+    TrustAnchor { subject: copy(m.subject()), key: public87(m.key()), spki: spki87(m.key()) }
+}
+
+/// The trust anchor of the root certificate `der` (docs/PLAN.md §5.3): its subject Name, its
+/// ML-DSA-87 key and that key's SPKI TLV, exactly when `der` decodes with an ML-DSA-87 key.
+pub fn anchor_from_root(der: &[u8]) -> Option<TrustAnchor>
+    ensures { result ≡ specs.root_anchor der.now }
+{
+    match pki_decode::decode_cert(der) {
+        None => None,
+        Some((m, _a, _s)) => {
+            if m.key_alg() == 87 {
+                Some(anchor_of(&m))
+            } else {
+                None
+            }
+        }
+    }
+}
+
+impl TrustAnchor {
+    /// The root's subject Name TLV.
+    pub fn subject(&self) -> &[u8]
+        ensures { result.now ≡ self.now.0 }
+    {
+        self.subject.as_slice()
+    }
+
+    /// The root's SPKI TLV.
+    pub fn spki(&self) -> &[u8]
+        ensures { result.now ≡ self.now.2 }
+    {
+        self.spki.as_slice()
+    }
+}
+
+impl ValidatedPeer {
+    /// The leaf certificate's DER.
+    pub fn leaf_der(&self) -> &[u8]
+        ensures { result.now ≡ self.now.0 }
+    {
+        self.leaf_der.as_slice()
+    }
+
+    /// The intermediate certificate's DER.
+    pub fn intermediate_der(&self) -> &[u8]
+        ensures { result.now ≡ self.now.1 }
+    {
+        self.intermediate_der.as_slice()
+    }
+
+    /// The leaf's ML-DSA-65 key.
+    pub fn leaf_public(&self) -> &Public65
+        ensures { result.now ≡ self.now.2 }
+    {
+        &self.leaf_public
+    }
+
+    /// The name the leaf was validated for.
+    pub fn identity(&self) -> &[u8]
+        ensures { result.now ≡ self.now.3 }
+    {
+        self.identity.as_slice()
+    }
+
+    /// SHA-384 of the anchor's SPKI.
+    pub fn anchor(&self) -> &[u8; 48]
+        ensures { result.now ≡ self.now.4 }
+    {
+        &self.anchor
+    }
+
+    /// The leaf's validity (notBefore, notAfter).
+    pub fn leaf_validity(&self) -> (u64, u64)
+        ensures { result ≡ self.now.5 }
+    {
+        self.leaf_validity
+    }
+
+    /// The log indices of e0 and e1.
+    pub fn entries(&self) -> (usize, usize)
+        ensures { result ≡ self.now.6 }
+    {
+        self.entries
+    }
 }
