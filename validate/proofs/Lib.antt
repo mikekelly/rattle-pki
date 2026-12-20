@@ -10,7 +10,7 @@ from Rattle.fips180.specs.Sha2 use sha384
 from Rattle.rattle_http_shared.specs.Sig use entry
 from Rattle.rattle_http_shared.specs.Msg use tbs
 from Rattle.rattle_http_shared.types use CertIssue, Verify
-from Rattle.pki_validate.crate.proofs.Support use checks-err, checks-ok, e0-eq, e1-eq, good, same-check
+from Rattle.pki_validate.crate.proofs.Support use checks-err, checks-ok, e0-eq, e1-eq, good, key87-length, same-check
 from Rattle.pki_validate.specs use Good, check, e0, e1
 from native.List use drop-take
 from RattleGenerated.Prelude use drop, take, inl, inr, refl, true, false, ◌++◌, ◌∷◌, ◌-◌, ◌+◌, ◌≤◌
@@ -25,7 +25,7 @@ from std.Path use ap, sym, ◌∙◌
 
 pub mod Support
 
-pub ruleset default_tactic = (with_elements, append-nil, append_assoc)
+pub ruleset default_tactic = (with_elements, append-nil, append_assoc, key87-length)
 
 pub validate_server-prove {𝓁} : validate_server-prove-goal {𝓁}
 validate_server-prove known =
@@ -259,6 +259,7 @@ validate_server-returns-clause-signed known two sn =
       ( known.copy.ensures.value ∙ l0
       , known.copy-2.ensures.value ∙ l1
       , known.public65.ensures.value ∙ known.deref-4.ensures.value ∙ sym (ap (λ x. x.leaf_key) fe) ∙ G.12
+      , known.copy-3.ensures.value
       , known.sha384.ensures.value
           ∙ ap sha384 (known.deref-3.ensures.value ∙ sym (ap (λ x. x.2) known.fields_of-anchor.is))
       , (λ i. (sym (ap (λ x. x.leaf_not_before) fe) i, sym (ap (λ x. x.leaf_not_after) fe) i)) ∙ G.13

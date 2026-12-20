@@ -1032,3 +1032,61 @@ pub fn check_path(anchor_subject: &[u8], leaf: &[u8], int: &[u8], expected: &[u8
         },
     }
 }
+
+impl TbsOut {
+    /// The serial's INTEGER contents.
+    pub fn serial(&self) -> &[u8]
+        ensures { result.now ≡ self.now.serial }
+    {
+        self.serial.as_slice()
+    }
+
+    /// The signature algorithm, 65 or 87.
+    pub fn sig_alg(&self) -> u64
+        ensures { result ≡ self.now.sig_alg }
+    {
+        self.sig_alg
+    }
+
+    /// The issuer Name TLV.
+    pub fn issuer(&self) -> &[u8]
+        ensures { result.now ≡ self.now.issuer }
+    {
+        self.issuer.as_slice()
+    }
+
+    /// notBefore, in seconds since 1970.
+    pub fn not_before(&self) -> u64
+        ensures { result ≡ self.now.not_before }
+    {
+        self.not_before
+    }
+
+    /// notAfter, in seconds since 1970.
+    pub fn not_after(&self) -> u64
+        ensures { result ≡ self.now.not_after }
+    {
+        self.not_after
+    }
+
+    /// The subject Name TLV.
+    pub fn subject(&self) -> &[u8]
+        ensures { result.now ≡ self.now.subject }
+    {
+        self.subject.as_slice()
+    }
+
+    /// The key's algorithm, 65 or 87.
+    pub fn key_alg(&self) -> u64
+        ensures { result ≡ self.now.key_alg }
+    {
+        self.key_alg
+    }
+
+    /// The raw public key.
+    pub fn key(&self) -> &[u8]
+        ensures { result.now ≡ self.now.key }
+    {
+        self.key.as_slice()
+    }
+}

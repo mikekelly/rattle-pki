@@ -14,6 +14,9 @@ from Rattle.rattle_http_shared.specs.Sig use entry
 from Rattle.rattle_http_shared.specs.Msg use tbs
 from Rattle.rattle_http_shared.types use CertIssue, Verify
 from Rattle.pki_decode.specs use anchor
+from Rattle.pki_spec.specs.Decode use decode_cert, key_ok
+from Rattle.pki_spec.specs.Lemmas.Decode use decode_cert-exact
+from Rattle.pki_spec.specs.Lemmas.DecodeModel use wf-facts
 from Rattle.pki_spec.specs.X509 use Tbs, encode_tbs
 
 -- check_path's `checks` clause, read both ways.
@@ -65,3 +68,12 @@ e1-eq a c e now f G key span sig b hk hs hg = rw (hk, G.11, hs, G.7, hg, G.8) re
 pub same-check : (a : List ℕ × List ℕ × List ℕ) (c : List (List ℕ)) (e : List ℕ) (now : ℕ) (s l i : List ℕ)
     → s ≡ a.0 → l ≡ nth c 0 → i ≡ nth c 1 → path_check (anchor s) l i e now ≡ check a c e now
 same-check a c e now s l i hs hl hi = rw (hs, hl, hi) refl
+
+-- A decoded certificate with an ML-DSA-87 key has 2,592 octets of it.
+pub key87-length : (d : List ℕ) (r : Tbs × ℕ × List ℕ) → decode_cert d ≡ Some r → r.0.key_alg ≡ 87
+    → length r.0.key ≡ 2592
+key87-length d r h k =
+    let X = decode_cert-exact d r h in
+    let F = wf-facts r.0 X.1 in
+    let kk : key_ok r.0.key_alg r.0.key ≡ true = F.6 in
+    grind (kk, k)
