@@ -22,7 +22,7 @@ review: `docs/REVIEWS.md`; how to resume: `docs/HANDOFF.md`.
 | `//span` | `pki_span` | `split`: exact signed-span extraction for certificates and CSRs |
 | `//x509` | `pki_x509` | TBS/certificate/CRI/CSR writers, SKI, `prepare_*`, serial counters, issuer ids |
 | `//csr` | `pki_csr` | `check_csr` (structural refusals) and `verify_csr` over I1 |
-| `//decode` | `pki_decode` | the exact certificate decoder `decode_tbs`, `decode_cert` |
+| `//decode` | `pki_decode` | the exact certificate decoder `decode_tbs`, `decode_cert`, and `check_path` |
 | `//pki` | `pki_api` | I2 over I1: `assemble`, `issue_by_root`, `issue_by_intermediate`, `build_csr`, `check_enrolled` |
 | `//cli` | `pkicli` | the proved driver (protocol in `cli/src/main.rt`) |
 
@@ -64,7 +64,8 @@ proved driver `//cli:pkicli` links (its `tools/b build` verdict exits 0).
 | The offline mixed chain (root and intermediate ML-DSA-87, leaves ML-DSA-65) and CSR made by the proved driver through I1 are accepted by OpenSSL 3.5.5 (`x509 -text`, `verify -x509_strict -purpose sslserver -verify_hostname`, `req -verify`); its keys equal OpenSSL's ML-DSA KeyGen of the same seeds | Tested only | `tests/i1_chain.py`, `testdata/chain2/` |
 | OpenSSL 3.5.5 builds the same root, intermediate and leaf TBS, and the same CRI, octet for octet, from a configuration of PLAN §3 | Tested only | `tests/offline_chain.py`, `testdata/chain1/` |
 | `split` agrees with an independent reading, and OpenSSL's ML-DSA verification accepts the signature over exactly B's span (and refuses it over the span plus one octet), for B's and OpenSSL's certificates and CSRs; refusals of trailing octets, parameters present, unused bits, wrong signature length, non-minimal and indefinite lengths, and the 8,192/8,193 boundary | Tested only | `tests/spans.py` |
-| `validate_server` (I2, with W0-D2-1 framing) and the path structure check against `spec/specs/Path.antt` | **Open**: first goal the Rattle decoder `decode_cert` (W-time, `decode/src/lib.rt`) | `spec/specs/Path.antt` |
+| `check_path` is two-sided against `path_check` (the first failing kind, in the frozen order), and on success gives each certificate's TBS span, signature and key as decoded | Proved | `decode/src/lib.rt` |
+| `validate_server` (I2, with W0-D2-1 framing) | **Open**: in progress on `check_path` (W-time) | `decode/` |
 | `verify_csr` over I1: structural refusals (in order) with the log unchanged; `LogFull` distinct, log unchanged; with room, exactly one CsrSelf Verify entry over exactly the CSR's key, CRI span and signature, and `Ok` iff its ok bit (no hidden refusal); `Ok` carries the DER, the key, the order's name and the entry's index. O1 proved (the wrapper's M is the CRI span; key from the CSR); O2 proved; O3 **Proved, given H-MLDSA-VERIFY**; inside the wrapper the **Reviewed** bridge H-WRAP-VERIFY | Proved, given H-MLDSA-VERIFY | `csr/src/lib.rt`, `csr/lemmas/Check.antt` |
 | CSR twin: `decode_cri` exact and complete (`decode_cri (encode_cri k b n) ≡ Some (k, b, n)`); the key at offset 31 | Proved | `spec/lemmas/Csr.antt` |
 | `verify_csr` on B's and OpenSSL's CSRs, and refusals with their kinds: other name, prohibited key, changed signature or key, trailing octet, truncation, non-minimal length, parameters present (signature and SPKI), unused bits, CA or keyUsage requested, non-empty subject, two names, upper case, wildcard, A-label, numeric TLD, 64-octet label, iPAddress, ML-DSA-87 key | Tested only | `tests/csr.py` |

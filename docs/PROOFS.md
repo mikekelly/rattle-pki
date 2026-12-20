@@ -41,8 +41,12 @@ answer that no longer type-checks because the claim is false). None was caught b
 | `BadSignature` reported as `LogFull` | `csr/src/lib.rt` | proof (`room`) |
 | a wrong `refl` claim in the DNS agreement file | `dns/lemmas/Shared.antt` | proof (control) |
 
-Decoder plants (W-time: redundant serial `00`, explicit `critical FALSE`, duplicate extension,
-unknown OID, short ML-DSA-87 key) are recorded when they land.
+| redundant serial `00` accepted | `decode/src/lib.rt` | proof |
+| explicit `critical FALSE` accepted | `decode/src/lib.rt` | proof |
+| duplicate extension accepted | `decode/src/lib.rt` | proof |
+| unknown OID accepted | `decode/src/lib.rt` | proof |
+| 2,591-octet ML-DSA-87 key accepted | `decode/src/lib.rt` | proof |
+| twin: the OID end rule (found by the decoder KATs, then fixed) | `spec/specs/Decode.antt` | KATs (`spec/lemmas/DecodeKats.antt`) |
 
 **Still to plant** (gated on `validate_server`): SAN compared as a prefix; the intermediate's
 signature under the anchor key skipped; a decision that accepts without its `ok` entry in

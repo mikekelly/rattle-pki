@@ -1,0 +1,170 @@
+"""Path validation through I1 (docs/PLAN.md §5.3, §7 M3, §8.5) on the proved driver's
+`validate ROOT LEAF INT NAME NOW`: `validate_server` with the anchor taken from the root
+certificate, the chain [leaf, intermediate], the expected name and the time. It answers `valid`
+or the refusal's kind. The chains are B's (made through I1, testdata/chain2) and OpenSSL's own
+(testdata/chain1/o-*), and changes of either made here; changed certificates are re-signed with
+OpenSSL from the public fixture seeds where a refusal must not be masked by a bad signature.
+
+Run: python3 -I tests/validate.py. Exits 0 only if every check passes.
+"""
+
+import calendar
+import hashlib
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+DRIVER = os.path.join(ROOT, "bazel-bin", "cli", "pkicli")
+DATA = os.path.join(ROOT, "testdata")
+T0 = calendar.timegm((2026, 12, 20, 12, 0, 0))
+failures = []
+
+
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond:
+        failures.append(what)
+
+
+def validate(root, leaf, inter, name="example.test", now=T0):
+    line = "validate %s %s %s %s %d\n" % (root.hex(), leaf.hex(), inter.hex(), name, now)
+    p = subprocess.run([DRIVER], input=line.encode(), capture_output=True)
+    return p.stdout.decode().strip()
+
+
+def load(path):
+    return open(os.path.join(DATA, path + ".der"), "rb").read()
+
+
+def length_octets(n):
+    return bytes([n]) if n < 128 else bytes([0x81, n]) if n < 256 else bytes([0x82, n >> 8, n & 255])
+
+
+def tlv(tag, c):
+    return bytes([tag]) + length_octets(len(c)) + c
+
+
+def read(d, at):
+    n = d[at + 1]
+    if n < 128:
+        return d[at], at + 2, at + 2 + n
+    k = n & 127
+    return d[at], at + 2 + k, at + 2 + k + int.from_bytes(d[at + 2 : at + 2 + k], "big")
+
+
+def elements(d):
+    out, at = [], 0
+    while at < len(d):
+        _, _, e = read(d, at)
+        out.append(d[at:e])
+        at = e
+    return out
+
+
+def contents(t):
+    _, s, e = read(t, 0)
+    return t[s:e]
+
+
+class Cert:
+    def __init__(self, der):
+        tbs, self.alg, self.bits = elements(contents(der))
+        (self.version, self.serial, self.sigalg, self.issuer, self.validity, self.subject, self.spki, self.exts) = elements(contents(tbs))
+        self.ext_list = elements(contents(contents(self.exts)))
+
+    def tbs(self, **kw):
+        g = lambda k: kw.get(k, getattr(self, k))
+        exts = tlv(0xA3, tlv(0x30, b"".join(kw.get("ext_list", self.ext_list))))
+        return tlv(0x30, g("version") + g("serial") + g("sigalg") + g("issuer") + g("validity") + g("subject") + g("spki") + exts)
+
+
+class Signer:
+    """OpenSSL ML-DSA signing with a fixture key (FixtureEntropy's first draw for `name`)."""
+
+    def __init__(self, d, name, alg):
+        self.d = d
+        self.key = os.path.join(d, name + ".key")
+        seed = hashlib.shake_256(("rattle-pki fixture " + name).encode() + bytes(8)).hexdigest(32)
+        subprocess.run(["openssl", "genpkey", "-algorithm", alg, "-pkeyopt", "hexseed:" + seed, "-out", self.key], check=True, capture_output=True)
+
+    def cert(self, tbs, alg=bytes.fromhex("300b0609608648016503040313")):
+        m, s = os.path.join(self.d, "m"), os.path.join(self.d, "s")
+        open(m, "wb").write(tbs)
+        subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", self.key, "-in", m, "-out", s, "-pkeyopt", "deterministic:1"], check=True, capture_output=True)
+        return tlv(0x30, tbs + alg + tlv(3, b"\x00" + open(s, "rb").read()))
+
+
+def ext(oid, value, critical=False):
+    return tlv(0x30, tlv(6, oid) + (b"\x01\x01\xff" if critical else b"") + tlv(4, value))
+
+
+def main():
+    d = tempfile.mkdtemp(prefix="rattle-pki-validate-")
+    root, inter, leaf, boot = load("chain2/root"), load("chain2/int"), load("chain2/leaf"), load("chain2/boot")
+    nb, na = T0 - 60, T0 + 86400
+    check(validate(root, leaf, inter) == "valid", "B's chain (through I1): valid for example.test")
+    check(validate(root, boot, inter, "cat.test") == "valid", "B's bootstrap leaf: valid for cat.test")
+    check(validate(root, leaf, inter, now=nb) == "valid" and validate(root, leaf, inter, now=na) == "valid", "both validity endpoints, inclusive (RFC 5280)")
+    check(validate(root, leaf, inter, now=na + 1) == "expired", "notAfter + 1: expired")
+    check(validate(root, leaf, inter, now=nb - 1) == "expired", "notBefore - 1: expired")
+    check(validate(root, leaf, inter, "other.test") == "wrongname", "another name: wrongname")
+    check(validate(root, leaf, inter, "test") == "wrongname" or validate(root, leaf, inter, "test").startswith("invalid"), "a suffix of the name: refused")
+    check(validate(root, leaf, inter, "example.tes") == "wrongname", "a prefix of the name: wrongname")
+    check(validate(root, boot, inter, "example.test") == "wrongname", "the bootstrap leaf for example.test: wrongname")
+    o_root, o_int, o_leaf = load("chain1/o-root"), load("chain1/o-int"), load("chain1/o-leaf")
+    # OpenSSL's own chain (OpenSSL-signed, OpenSSL-encoded): the programme's milestone check.
+    check(validate(o_root, o_leaf, o_int) == "valid", "OpenSSL-generated conforming chain: valid (B's validate_server)")
+    check(validate(root, o_leaf, o_int) == "wronganchor", "OpenSSL's chain under B's root: wronganchor")
+    check(validate(root, leaf, inter + b"\x00") == "malformed", "a trailing octet on the intermediate: malformed")
+    check(validate(root, leaf, root) in ("algorithm", "extensions", "caconstraints", "linkage"), "the root presented as the intermediate: refused (%s)" % validate(root, leaf, root))
+    # Signatures (part B).
+    bad = bytearray(leaf)
+    bad[-1] ^= 1
+    check(validate(root, bytes(bad), inter) == "badsignature", "a leaf signature octet changed: badsignature")
+    bad = bytearray(inter)
+    bad[-1] ^= 1
+    check(validate(root, leaf, bytes(bad)) == "badsignature", "an intermediate signature octet changed: badsignature")
+    # Structural refusals of properly signed certificates (part A), re-signed by the fixture intermediate key.
+    isign = Signer(d, "int", "ML-DSA-87")
+    c = Cert(leaf)
+    check(validate(root, isign.cert(c.tbs()), inter) == "valid", "the leaf re-signed by the intermediate key: valid (sanity)")
+    san_i = [i for i, e in enumerate(c.ext_list) if contents(e).startswith(tlv(6, bytes.fromhex("551d11")))][0]
+    two = ext(bytes.fromhex("551d11"), tlv(0x30, tlv(0x82, b"example.test") + tlv(0x82, b"www.example.test")), True)
+    check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:san_i] + [two] + c.ext_list[san_i + 1 :])), inter) == "extensions", "a SAN with two dNSNames: extensions")
+    nc = ext(bytes.fromhex("551d11"), tlv(0x30, tlv(0x82, b"example.test")), False)
+    check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:san_i] + [nc] + c.ext_list[san_i + 1 :])), inter) == "extensions", "a SAN not critical: extensions")
+    mixed = ext(bytes.fromhex("551d11"), tlv(0x30, tlv(0x82, b"Example.TEST")), True)
+    check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:san_i] + [mixed] + c.ext_list[san_i + 1 :])), inter) == "valid", "a mixed-case SAN: valid (RFC 9525 §6)")
+    check(validate(root, isign.cert(c.tbs(ext_list=list(reversed(c.ext_list)))), inter) == "valid", "the leaf's extensions reordered: valid (set semantics)")
+    eku_i = [i for i, e in enumerate(c.ext_list) if contents(e).startswith(tlv(6, bytes.fromhex("551d25")))][0]
+    eku2 = ext(bytes.fromhex("551d25"), tlv(0x30, tlv(6, bytes.fromhex("2b06010505070302")) + tlv(6, bytes.fromhex("2b06010505070301"))))
+    check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:eku_i] + [eku2] + c.ext_list[eku_i + 1 :])), inter) == "valid", "an EKU with clientAuth and serverAuth: valid")
+    eku_c = ext(bytes.fromhex("551d25"), tlv(0x30, tlv(6, bytes.fromhex("2b06010505070302"))))
+    check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:eku_i] + [eku_c] + c.ext_list[eku_i + 1 :])), inter) == "extensions", "an EKU without serverAuth: extensions")
+    bc_i = [i for i, e in enumerate(c.ext_list) if contents(e).startswith(tlv(6, bytes.fromhex("551d13")))][0]
+    bc_ca = ext(bytes.fromhex("551d13"), tlv(0x30, b"\x01\x01\xff"), True)
+    check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:bc_i] + [bc_ca] + c.ext_list[bc_i + 1 :])), inter) == "caconstraints", "a leaf with cA TRUE: caconstraints")
+    aki_i = [i for i, e in enumerate(c.ext_list) if contents(e).startswith(tlv(6, bytes.fromhex("551d23")))][0]
+    aki = ext(bytes.fromhex("551d23"), tlv(0x30, tlv(0x80, b"\x11" * 20)))
+    check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:aki_i] + [aki] + c.ext_list[aki_i + 1 :])), inter) == "linkage", "AKI not the intermediate's SKI (names equal): linkage")
+    check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list + [ext(bytes.fromhex("551d0e"), tlv(4, b"\x22" * 20))])), inter) == "extensions", "a leaf with an SKI (outside the leaf's set): extensions")
+    check(validate(root, isign.cert(c.tbs(subject=tlv(0x30, tlv(0x31, tlv(0x30, tlv(6, bytes.fromhex("550403")) + tlv(0x0C, b"example.test")))))), inter) == "linkage", "a non-empty leaf subject: linkage")
+    other_issuer = tlv(0x30, tlv(0x31, tlv(0x30, tlv(6, bytes.fromhex("550403")) + tlv(0x0C, b"someone else"))))
+    check(validate(root, isign.cert(c.tbs(issuer=other_issuer)), inter) == "linkage", "the leaf's issuer not the intermediate's subject: linkage")
+    check(validate(root, isign.cert(c.tbs(spki=Cert(boot).spki)), inter, "example.test") == "valid", "the leaf with another ML-DSA-65 key: valid (the key is the CSR's business)")
+    check(validate(root, isign.cert(c.tbs(), alg=bytes.fromhex("300b0609608648016503040312")), inter) == "malformed", "outer algorithm 65 with an 87 TBS: malformed")
+    # A second intermediate under another root with the same names: the anchor signature fails.
+    rsign = Signer(d, "root", "ML-DSA-87")
+    ci = Cert(inter)
+    check(validate(root, leaf, rsign.cert(ci.tbs())) == "valid", "the intermediate re-signed by the root key: valid (sanity)")
+    other_root = Signer(d, "boot", "ML-DSA-87")
+    check(validate(root, leaf, other_root.cert(ci.tbs())) == "badsignature", "the intermediate signed by another key with the same names: badsignature (e0)")
+    print("%d failure(s)" % len(failures))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
