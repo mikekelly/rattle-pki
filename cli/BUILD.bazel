@@ -6,6 +6,8 @@ load("@rattle//bazel:rules.bzl", "rattle_binary")
 rattle_binary(
     name = "pkicli",
     deps = [
+        "//csr:pki_csr",
+        "//decode:pki_decode",
         "//der:pki_der",
         "//dns:pki_dns",
         "//pki:pki_api",

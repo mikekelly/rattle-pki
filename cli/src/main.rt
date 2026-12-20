@@ -24,8 +24,11 @@
 //! - `split DER`: `A B ALG C` in decimal, where DER[A..B] is the signed span (the first
 //!   SEQUENCE, whole), ALG is 65 or 87 and DER[C..] is the signature; or `invalid`
 //!   (`pki_span::split`).
+//! - `verifycsr DER NAME KEYS`: `pki_csr::verify_csr` with prohibited keys KEYS (hex,
+//!   comma-separated, or `-`): `valid` or the refusal's name.
 //! - `chain T0 RUN DNS`: once per process, a fixture bootstrap and enrollment through I1 (see
 //!   `answer_chain`): the root, intermediate, `cat.test` leaf, DNS leaf and CSR DERs in hex.
+//! - `decode DER`: `valid ALG` (five digits) if `pki_decode::decode_cert` accepts DER, else `invalid`.
 //! - `canonical NAME`: `valid` or `invalid` (`pki_dns::canonical`); `fromwire NAME`: the name
 //!   lower-cased if that is canonical, else `invalid` (`pki_dns::from_wire`).
 //! A request whose values are outside a function's precondition (a time from 2050, a key of the
@@ -398,6 +401,24 @@ fn answer_split(f1: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
+/// `decode DER`: `valid ALG` if `pki_decode::decode_cert` accepts the certificate, else `invalid`.
+fn answer_decode(f1: &[u8]) -> Option<Vec<u8>> {
+    let der = match text::unhex_up_to(f1, 32768) {
+        Some(b) => b,
+        None => return None,
+    };
+    match pki_decode::decode_cert(der.as_slice()) {
+        Some((_m, alg, _sig)) => {
+            let mut line: Vec<u8> = Vec::new();
+            line.extend_from_slice(b"valid ");
+            line.extend_from_slice(decimal_text((alg % 100) as usize).as_slice());
+            line.push(b'\n');
+            Some(line)
+        }
+        None => Some(invalid()),
+    }
+}
+
 /// `canonical NAME` and `fromwire NAME` (`pki_dns`): `valid`/`invalid`, and the name's
 /// lower-case form or `invalid`.
 fn answer_dns(canonical: bool, f1: &[u8]) -> Option<Vec<u8>> {
@@ -440,16 +461,15 @@ fn push_hex(line: &mut Vec<u8>, bytes: &[u8]) {
 /// randomness from "rattle-pki fixture rnd". Prints the five DERs in hex, space-separated, or
 /// `invalid`.
 #[partial]
-fn answer_chain(f1: &[u8], f2: &[u8], f3: &[u8]) -> Option<Vec<u8>> {
+fn answer_chain(log_ids: &mut LogIds, f1: &[u8], f2: &[u8], f3: &[u8]) -> Option<Vec<u8>> {
     let t0 = match decimal(f1) { Some(v) => v, None => return None };
     let run = match run_id(f2) { Some(r) => r, None => return None };
     let dns = f3;
     if dns.len() > 253 || t0 < 60 || t0 >= 2524521600u64 {
         return Some(invalid());
     }
-    let mut log_ids = match LogIds::take() { Some(i) => i, None => return Some(invalid()) };
     let mut issuer_ids = match IssuerIds::take() { Some(i) => i, None => return Some(invalid()) };
-    let mut log = sig::new_log(&mut log_ids);
+    let mut log = sig::new_log(log_ids);
     let mut e_root = FixtureEntropy::new(b"rattle-pki fixture root");
     let mut e_int = FixtureEntropy::new(b"rattle-pki fixture int");
     let mut e_leaf = FixtureEntropy::new(b"rattle-pki fixture leaf");
@@ -504,8 +524,38 @@ fn answer_chain(f1: &[u8], f2: &[u8], f3: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The line to print for one line of input, or None if it is malformed.
+/// `verifycsr DER NAME KEYS`: `pki_csr::verify_csr` in a fresh log, against the order's one
+/// name NAME and the prohibited keys KEYS (hex, comma-separated, or `-` for none): `valid`, or
+/// the refusal (`malformed`, `unsupported`, `namemismatch`, `keyprohibited`, `badsignature`,
+/// `logfull`).
 #[partial]
-fn answer(line: &[u8]) -> Option<Vec<u8>> {
+fn answer_verifycsr(log_ids: &mut LogIds, f1: &[u8], f2: &[u8], f3: &[u8]) -> Option<Vec<u8>> {
+    let der = match text::unhex_up_to(f1, 32768) { Some(b) => b, None => return None };
+    let mut keys: Vec<Vec<u8>> = Vec::new();
+    if !text::same(f3, b"-") {
+        for part in text::split(f3, b',') {
+            match text::unhex_up_to(part.as_slice(), 8192) {
+                Some(k) => keys.push(k),
+                None => return None,
+            }
+        }
+    }
+    let mut log = sig::new_log(log_ids);
+    let mut line: Vec<u8> = Vec::new();
+    match pki_csr::verify_csr(&mut log, der.as_slice(), f2, keys.as_slice()) {
+        Ok(_c) => line.extend_from_slice(b"valid\n"),
+        Err(pki_csr::CsrRefusal::Structure(pki_csr::CsrError::Malformed)) => line.extend_from_slice(b"malformed\n"),
+        Err(pki_csr::CsrRefusal::Structure(pki_csr::CsrError::UnsupportedProfile)) => line.extend_from_slice(b"unsupported\n"),
+        Err(pki_csr::CsrRefusal::Structure(pki_csr::CsrError::NameMismatch)) => line.extend_from_slice(b"namemismatch\n"),
+        Err(pki_csr::CsrRefusal::Structure(pki_csr::CsrError::KeyProhibited)) => line.extend_from_slice(b"keyprohibited\n"),
+        Err(pki_csr::CsrRefusal::BadSignature) => line.extend_from_slice(b"badsignature\n"),
+        Err(pki_csr::CsrRefusal::LogFull) => line.extend_from_slice(b"logfull\n"),
+    }
+    Some(line)
+}
+
+#[partial]
+fn answer(log_ids: &mut LogIds, line: &[u8]) -> Option<Vec<u8>> {
     let mut text = line;
     if !text.is_empty() && text[text.len() - 1] == b'\n' {
         text = text.split_at(text.len() - 1).0;
@@ -545,7 +595,13 @@ fn answer(line: &[u8]) -> Option<Vec<u8>> {
         return answer_cri(fields[1].as_slice(), fields[2].as_slice(), fields[3].as_slice());
     }
     if fields.len() == 4 && text::same(fields[0].as_slice(), b"chain") {
-        return answer_chain(fields[1].as_slice(), fields[2].as_slice(), fields[3].as_slice());
+        return answer_chain(log_ids, fields[1].as_slice(), fields[2].as_slice(), fields[3].as_slice());
+    }
+    if fields.len() == 4 && text::same(fields[0].as_slice(), b"verifycsr") {
+        return answer_verifycsr(log_ids, fields[1].as_slice(), fields[2].as_slice(), fields[3].as_slice());
+    }
+    if fields.len() == 2 && text::same(fields[0].as_slice(), b"decode") {
+        return answer_decode(fields[1].as_slice());
     }
     if fields.len() == 2 && text::same(fields[0].as_slice(), b"split") {
         return answer_split(fields[1].as_slice());
@@ -570,6 +626,10 @@ mod serving {
     #[unconfined]
     #[partial]
     pub fn serve() -> io::Result<bool> {
+        let mut log_ids = match rattle_http_shared::sig::LogIds::take() {
+            Some(ids) => ids,
+            None => return Ok(false),
+        };
         let input = io::stdin();
         let mut output = BufWriter::new(io::stdout());
         let mut line = String::new();
@@ -578,7 +638,7 @@ mod serving {
             if input.read_line(&mut line)? == 0 {
                 break;
             }
-            match super::answer(line.as_bytes()) {
+            match super::answer(&mut log_ids, line.as_bytes()) {
                 Some(text) => output.write_all(text.as_slice())?,
                 None => {
                     output.flush()?;
