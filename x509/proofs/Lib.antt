@@ -13,6 +13,7 @@ from native.List use length-append
 from Rattle.pki_x509.crate.proofs.Lengths use len-alg, len-int_pos, len-spki, len-tlv, len-utc, len-validity
 
 pub mod Lengths
+pub mod Bootstrap
 
 pub ruleset default_tactic = (auto, append-nil, append_assoc)
 
