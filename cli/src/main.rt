@@ -21,6 +21,11 @@
 //! - `cert ALG TBS SIG`: the Certificate (`pki_x509::encode_cert`).
 //! - `cri KEY65 CRIT DNS`: a CSR's CertificationRequestInfo, CRIT 0 or 1 (`pki_x509::encode_cri`).
 //! - `csr CRI SIG`: the CertificationRequest (`pki_x509::encode_csr`).
+//! - `split DER`: `A B ALG C` in decimal, where DER[A..B] is the signed span (the first
+//!   SEQUENCE, whole), ALG is 65 or 87 and DER[C..] is the signature; or `invalid`
+//!   (`pki_span::split`).
+//! - `canonical NAME`: `valid` or `invalid` (`pki_dns::canonical`); `fromwire NAME`: the name
+//!   lower-cased if that is canonical, else `invalid` (`pki_dns::from_wire`).
 //! A request whose values are outside a function's precondition (a time from 2050, a key of the
 //! wrong length, a serial of 0, …) is answered `invalid` without a call. At a malformed line the
 //! driver stops with exit status 2; an input or output error gives status 1.
@@ -351,6 +356,65 @@ fn answer_csr(f1: &[u8], f2: &[u8]) -> Option<Vec<u8>> {
     Some(text::hex_line(pki_x509::encode_csr(cri.as_slice(), sig.as_slice()).as_slice()))
 }
 
+/// The last five decimal digits of `n`, with leading zeros (offsets here are below 16,385).
+fn decimal_text(n: usize) -> Vec<u8> {
+    let m: usize = n % 100000;
+    let mut out: Vec<u8> = Vec::new();
+    out.push(b'0' + (m / 10000 % 10) as u8);
+    out.push(b'0' + (m / 1000 % 10) as u8);
+    out.push(b'0' + (m / 100 % 10) as u8);
+    out.push(b'0' + (m / 10 % 10) as u8);
+    out.push(b'0' + (m % 10) as u8);
+    out
+}
+
+/// `split DER`: the offsets of the signed span, the algorithm and the signature's start, or
+/// `invalid` (`pki_span::split`).
+fn answer_split(f1: &[u8]) -> Option<Vec<u8>> {
+    let der = match text::unhex_up_to(f1, 32768) {
+        Some(b) => b,
+        None => return None,
+    };
+    match pki_span::split(der.as_slice()) {
+        Some((a, b, alg, c)) => {
+            let mut line: Vec<u8> = Vec::new();
+            line.extend_from_slice(decimal_text(a).as_slice());
+            line.push(b' ');
+            line.extend_from_slice(decimal_text(b).as_slice());
+            line.push(b' ');
+            line.extend_from_slice(decimal_text(alg as usize).as_slice());
+            line.push(b' ');
+            line.extend_from_slice(decimal_text(c).as_slice());
+            line.push(b'\n');
+            Some(line)
+        }
+        None => Some(invalid()),
+    }
+}
+
+/// `canonical NAME` and `fromwire NAME` (`pki_dns`): `valid`/`invalid`, and the name's
+/// lower-case form or `invalid`.
+fn answer_dns(canonical: bool, f1: &[u8]) -> Option<Vec<u8>> {
+    if canonical {
+        let mut line: Vec<u8> = Vec::new();
+        if pki_dns::canonical(f1) {
+            line.extend_from_slice(b"valid\n");
+        } else {
+            line.extend_from_slice(b"invalid\n");
+        }
+        return Some(line);
+    }
+    match pki_dns::from_wire(f1) {
+        Some(n) => {
+            let mut line: Vec<u8> = Vec::new();
+            line.extend_from_slice(n.as_slice());
+            line.push(b'\n');
+            Some(line)
+        }
+        None => Some(invalid()),
+    }
+}
+
 /// The line to print for one line of input, or None if it is malformed.
 fn answer(line: &[u8]) -> Option<Vec<u8>> {
     let mut text = line;
@@ -390,6 +454,15 @@ fn answer(line: &[u8]) -> Option<Vec<u8>> {
     }
     if fields.len() == 4 && text::same(fields[0].as_slice(), b"cri") {
         return answer_cri(fields[1].as_slice(), fields[2].as_slice(), fields[3].as_slice());
+    }
+    if fields.len() == 2 && text::same(fields[0].as_slice(), b"split") {
+        return answer_split(fields[1].as_slice());
+    }
+    if fields.len() == 2 && text::same(fields[0].as_slice(), b"canonical") {
+        return answer_dns(true, fields[1].as_slice());
+    }
+    if fields.len() == 2 && text::same(fields[0].as_slice(), b"fromwire") {
+        return answer_dns(false, fields[1].as_slice());
     }
     if fields.len() == 3 && text::same(fields[0].as_slice(), b"csr") {
         return answer_csr(fields[1].as_slice(), fields[2].as_slice());
