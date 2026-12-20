@@ -117,3 +117,21 @@ new acceptance bypass through the core decoder. Its audit of B-R2: 1, 4, 6, 8, 1
 | 8 | Size and fixture gaps | **Fixed in part:** exact kinds for root-as-intermediate and IP SAN; failed e0 at capacity; peer fields. Open: exporting the 8-octet serial bound; maximum-length CSR generation through the driver; both SAN directions with canonical suffixes. |
 | 9 | Pending profile and CSR diagnostic decisions | Carried as B-CR7, B-CR8. |
 | 10 | Documentation | **Fixed:** PROOFS' SAN-prefix direction and differential scope; HANDOFF lists B-CR1..B-CR8. B-R2 rows 10 and 19 overstated "fixed": read them with these corrections. |
+
+## B-R4: Astra 6.3 (high), final-library review (rattle-pki at `d582498`/`ef67e27`)
+
+**The run:** `/home/ubuntu/code/rattle/logs/astra-final-libraries/` (all programme libraries,
+read-only). **Verdict:** "Does not conform". Findings 1, 7, 8, 9, 12, 13 and 14 concern
+rattle-pki. The orchestrator reopened B for a fix round with rulings (CR-9 brief, 20 Dec,
+about 22:20 UTC). Work was done in the disposable worktree `../rattle-pki-fix` (branch `fix9`)
+and fast-forwarded to `main`.
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 (blocking) | `issue_by_*` binding one-directional: mismatch → `Binding` not proved; a mismatch could yield `Signing(e)` with an appended entry | **Fixed.** New `ensures mismatch`: `Err(Binding) ↔ (key or role mismatch)`; `binding` keeps the log unchanged on that path; new `ensures signing_bound`: every `Err(Signing(e))` implies the binding (with `binds` for `Ok`). Existing clause names kept (F's proofs cite `issued`). Plant "signs on a mismatch and returns the signing error", in the disposable worktree, for both functions: see `docs/PROOFS.md` "B-R4". `same_issuer` stated in README and in the I2 text proposed to the orchestrator |
+| 7 | I2's preparation and assembly descriptions omit distinctions; root AKI wording | **Fixed** (docs). README "Preparation and assembly as built": per-function premises and refusal order (`prepare_root` `Validity`/`RunId`/`Serial`, issuer id from its token; `prepare_intermediate` `WrongIssuer`/`RunId`/`Validity`; `prepare_leaf_tbs` needs `length dns ≤ 253`; `assemble` proves the entry and numeric issuer equality only; key and role binding only in `issue_by_*`). Root wording: SKI only, no AKI. I2 text sent to the orchestrator |
+| 8 | Diagnostic claim exceeds the shape-based classifier | **Narrowed.** README states `refused_kind`'s precedence exactly (what `cert_shape` reads, what it does not), and "What is not claimed" says the kind is not a full diagnosis. Mixed-fault examples through the driver (`tests/validate.py`, 6 checks) |
+| 9 | Bridge status inconsistent; conditional rows omit H-WRAP-* | **Fixed** (docs). README separates proved log equations, the reviewed bridges H-WRAP-* (F-R1 on `406fc52` code; the later KeyGen refactor rebuilt and retested, not re-reviewed) and the H-MLDSA-* hypotheses; every conditional row names H-WRAP-SIGN or H-WRAP-VERIFY; H-TAKEONCE named for issuer ids. (THEOREM.md:192 and the shared README are rattle-http's.) |
+| 12 | Driver does not call `signature()`, `spki()`, `leaf_der()`, `intermediate_der()`, `leaf_public()`, `sig_alg()`; last result predates B-CR9 | **Fixed.** `issue` prints the leaf's `signature()`; `peer` prints `spki()`, `leaf_der()`, `intermediate_der()`, `leaf_public()`; `decode` prints `TbsOut::sig_alg()`. Tests check each against independent values. Verdict and every suite rerun at the final pins (HANDOFF) |
+| 13 | Mutation evidence not reproducible; `check_enrolled` location | **Fixed for this round and the mandatory set; earlier prose rows kept as history.** `tools/plant.sh` now writes `docs/plants/*.txt` with the exact diff and the refusal diagnostic; the binding plants and the mandatory plants were re-run that way in the disposable worktree. `check_enrolled` row corrected to `validate/src/lib.rt` |
+| 14 | `tools/b` hard-codes `/home/ubuntu`; stale status; historical vs final hashes | **Fixed.** `tools/b` uses `../rattle-http/tools/slice-lock` (sibling); README status and Open table updated (CR-1 dispositions, deviations D-X3–D-X5, milestones as history); HANDOFF separates historical hashes from the final-pin result |

@@ -1,10 +1,23 @@
 # Proofs and planted bugs
 
-Every bug below was planted as an exact text replacement in a working tree that no other build
-read, checked with the crate's trial (`tools/b run //PKG:CRATE.dev`), and reverted
-(`tools/plant.sh` for the lead's; by hand, compared byte for byte, for the workers'). "Caught by
-proof" means the trial refused the build (a goal the tactic could not prove, or a hand-written
-answer that no longer type-checks because the claim is false). None was caught by neither.
+Every bug below was planted as an exact text replacement, checked with the crate's trial
+(`tools/b run //PKG:CRATE.dev`), and reverted. "Caught by proof" means the trial refused the
+build (a goal the tactic could not prove, or a hand-written answer that no longer type-checks
+because the claim is false). None was caught by neither. All are proof plants on the source; no
+surrogate executable experiment is counted here (the executable is checked by the tests).
+
+**Two kinds of record (B-R4 finding 13).**
+
+- **Reproducible records** (the section "B-R4: reproducible records" at the end): made by
+  `tools/plant.sh` in the disposable worktree `../rattle-pki-fix`, which no other build read.
+  Each has a file in `docs/plants/` with the plant's exact diff against the committed source and
+  the trial's refusal diagnostic. The mandatory plants of every earlier round were re-run this
+  way at the B-R4 revision, so each has a record.
+- **Session-1 history** (every other table): the outcome as observed then, in prose. The exact
+  replacement and the diagnostic were not retained, except for the rows that name
+  `tools/plant.sh`, whose verdict lines are quoted. Those plants were made in the `rattle-pki`
+  checkout itself or in the worker worktree, before the rule that plants go only in a disposable
+  worktree. No other build read the checkout during a plant, but that was not enforced.
 
 | Bug | Where | Caught by |
 |---|---|---|
@@ -30,7 +43,7 @@ answer that no longer type-checks because the claim is false). None was caught b
 | **Mandatory (crypto consumer)** an entry for a different message: the leaf signed over the TBS without its first octet | `pki/src/lib.rt` `issue_by_intermediate` | proof |
 | **Mandatory (crypto consumer)** an entry for a different message: the CSR signed over a CRI off by one | `pki/src/lib.rt` `build_csr` | proof |
 | the entry after the signing one cited (index + 1) | `pki/src/lib.rt` `issue_by_root` | proof |
-| `check_enrolled` ignores the key | `pki/src/lib.rt` | proof |
+| `check_enrolled` ignores the key | `validate/src/lib.rt` (`check_enrolled`, line 327; corrected after B-R4 finding 13) | proof |
 | B-CR9 `IssuedCertificate::signature` returns the DER instead of the signature | `pki/src/lib.rt` | proof (`returns`, `assembled`) |
 
 | **Mandatory (B)** a CSR CA extension accepted (re-encoding compared by length only) | `csr/src/lib.rt` `decode_cri` | proof |
