@@ -16,6 +16,7 @@ from Rattle.pki_spec.specs.Lemmas.DecodeRoles use int_model-wf
 -- (1) For every leaf model l, the root's TBS fails the extension-set check as an intermediate.
 pub root-not-intermediate : (l : Tbs) (run : List ℕ) (serial t0 : ℕ) (key : List ℕ)
     → sets_ok l (root_model run serial t0 key) ≡ false
+unfolding sets_ok
 root-not-intermediate l run serial t0 key = refl
 
 -- (2) The intermediate's certificate, with any signature of ML-DSA-87's length, decodes to
