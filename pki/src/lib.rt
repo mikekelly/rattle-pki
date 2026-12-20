@@ -108,7 +108,7 @@ pub fn build_csr(log: &mut CryptoLog, k: &TlsLeafKey, dns: &[u8], rnd: Rnd32) ->
         (t : List ℕ) × (d ≡ csr.encode_csr (csr.encode_cri k.now true dns.now) t)
         × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CsrSelf k.now (msg.csr_self (csr.encode_cri k.now true dns.now)) t true ])
         × (csr.read_csr d ≡ Some (csr.encode_cri k.now true dns.now, t, k.now, true, dns.now))
-        × (csr.accepts d ≡ true) × (length d ≤ x.DER_CAP)
+        × (csr.accepts d ≡ true) × (length d ≤ x.DER_CAP) × (length d ≤ 5617)
     }
     ensures name { result ≡ Err types.BuildError.Name → (dn.canonical dns.now ≡ false) × (log.new.entries ≡ log.old.entries) }
     ensures named { dn.canonical dns.now ≡ false → result ≡ Err types.BuildError.Name }
