@@ -188,6 +188,17 @@ def main():
         ok = subprocess.run(["openssl", "verify", "-x509_strict", "-no-CApath", "-no-CAstore", "-CAfile", os.path.join(w, "root.pem"), "-untrusted", os.path.join(w, "int.pem"), "-attime", str(T0), os.path.join(w, "leaf.pem")], capture_output=True).returncode == 0
         serial_len = len(contents(Cert(der["leaf"]).serial))
         check(ok and validate(der["root"], der["leaf"], der["int"]) == expect, "OpenSSL default chain (leaf SKI %s, %d-octet serials), OpenSSL verify ok: B says %s" % (leaf_ski, serial_len, expect))
+    def chain_of(*certs, name="example.test"):
+        line = "validatechain %s %s %d %s\n" % (root.hex(), name, T0, " ".join(x.hex() for x in certs))
+        return subprocess.run([DRIVER], input=line.encode(), capture_output=True).stdout.decode().strip()
+
+    check(chain_of(leaf, inter) == "valid", "validatechain [leaf, intermediate]: valid")
+    check(chain_of(leaf, inter, root) == "chainshape", "a three-certificate chain [leaf, intermediate, root]: chainshape")
+    check(chain_of(leaf) == "chainshape", "a one-certificate chain: chainshape")
+    unknown_crit = ext(bytes.fromhex("551d20"), tlv(0x30, b""), True)
+    check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list + [unknown_crit])), inter) == "extensions", "an unknown critical extension (certificatePolicies) on a properly signed leaf: extensions")
+    nine = tlv(0x30, b"".join(tlv(6, bytes.fromhex("2b060105050703") + bytes([n])) for n in (1, 2, 3, 4, 5, 6, 8, 9, 10)))
+    check(validate(root, isign.cert(c.tbs(ext_list=c.ext_list[:eku_i] + [ext(bytes.fromhex("551d25"), nine)] + c.ext_list[eku_i + 1 :])), inter) == "valid", "an EKU with nine purposes including serverAuth: valid (RFC 5280: no upper bound)")
     print("%d failure(s)" % len(failures))
     return 1 if failures else 0
 

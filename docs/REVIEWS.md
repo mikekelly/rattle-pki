@@ -13,8 +13,8 @@ TLS alert mapping is agreed between B and D2 in rattle-tls `docs/PLAN-D2.md` §4
    first, with the log unchanged on every such refusal (`log.new ≡ log.old`). Only then does it
    verify, in this order: (e0) the intermediate's TBS span under the anchor key, (e1) the leaf's
    TBS span under the intermediate's key. On each return path the log is exactly:
-   - structural refusal (`Malformed`, `ChainShape`, `Algorithm`, `Extensions`,
-     `CaConstraints`, `Linkage`, `WrongAnchor`, `Expired`, `WrongName`): `old`;
+   - structural refusal (`ChainShape`, `Malformed`, `Algorithm`, `Extensions`,
+     `CaConstraints`, `WrongAnchor`, `Linkage`, `Expired`, `WrongName`): `old`;
    - `LogFull` before e0 (`length old ≥ LOG_LIMIT`): `old`;
    - `BadSignature` at e0: `old ++ [e0]` with `e0.ok ≡ false`;
    - `LogFull` before e1 (exactly one slot was left): `old ++ [e0]` with `e0.ok ≡ true`;
@@ -22,7 +22,11 @@ TLS alert mapping is agreed between B and D2 in rattle-tls `docs/PLAN-D2.md` §4
    - `Ok p`: `old ++ [e0, e1]`, both `ok`, `p.entries ≡ (length old, length old + 1)`.
 
    The log's `id` never changes. The structural kinds are checked in the order listed above, so
-   the first failing kind in that order is the one returned.
+   the first failing kind in that order is the one returned. (Corrected 20 Dec after B-R2
+   finding 9: revision 1 of this text listed `Malformed` before `ChainShape` and `Linkage`
+   before `WrongAnchor`; the order above is the one built, `validate/src/lib.rt` and
+   `spec/specs/Path.antt`. Both orders give the same alerts for single failures; the first
+   failing kind decides, as PLAN-D2 §4.5 states.)
 2. **`LogFull`** is its own kind and is never returned for a validation failure, nor a
    validation kind for a full log.
 3. **The alert mapping.** B agrees PLAN-D2 §4.5's table **without change**: `Malformed`,
