@@ -6,8 +6,10 @@ from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take,
     true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
-from Rattle.pki_der.specs.Der use bits0, seq, set, tlv
-from Rattle.pki_spec.specs.X509 use NAME_EMPTY, OID_SAN, alg_id, encode_ext, mk_ext, san_ext, spki, Ext
+from Rattle.pki_der.specs.Der use bits0, read_tlv, seq, set, tlv
+from Rattle.pki_dns.specs.Dns use canonical
+from Rattle.pki_spec.specs.Envelope use envelope
+from Rattle.pki_spec.specs.X509 use NAME_EMPTY, OID_SAN, alg_id, encode_ext, mk_ext, same, san_ext, spki, Ext
 
 -- PKCS#9 extensionRequest 1.2.840.113549.1.9.14, the OBJECT IDENTIFIER's contents.
 abbrev pub OID_EXT_REQ : List ℕ
@@ -26,3 +28,87 @@ encode_cri key crit dns = seq ([ 2, 1, 0 ] ++ NAME_EMPTY ++ spki 65 key ++ tlv 1
 -- CertificationRequest: the CRI's own octets, id-ml-dsa-65, and the signature's BIT STRING.
 abbrev pub encode_csr : List ℕ → List ℕ → List ℕ
 encode_csr cri sig = seq (cri ++ alg_id 65 ++ bits0 sig)
+
+-- ── Reading ─────────────────────────────────────────────────────────────────────────────────
+-- `decode_cri` reads a candidate (key, criticality, name) out of a CertificationRequestInfo
+-- leniently, by position alone, and accepts it only if the key has 1,952 octets and
+-- `encode_cri` of the candidate is the input, octet for octet. The re-encoding gives every
+-- tag, length, constant and the absence of anything else; the reader only has to find the
+-- three variable parts (the same technique as `decode_tbs`, specs/Decode.antt).
+
+abbrev pub obind : {A B : Type 0} → Option A → (A → Option B) → Option B
+obind None _ = None
+obind (Some a) f = f a
+
+-- The GeneralNames SEQUENCE in the extnValue OCTET STRING's contents, and its one name.
+abbrev pub name_of : Bool → List ℕ → Option (Bool × List ℕ)
+name_of c v = obind (read_tlv v) (λ g. obind (read_tlv g.1) (λ n. Some (c, n.1)))
+
+-- After the extnID: the critical BOOLEAN, if present, then the extnValue.
+abbrev pub ext_tail : Option (ℕ × List ℕ × List ℕ) → Option (Bool × List ℕ)
+ext_tail None = None
+ext_tail (Some y) = cond (eqb y.0 1) (obind (read_tlv y.2) (λ v. name_of true v.1)) (name_of false y.1)
+
+-- An Extension's contents.
+abbrev pub ext_of : List ℕ → Option (Bool × List ℕ)
+ext_of e = obind (read_tlv e) (λ o. ext_tail (read_tlv o.2))
+
+-- The [0] attributes and what follows: Attribute, its type, its values SET, the Extensions
+-- SEQUENCE, the Extension.
+abbrev pub attrs_of : List ℕ → Option (Bool × List ℕ)
+attrs_of s =
+  obind (read_tlv s) (λ a.
+  obind (read_tlv a.1) (λ at.
+  obind (read_tlv at.1) (λ oid.
+  obind (read_tlv oid.2) (λ st.
+  obind (read_tlv st.1) (λ xs.
+  obind (read_tlv xs.1) (λ ex. ext_of ex.1))))))
+
+-- The BIT STRING's contents without the unused-bits octet.
+abbrev pub key_of : List ℕ → Option (List ℕ)
+key_of [] = None
+key_of (_ ∷ k) = Some k
+
+-- A SubjectPublicKeyInfo's contents: the AlgorithmIdentifier, then the BIT STRING.
+abbrev pub spki_key_of : List ℕ → Option (List ℕ)
+spki_key_of sc = obind (read_tlv sc) (λ al. obind (read_tlv al.2) (λ bs. key_of bs.1))
+
+-- The candidate fields of a CRI: version, subject, SPKI, attributes.
+abbrev pub fields_of : List ℕ → Option (List ℕ × Bool × List ℕ)
+fields_of c =
+  obind (read_tlv c) (λ o.
+  obind (read_tlv o.1) (λ v.
+  obind (read_tlv v.2) (λ sb.
+  obind (read_tlv sb.2) (λ sp.
+  obind (spki_key_of sp.1) (λ k.
+  obind (attrs_of sp.2) (λ cn. Some (k, cn.0, cn.1)))))))
+
+-- The CertificationRequestInfo of the profile, as (key, criticality, dNSName).
+abbrev pub decode_cri : List ℕ → Option (List ℕ × Bool × List ℕ)
+decode_cri c = obind (fields_of c) (λ f. cond (eqb (length f.0) 1952 && same (encode_cri f.0 f.1 f.2) c) (Some f) None)
+
+-- A CSR of the profile, from its envelope: the CRI, the signature, the key, the criticality and
+-- the name, which must be canonical as received (no case folding for CSRs).
+abbrev pub csr_parts : Option (List ℕ × ℕ × List ℕ) → Option (List ℕ × List ℕ × List ℕ × Bool × List ℕ)
+csr_parts None = None
+csr_parts (Some e) = cond (eqb e.1 65) (obind (decode_cri e.0) (λ f. cond (canonical f.2) (Some (e.0, e.2, f.0, f.1, f.2)) None)) None
+
+abbrev pub read_csr : List ℕ → Option (List ℕ × List ℕ × List ℕ × Bool × List ℕ)
+read_csr d = csr_parts (envelope d)
+
+-- `Accepts d`, as a test.
+abbrev pub accepts : List ℕ → Bool
+accepts d = elim (read_csr d) as (λ _. Bool) [ None ↦ false | Some _ ↦ true ]
+
+-- The projections: the signed CRI octets, the signature, the key, the names (phase 1: one).
+abbrev pub cri_span : List ℕ → Option (List ℕ)
+cri_span d = obind (read_csr d) (λ p. Some p.0)
+
+abbrev pub sig : List ℕ → Option (List ℕ)
+sig d = obind (read_csr d) (λ p. Some p.1)
+
+abbrev pub spki_key : List ℕ → Option (List ℕ)
+spki_key d = obind (read_csr d) (λ p. Some p.2)
+
+abbrev pub names : List ℕ → Option (List (List ℕ))
+names d = obind (read_csr d) (λ p. Some [ p.4 ])

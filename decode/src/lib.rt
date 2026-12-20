@@ -1,0 +1,282 @@
+//! The exact X.509 decoder of rattle-pki (docs/PLAN.md §4.3): every function returns exactly
+//! what its namesake in the twin `Rattle.pki_spec.specs.Decode` gives, so `decode_tbs` and
+//! `decode_cert` accept exactly the certificates of the profile, and return their models.
+//! Octet strings are copied out of the input (certificates are at most 8,192 octets).
+
+#![targets("x86_64-linux")]
+#![total]
+
+use std::marker::Model;
+
+ghost { use Rattle.pki_der.specs.Der as der };
+ghost { use Rattle.pki_spec.specs.X509 as x };
+ghost { use Rattle.pki_spec.specs.Decode as d };
+
+/// A copy of `s`.
+fn copy(s: &[u8]) -> Vec<u8>
+    ensures { result ≡ s.now }
+{
+    let mut v = Vec::new();
+    v.extend_from_slice(s);
+    v
+}
+
+/// `der.read_tag t s`: the contents and the rest of the TLV at the start of `s`, if its tag is `t`.
+fn read_tag(t: u8, s: &[u8]) -> Option<(Vec<u8>, Vec<u8>)>
+    ensures { result ≡ der.read_tag t s.now }
+    ensures short { (p : List ℕ × List ℕ) → result ≡ Some p → length p.0 < 65536 }
+{
+    match pki_der::read_tlv(s, 0) {
+        None => None,
+        Some((tag, cs, ce)) => {
+            if tag == t {
+                Some((copy(&s[cs..ce]), copy(&s[ce..])))
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// `der.tlv t c`.
+fn wrap(t: u8, c: &[u8]) -> Vec<u8>
+    requires { length c.now < 65536 }
+    ensures { result ≡ der.tlv t c.now }
+{
+    let mut v = Vec::new();
+    pki_der::push_tlv(&mut v, t, c);
+    v
+}
+
+/// An extension, as the twin's `Ext`.
+#[derive(Drop)]
+pub struct ExtOut {
+    oid: Vec<u8>,
+    critical: bool,
+    value: Vec<u8>,
+}
+
+impl Model for ExtOut {
+    ghost Value = { x.Ext };
+    ghost ExtOut = { λ oid critical value. x.mk_ext oid critical value };
+}
+
+/// Whether `l` begins with `01 01 ff`.
+fn starts_critical(l: &[u8]) -> bool
+    ensures { result ≡ d.starts_with d.CRITICAL l.now }
+{
+    l.len() >= 3 && l[0] == 1 && l[1] == 1 && l[2] == 255
+}
+
+/// `d.read_ext c`.
+fn read_ext(c: &[u8]) -> Option<ExtOut>
+    ensures { result ≡ d.read_ext c.now }
+{
+    match read_tag(6, c) {
+        None => None,
+        Some((oid, rest)) => {
+            let crit = starts_critical(&rest);
+            let v = if crit { read_tag(4, &rest[3..]) } else { read_tag(4, &rest) };
+            match v {
+                None => None,
+                Some((value, _after)) => Some(ExtOut { oid, critical: crit, value }),
+            }
+        }
+    }
+}
+
+/// `d.read_exts f s`: the Extensions in `s`, one SEQUENCE after another, with fuel `f`.
+fn read_exts(f: usize, s: &[u8]) -> Option<Vec<ExtOut>>
+    ensures { result ≡ d.read_exts f s.now }
+{
+    if f == 0 {
+        return None;
+    }
+    if s.len() == 0 {
+        return Some(Vec::new());
+    }
+    match read_tag(48, s) {
+        None => None,
+        Some((c, rest)) => match read_ext(&c) {
+            None => None,
+            Some(e) => match read_exts(f - 1, &rest) {
+                None => None,
+                Some(mut es) => {
+                    es.insert(0, e);
+                    Some(es)
+                }
+            },
+        },
+    }
+}
+
+/// `d.read_all t f s`: the contents of TLVs with tag `t`, one after another, with fuel `f`.
+fn read_all(t: u8, f: usize, s: &[u8]) -> Option<Vec<Vec<u8>>>
+    ensures { result ≡ d.read_all t f s.now }
+{
+    if f == 0 {
+        return None;
+    }
+    if s.len() == 0 {
+        return Some(Vec::new());
+    }
+    match read_tag(t, s) {
+        None => None,
+        Some((c, rest)) => match read_all(t, f - 1, &rest) {
+            None => None,
+            Some(mut cs) => {
+                cs.insert(0, c);
+                Some(cs)
+            }
+        },
+    }
+}
+
+/// `x.same a b`: whether `a` and `b` are the same octets.
+fn same(a: &[u8], b: &[u8]) -> bool
+    ensures { result ≡ x.same a.now b.now }
+{
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// `x.alg_of c`: 65 or 87 for the contents of an ML-DSA AlgorithmIdentifier, else 0.
+fn alg_of(c: &[u8]) -> u64
+    ensures { result ≡ x.alg_of c.now }
+{
+    if same(c, &[6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 18]) {
+        65
+    } else if same(c, &[6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 19]) {
+        87
+    } else {
+        0
+    }
+}
+
+/// A TBSCertificate's model, as the twin's `Tbs`.
+#[derive(Drop)]
+pub struct TbsOut {
+    serial: Vec<u8>,
+    sig_alg: u64,
+    issuer: Vec<u8>,
+    not_before: u64,
+    not_after: u64,
+    subject: Vec<u8>,
+    key_alg: u64,
+    key: Vec<u8>,
+    exts: Vec<ExtOut>,
+}
+
+impl Model for TbsOut {
+    ghost Value = { x.Tbs };
+    ghost TbsOut = {
+        λ serial sig_alg issuer not_before not_after subject key_alg key exts.
+            specs.mk_tbs serial sig_alg issuer not_before not_after subject key_alg key exts
+    };
+}
+
+/// The last stage of `d.read_fields`: the extensions.
+fn fields6(serial: Vec<u8>, sa: u64, issuer: Vec<u8>, nb: u64, na: u64, subject: Vec<u8>, ka: u64,
+    key: Vec<u8>, r7: &[u8]) -> Option<TbsOut>
+    ensures { result ≡ specs.fields6 serial sa issuer nb na subject ka key r7.now }
+{
+    match read_tag(163, r7) {
+        None => None,
+        Some((e3, _r8)) => match read_tag(48, &e3) {
+            None => None,
+            Some((es, _r9)) => match read_exts(es.len(), &es) {
+                None => None,
+                Some(exts) => Some(TbsOut {
+                    serial, sig_alg: sa, issuer, not_before: nb, not_after: na, subject, key_alg: ka,
+                    key, exts,
+                }),
+            },
+        },
+    }
+}
+
+/// The subject and the SubjectPublicKeyInfo.
+fn fields5(serial: Vec<u8>, sa: u64, issuer: Vec<u8>, nb: u64, na: u64, r5: &[u8]) -> Option<TbsOut>
+    ensures { result ≡ specs.fields5 serial sa issuer nb na r5.now }
+{
+    match read_tag(48, r5) {
+        None => None,
+        Some((sub, r6)) => match read_tag(48, &r6) {
+            None => None,
+            Some((sp, r7)) => match read_tag(48, &sp) {
+                None => None,
+                Some((ka, s1)) => match read_tag(3, &s1) {
+                    None => None,
+                    Some((bits, _s2)) => {
+                        let key = if bits.len() == 0 { Vec::new() } else { copy(&bits[1..]) };
+                        fields6(serial, sa, issuer, nb, na, wrap(48, &sub), alg_of(&ka), key, &r7)
+                    }
+                },
+            },
+        },
+    }
+}
+
+/// The validity.
+fn fields4(serial: Vec<u8>, sa: u64, issuer: Vec<u8>, vc: &[u8], r5: &[u8]) -> Option<TbsOut>
+    ensures { result ≡ specs.fields4 serial sa issuer vc.now r5.now }
+{
+    match read_tag(23, vc) {
+        None => None,
+        Some((u1, v1)) => match read_tag(23, &v1) {
+            None => None,
+            Some((u2, _v2)) => match pki_time::parse_utc(&u1) {
+                None => None,
+                Some(nb) => match pki_time::parse_utc(&u2) {
+                    None => None,
+                    Some(na) => fields5(serial, sa, issuer, nb, na, r5),
+                },
+            },
+        },
+    }
+}
+
+/// The issuer.
+fn fields3(serial: Vec<u8>, sa: u64, r3: &[u8]) -> Option<TbsOut>
+    ensures { result ≡ specs.fields3 serial sa r3.now }
+{
+    match read_tag(48, r3) {
+        None => None,
+        Some((i, r4)) => match read_tag(48, &r4) {
+            None => None,
+            Some((v, r5)) => fields4(serial, sa, wrap(48, &i), &v, &r5),
+        },
+    }
+}
+
+/// The serial and the signature algorithm.
+fn fields2(r1: &[u8]) -> Option<TbsOut>
+    ensures { result ≡ specs.fields2 r1.now }
+{
+    match read_tag(2, r1) {
+        None => None,
+        Some((serial, r2)) => match read_tag(48, &r2) {
+            None => None,
+            Some((a, r3)) => fields3(serial, alg_of(&a), &r3),
+        },
+    }
+}
+
+/// `d.read_fields c0`: the candidate model of a TBSCertificate's contents.
+fn read_fields(c0: &[u8]) -> Option<TbsOut>
+    ensures { result ≡ d.read_fields c0.now }
+{
+    match read_tag(160, c0) {
+        None => None,
+        Some((_v, r1)) => fields2(&r1),
+    }
+}

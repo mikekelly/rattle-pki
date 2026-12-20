@@ -1,0 +1,364 @@
+//! The structural check of a PKCS#10 CertificationRequest of the profile (rattle-http
+//! PROFILE.md "CSR"), before its signature is verified. See BUILD.bazel.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { use Rattle.pki_der.specs.Der as asn };
+ghost { use Rattle.pki_spec.specs.Csr as twin };
+ghost { use Rattle.pki_spec.specs.X509 as x509 };
+
+use pki_der::{push_tlv, read_tlv};
+
+/// The octets `s[a..b]`.
+fn inner<'a>(s: &'a [u8], a: usize, b: usize) -> &'a [u8]
+    requires { a ≤ b }
+    requires { b ≤ length s.now }
+    ensures { result.now ≡ take (b - a) (drop a s.now) }
+{
+    let (_front, rest): (&[u8], &[u8]) = s.split_at(a);
+    let (c, _back): (&[u8], &[u8]) = rest.split_at(b - a);
+    c
+}
+
+/// A copy of `s`.
+fn copy(s: &[u8]) -> Vec<u8>
+    ensures { result ≡ s.now }
+{
+    let mut v: Vec<u8> = Vec::new();
+    v.extend_from_slice(s);
+    v
+}
+
+/// The twin's `name_of`.
+fn name_of(crit: bool, v: &[u8]) -> Option<(bool, Vec<u8>)>
+    ensures { result ≡ twin.name_of crit v.now }
+    ensures size { (x : Bool × List ℕ) → result ≡ Some x → length x.1 ≤ length v.now }
+{
+    match read_tlv(v, 0usize) {
+        None => None,
+        Some((_t, a, b)) => {
+            let g: &[u8] = inner(v, a, b);
+            match read_tlv(g, 0usize) {
+                None => None,
+                Some((_u, c, d)) => Some((crit, copy(inner(g, c, d)))),
+            }
+        }
+    }
+}
+
+/// The octets `s[b..]`.
+fn rest<'a>(s: &'a [u8], b: usize) -> &'a [u8]
+    requires { b ≤ length s.now }
+    ensures { result.now ≡ drop b s.now }
+{
+    let (_front, back): (&[u8], &[u8]) = s.split_at(b);
+    back
+}
+
+/// The twin's `ext_of`: an Extension's contents, read for its criticality and its one name.
+fn ext_of(e: &[u8]) -> Option<(bool, Vec<u8>)>
+    ensures { result ≡ twin.ext_of e.now }
+    ensures size { (x : Bool × List ℕ) → result ≡ Some x → length x.1 ≤ length e.now }
+{
+    match read_tlv(e, 0usize) {
+        None => None,
+        Some((_t, _a, b)) => {
+            let r: &[u8] = rest(e, b);
+            match read_tlv(r, 0usize) {
+                None => None,
+                Some((t, c, d)) => {
+                    if t == 1u8 {
+                        let r2: &[u8] = rest(r, d);
+                        match read_tlv(r2, 0usize) {
+                            None => None,
+                            Some((_u, f, g)) => name_of(true, inner(r2, f, g)),
+                        }
+                    } else {
+                        name_of(false, inner(r, c, d))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The twin's `attrs_of`: the [0] attributes and the one Extension inside them.
+fn attrs_of(s: &[u8]) -> Option<(bool, Vec<u8>)>
+    ensures { result ≡ twin.attrs_of s.now }
+    ensures size { (x : Bool × List ℕ) → result ≡ Some x → length x.1 ≤ length s.now }
+{
+    match read_tlv(s, 0usize) {
+        None => None,
+        Some((_t0, a0, b0)) => {
+            let at: &[u8] = inner(s, a0, b0);
+            match read_tlv(at, 0usize) {
+                None => None,
+                Some((_t1, a1, b1)) => {
+                    let ac: &[u8] = inner(at, a1, b1);
+                    match read_tlv(ac, 0usize) {
+                        None => None,
+                        Some((_t2, _a2, b2)) => {
+                            let st: &[u8] = rest(ac, b2);
+                            match read_tlv(st, 0usize) {
+                                None => None,
+                                Some((_t3, a3, b3)) => {
+                                    let xs: &[u8] = inner(st, a3, b3);
+                                    match read_tlv(xs, 0usize) {
+                                        None => None,
+                                        Some((_t4, a4, b4)) => {
+                                            let ex: &[u8] = inner(xs, a4, b4);
+                                            match read_tlv(ex, 0usize) {
+                                                None => None,
+                                                Some((_t5, a5, b5)) => ext_of(inner(ex, a5, b5)),
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The twin's `spki_key_of`: the key in a SubjectPublicKeyInfo's contents.
+fn spki_key_of(sc: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ twin.spki_key_of sc.now }
+{
+    match read_tlv(sc, 0usize) {
+        None => None,
+        Some((_t0, _a0, b0)) => {
+            let r: &[u8] = rest(sc, b0);
+            match read_tlv(r, 0usize) {
+                None => None,
+                Some((_t1, a1, b1)) => {
+                    if a1 == b1 {
+                        None
+                    } else {
+                        Some(copy(inner(r, a1 + 1usize, b1)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The twin's `fields_of`: the candidate key, criticality and name of a CRI.
+fn fields_of(c: &[u8]) -> Option<(Vec<u8>, bool, Vec<u8>)>
+    ensures { result ≡ twin.fields_of c.now }
+    ensures size { (x : List ℕ × Bool × List ℕ) → result ≡ Some x → length x.2 ≤ length c.now }
+{
+    match read_tlv(c, 0usize) {
+        None => None,
+        Some((_t0, a0, b0)) => {
+            let o: &[u8] = inner(c, a0, b0);
+            match read_tlv(o, 0usize) {
+                None => None,
+                Some((_t1, _a1, b1)) => {
+                    let r1: &[u8] = rest(o, b1);
+                    match read_tlv(r1, 0usize) {
+                        None => None,
+                        Some((_t2, _a2, b2)) => {
+                            let r2: &[u8] = rest(r1, b2);
+                            match read_tlv(r2, 0usize) {
+                                None => None,
+                                Some((_t3, a3, b3)) => {
+                                    match spki_key_of(inner(r2, a3, b3)) {
+                                        None => None,
+                                        Some(k) => {
+                                            match attrs_of(rest(r2, b3)) {
+                                                None => None,
+                                                Some((crit, n)) => Some((k, crit, n)),
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The requested subjectAltName Extension: the twin's `encode_ext (san_req crit dns)`.
+fn encode_san(crit: bool, dns: &[u8]) -> Vec<u8>
+    requires { length dns.now < 8192 }
+    ensures value { result ≡ x509.encode_ext (twin.san_req crit dns.now) }
+    ensures size { length result ≤ length dns.now + 24 }
+{
+    let mut gn: Vec<u8> = Vec::new();
+    push_tlv(&mut gn, 130u8, dns);
+    let mut gns: Vec<u8> = Vec::new();
+    push_tlv(&mut gns, 48u8, &gn);
+    let oid_san: [u8; 3] = [85u8, 29u8, 17u8];
+    let mut ec: Vec<u8> = Vec::new();
+    push_tlv(&mut ec, 6u8, &oid_san);
+    if crit {
+        ec.push(1u8);
+        ec.push(1u8);
+        ec.push(255u8);
+    }
+    push_tlv(&mut ec, 4u8, &gns);
+    let mut ext: Vec<u8> = Vec::new();
+    push_tlv(&mut ext, 48u8, &ec);
+    ext
+}
+
+/// The [0] attributes of the CRI around the Extension `ext`.
+fn encode_attrs(ext: &[u8]) -> Vec<u8>
+    requires { length ext.now < 8300 }
+    ensures value { result ≡ asn.tlv 160 (asn.seq (asn.tlv 6 twin.OID_EXT_REQ ++ asn.set (asn.seq ext.now))) }
+    ensures size { length result ≤ length ext.now + 30 }
+{
+    let mut exts: Vec<u8> = Vec::new();
+    push_tlv(&mut exts, 48u8, ext);
+    let oid_req: [u8; 9] = [42u8, 134u8, 72u8, 134u8, 247u8, 13u8, 1u8, 9u8, 14u8];
+    let mut ac: Vec<u8> = Vec::new();
+    push_tlv(&mut ac, 6u8, &oid_req);
+    push_tlv(&mut ac, 49u8, &exts);
+    let mut attr: Vec<u8> = Vec::new();
+    push_tlv(&mut attr, 48u8, &ac);
+    let mut out: Vec<u8> = Vec::new();
+    push_tlv(&mut out, 160u8, &attr);
+    out
+}
+
+/// The SubjectPublicKeyInfo of the ML-DSA-65 key `key`.
+fn encode_spki(key: &[u8]) -> Vec<u8>
+    requires { length key.now ≡ 1952 }
+    ensures value { result ≡ x509.spki 65 key.now }
+    ensures size { length result ≤ 1980 }
+{
+    let mut bits: Vec<u8> = Vec::new();
+    bits.push(0u8);
+    bits.extend_from_slice(key);
+    let alg: [u8; 13] = [48u8, 11u8, 6u8, 9u8, 96u8, 134u8, 72u8, 1u8, 101u8, 3u8, 4u8, 3u8, 18u8];
+    let mut sc: Vec<u8> = Vec::new();
+    sc.extend_from_slice(&alg);
+    push_tlv(&mut sc, 3u8, &bits);
+    let mut out: Vec<u8> = Vec::new();
+    push_tlv(&mut out, 48u8, &sc);
+    out
+}
+
+/// The twin's `encode_cri`: the CertificationRequestInfo of `key`, the criticality and `dns`.
+fn encode_cri(key: &[u8], crit: bool, dns: &[u8]) -> Vec<u8>
+    requires { length key.now ≡ 1952 }
+    requires { length dns.now < 8192 }
+    ensures { result ≡ twin.encode_cri key.now crit dns.now }
+{
+    let ext: Vec<u8> = encode_san(crit, dns);
+    let attrs: Vec<u8> = encode_attrs(&ext);
+    let sp: Vec<u8> = encode_spki(key);
+    let mut body: Vec<u8> = Vec::new();
+    body.push(2u8);
+    body.push(1u8);
+    body.push(0u8);
+    body.push(48u8);
+    body.push(0u8);
+    body.extend_from_slice(&sp);
+    body.extend_from_slice(&attrs);
+    let mut out: Vec<u8> = Vec::new();
+    push_tlv(&mut out, 48u8, &body);
+    out
+}
+
+/// Whether two octet strings are equal.
+fn same_bytes(a: &[u8], b: &[u8]) -> bool
+    ensures { result ≡ x509.same a.now b.now }
+{
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i: usize = 0usize;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1usize;
+    }
+    true
+}
+
+/// The twin's `decode_cri`.
+fn decode_cri(c: &[u8]) -> Option<(Vec<u8>, bool, Vec<u8>)>
+    requires { length c.now < 8192 }
+    ensures { result ≡ twin.decode_cri c.now }
+{
+    match fields_of(c) {
+        None => None,
+        Some((k, crit, n)) => {
+            if k.len() != 1952usize {
+                return None;
+            }
+            let e: Vec<u8> = encode_cri(&k, crit, &n);
+            if same_bytes(&e, c) {
+                Some((k, crit, n))
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// Whether `k` equals some element of `ps`, octet for octet.
+fn any_same(k: &[u8], ps: &[Vec<u8>]) -> bool
+    ensures { result ≡ specs.any_same k.now ps.now }
+{
+    for p in ps {
+        if same_bytes(k, p) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Why a CSR is refused before its signature is checked (docs/PLAN.md §5.2).
+#[derive(Drop)]
+pub enum CsrError {
+    /// Not the DER CertificationRequest envelope (`envelope der ≡ None`).
+    Malformed,
+    /// The envelope, but not the profile: another algorithm, another CRI, or a name that is
+    /// not canonical as received.
+    UnsupportedProfile,
+    /// The profile, but the name is not the order's.
+    NameMismatch,
+    /// All of that, but the key is one of the prohibited keys.
+    KeyProhibited,
+}
+
+/// The structural check of a CSR against an order's one name and the prohibited keys: the
+/// first refusal that applies, or `(cri_start, cri_end, key_start)`, where `der[cri_start..
+/// cri_end]` is the CRI (the signed span) and the 1,952-octet key starts at `key_start`.
+pub fn check_csr(der: &[u8], order_name: &[u8], prohibited: &[Vec<u8>]) -> Result<(usize, usize, usize), CsrError>
+    ensures { result ≡ specs.check der.now order_name.now prohibited.now }
+{
+    match pki_span::split(der) {
+        None => Err(CsrError::Malformed),
+        Some((a, b, alg, _c)) => {
+            if alg != 65u8 {
+                return Err(CsrError::UnsupportedProfile);
+            }
+            match decode_cri(inner(der, a, b)) {
+                None => Err(CsrError::UnsupportedProfile),
+                Some((key, _crit, dns)) => {
+                    if !pki_dns::canonical(&dns) {
+                        return Err(CsrError::UnsupportedProfile);
+                    }
+                    if !same_bytes(&dns, order_name) {
+                        return Err(CsrError::NameMismatch);
+                    }
+                    if any_same(&key, prohibited) {
+                        return Err(CsrError::KeyProhibited);
+                    }
+                    Ok((a, b, a + 31usize))
+                }
+            }
+        }
+    }
+}

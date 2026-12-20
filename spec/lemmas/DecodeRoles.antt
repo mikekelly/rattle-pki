@@ -1,0 +1,328 @@
+-- WfTbs of the profile's role models (docs/PLAN.md §4.3): every root, intermediate and leaf
+-- that the issuer prepares is well formed, so the model theorem covers it.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from native.List use length-append
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_der.specs.Der use bits0, be_octets, high_first, int_pos, len_octets, read_tag, seq, set, small_tag, tlv
+from Rattle.pki_der.specs.Lemmas.Tlv use length-tlv
+from Rattle.pki_spec.specs.X509 use
+    BC_LEAF, EKU_SERVER, INT_CN_PREFIX, KU_CA, KU_LEAF, ROOT_CN_PREFIX, aki_ext, bc_ca, int_model, int_name,
+    root_model, root_name, san_ext, ski, ski_ext, DER_CAP, Ext, IssuerInfo, NAME_EMPTY, OID_CN, Tbs, leaf_model, V3, alg_id, encode_ext, encode_exts, encode_tbs, name_cn, same, spki, validity
+from Rattle.pki_spec.specs.Decode use
+    aki_ok, alg_ok, cn_of, exts_ok, key_ok, some_exts, wf_tbs, name_ok, printable, read_all, san_ok, seq_body, serial_ok, ski_ok, tlvs
+from Rattle.pki_spec.specs.Lemmas.Decode use same-itself, same-true
+from Rattle.pki_spec.specs.Lemmas.DecodeModel use length-tlv-le, read_tag-tlv, read_tag-tlv-nil, utc-length
+from Rattle.pki_time.specs.Time use T2050, utc
+
+-- ── Serials ─────────────────────────────────────────────────────────────────────────────────
+
+pub be-zero : (f : ℕ) → be_octets f 0 ≡ []
+be-zero zero = refl
+be-zero (suc f) = refl
+
+-- The minimal big-endian octets of 1 ≤ n < 256^f begin with a non-zero octet.
+pub be-shape : (f n : ℕ) → 1 ≤ n → n < 256 ^ f
+    → (x : ℕ) × (r : List ℕ) × (be_octets f n ≡ x ∷ r) × (1 ≤ x) × (x < 256) × (length r < f)
+be-shape zero n lo hi = absurd (omega)
+be-shape (suc f) n lo hi =
+    let cases : (n / 256 ≡ 0) ⊎ (1 ≤ n / 256) = omega in
+    elim cases [
+      inl z ↦
+        let e : be_octets (suc f) n ≡ [ n % 256 ] =
+            grind (be-zero f, z) in
+        (n % 256, [], e, omega, omega, omega)
+    | inr p ↦
+        let ih = be-shape f (n / 256) p (omega) in
+        let e : be_octets (suc f) n ≡ ih.0 ∷ (ih.1 ++ [ n % 256 ]) = grind (ih.2) in
+        (ih.0, ih.1 ++ [ n % 256 ], e, ih.3, ih.4, grind (length-append ih.1 [ n % 256 ], ih.5))
+    ]
+
+serial-of : (x : ℕ) (r : List ℕ) → 1 ≤ x → x < 256 → length r < 8
+    → serial_ok (cond (leb 128 x) (0 ∷ x ∷ r) (x ∷ r)) ≡ true
+serial-of x [] lo hi lr = grind
+serial-of x (y ∷ r) lo hi lr = grind
+
+-- The serial of every role model is a valid INTEGER of the profile.
+pub int_pos-ok : (n : ℕ) → 1 ≤ n → n < 2 ^ 63 → serial_ok (int_pos n) ≡ true
+int_pos-ok n lo hi =
+    let s = be-shape 8 n lo (omega) in
+    let e : int_pos n ≡ cond (leb 128 s.0) (0 ∷ s.0 ∷ s.1) (s.0 ∷ s.1) = rw (s.2) refl in
+    ap serial_ok e ∙ serial-of s.0 s.1 s.3 s.4 (omega (s.5))
+
+-- ── Names ───────────────────────────────────────────────────────────────────────────────────
+
+and-assoc : (a b c : Bool) → (a && (b && c)) ≡ ((a && b) && c)
+and-assoc true b c = refl
+and-assoc false b c = refl
+
+pub printable-append : (a b : List ℕ) → printable (a ++ b) ≡ (printable a && printable b)
+printable-append [] b = refl
+printable-append (x ∷ xs) b =
+    rw (printable-append xs b) (and-assoc (leb 32 x && leb x 126) (printable xs) (printable b))
+
+pub cn_of-name_cn : (c : List ℕ) → length c ≤ 64 → cn_of (name_cn c) ≡ c
+cn_of-name_cn c lc =
+    let i : List ℕ = tlv 6 OID_CN ++ tlv 12 c in
+    let a1 = length-tlv-le 12 c (omega) in
+    let a2 : length i ≤ 100 = grind (length-append (tlv 6 OID_CN) (tlv 12 c)) in
+    let a3 = length-tlv-le 48 i (omega) in
+    let a4 = length-tlv-le 49 (seq i) (omega) in
+    rw (read_tag-tlv-nil 48 (set (seq i)) refl (omega), read_tag-tlv-nil 49 (seq i) refl (omega),
+        read_tag-tlv-nil 48 i refl (omega), read_tag-tlv 6 OID_CN (tlv 12 c) refl (omega),
+        read_tag-tlv-nil 12 c refl (omega)) refl
+
+or-true : (a : Bool) → (a || true) ≡ true
+or-true true = refl
+or-true false = refl
+
+pub name_cn-ok : (c : List ℕ) → 1 ≤ length c → length c ≤ 64 → printable c ≡ true
+    → name_ok (name_cn c) ≡ true
+name_cn-ok c lo hi p =
+    let e = cn_of-name_cn c hi in
+    let l1 : leb 1 (length c) ≡ true = grind in
+    let l2 : leb (length c) 64 ≡ true = grind in
+    let k : (same (name_cn c) (name_cn c) && leb 1 (length c) && leb (length c) 64 && printable c) ≡ true =
+        rw (same-itself (name_cn c), l1, l2, p) refl in
+    rw (e, k) (or-true (same (name_cn c) NAME_EMPTY))
+
+pub name_empty-ok : name_ok NAME_EMPTY ≡ true
+name_empty-ok = refl
+
+-- ── Extension values ────────────────────────────────────────────────────────────────────────
+
+pub ski-ok : (id : List ℕ) → length id ≡ 20 → ski_ok (tlv 4 id) ≡ true
+ski-ok id e =
+    let ev : tlv 4 id ≡ 4 ∷ 20 ∷ id = rw (e) refl in
+    let x : ski_ok (4 ∷ 20 ∷ id) ≡ true = rw (e) (same-itself id) in
+    ap ski_ok ev ∙ x
+
+pub aki-ok : (id : List ℕ) → length id ≡ 20 → aki_ok (seq (tlv 128 id)) ≡ true
+aki-ok id e =
+    let ev : seq (tlv 128 id) ≡ 48 ∷ 22 ∷ 128 ∷ 20 ∷ id = rw (e, e) refl in
+    let x : aki_ok (48 ∷ 22 ∷ 128 ∷ 20 ∷ id) ≡ true = rw (e, e) (same-itself id) in
+    ap aki_ok ev ∙ x
+
+read_all-one : (t f : ℕ) (d : List ℕ) → small_tag t ≡ true → length d < 65536 → 2 ≤ f
+    → read_all t f (tlv t d) ≡ Some [ d ]
+read_all-one t zero d st ld h = absurd (omega)
+read_all-one t (suc zero) d st ld h = absurd (omega)
+read_all-one t (suc (suc g)) d st ld h = rw (read_tag-tlv-nil t d st ld) refl
+
+pub san-ok : (d : List ℕ) → 1 ≤ length d → length d ≤ 253 → printable d ≡ true
+    → san_ok (seq (tlv 130 d)) ≡ true
+san-ok d lo hi p =
+    let v : List ℕ = seq (tlv 130 d) in
+    let a1 = length-tlv-le 130 d (omega) in
+    let sb : seq_body v ≡ tlv 130 d = rw (read_tag-tlv-nil 48 (tlv 130 d) refl (omega)) refl in
+    let lv : 2 ≤ length v = grind (length-tlv 48 (tlv 130 d)) in
+    let ra : read_all 130 (length v) (tlv 130 d) ≡ Some [ d ] = read_all-one 130 (length v) d refl (omega) lv in
+    let q : seq (tlvs 130 [ d ]) ≡ v = ap seq (append-nil (tlv 130 d)) in
+    let sv : same v (seq (tlvs 130 [ d ])) ≡ true = ap (same v) q ∙ same-itself v in
+    let l1 : leb 1 (length d) ≡ true = grind in
+    let l2 : leb (length d) 253 ≡ true = grind in
+    rw (sb, ra, sv, l1, l2, p) refl
+
+-- ── Lengths ─────────────────────────────────────────────────────────────────────────────────
+
+pub len_octets-le : (n : ℕ) → length (len_octets n) ≤ 3
+len_octets-le n = grind
+
+pub tlv-le : (t : ℕ) (c : List ℕ) → length (tlv t c) ≤ length c + 4
+tlv-le t c = grind (length-tlv t c, len_octets-le (length c))
+
+pub alg_id-le : (a : ℕ) → length (alg_id a) ≤ 13
+alg_id-le a = grind
+
+pub ext-le : (e : Ext) → length (encode_ext e) ≤ length e.oid + length e.value + 15
+ext-le e =
+    let x : List ℕ = tlv 6 e.oid ++ cond e.critical [ 1, 1, 255 ] [] in
+    let c : length {A = ℕ} (cond e.critical [ 1, 1, 255 ] []) ≤ 3 = grind in
+    grind (tlv-le 48 (x ++ tlv 4 e.value), length-append x (tlv 4 e.value), tlv-le 6 e.oid,
+      length-append (tlv 6 e.oid) (cond e.critical [ 1, 1, 255 ] []), tlv-le 4 e.value)
+
+-- The whole TBS is its variable fields and at most 120 octets more.
+pub encode_tbs-le : (m : Tbs)
+    → length (encode_tbs m)
+      ≤ length m.serial + length m.issuer + length m.subject + length m.key
+        + length (encode_exts m.exts) + 120
+encode_tbs-le m =
+    let E : List ℕ = encode_exts m.exts in
+    let V : List ℕ = tlv 23 (utc m.not_before) ++ tlv 23 (utc m.not_after) in
+    let K : List ℕ = alg_id m.key_alg ++ bits0 m.key in
+    let T3 : List ℕ = tlv 163 (seq E) in
+    let H2 : List ℕ = alg_id m.sig_alg ++ m.issuer in
+    let H1 : List ℕ = tlv 2 m.serial ++ H2 in
+    let H : List ℕ = V3 ++ H1 in
+    let T2 : List ℕ = spki m.key_alg m.key ++ T3 in
+    let T1 : List ℕ = m.subject ++ T2 in
+    let T : List ℕ = validity m.not_before m.not_after ++ T1 in
+    let a1 = length-append H T in
+    let a2 = length-append V3 H1 in
+    let a3 = length-append (tlv 2 m.serial) H2 in
+    let a4 = length-append (alg_id m.sig_alg) m.issuer in
+    let a5 = length-append (validity m.not_before m.not_after) T1 in
+    let a6 = length-append m.subject T2 in
+    let a7 = length-append (spki m.key_alg m.key) T3 in
+    let a8 = length-append (tlv 23 (utc m.not_before)) (tlv 23 (utc m.not_after)) in
+    let a9 = length-append (alg_id m.key_alg) (bits0 m.key) in
+    let b1 = tlv-le 48 (H ++ T) in
+    let b2 = tlv-le 2 m.serial in
+    let b3 = tlv-le 48 V in
+    let b4 = tlv-le 23 (utc m.not_before) in
+    let b5 = tlv-le 23 (utc m.not_after) in
+    let b6 = tlv-le 48 K in
+    let b7 = tlv-le 3 (0 ∷ m.key) in
+    let b8 = tlv-le 163 (seq E) in
+    let b9 = tlv-le 48 E in
+    let c1 = alg_id-le m.sig_alg in
+    let c2 = alg_id-le m.key_alg in
+    let u1 = utc-length m.not_before in
+    let u2 = utc-length m.not_after in
+    omega
+
+pub name_cn-le : (c : List ℕ) → length (name_cn c) ≤ length c + 24
+name_cn-le c =
+    grind (tlv-le 48 (set (seq (tlv 6 OID_CN ++ tlv 12 c))), tlv-le 49 (seq (tlv 6 OID_CN ++ tlv 12 c)),
+      tlv-le 48 (tlv 6 OID_CN ++ tlv 12 c), length-append (tlv 6 OID_CN) (tlv 12 c), tlv-le 12 c)
+
+pub name-length : (n : List ℕ) → name_ok n ≡ true → length n ≤ 88
+name-length n h = go (same n NAME_EMPTY) refl
+  where
+    go : (x : Bool) → same n NAME_EMPTY ≡ x → length n ≤ 88
+    go true e = grind (ap length (same-true n NAME_EMPTY e))
+    go false e =
+        let s : same n (name_cn (cn_of n)) ≡ true = grind in
+        let l : leb (length (cn_of n)) 64 ≡ true = grind in
+        grind (ap length (same-true n (name_cn (cn_of n)) s), name_cn-le (cn_of n))
+
+pub exts-cons-le : (e : Ext) (es : List Ext)
+    → length (encode_exts (e ∷ es)) ≤ length e.oid + length e.value + 15 + length (encode_exts es)
+exts-cons-le e es = omega (length-append (encode_ext e) (encode_exts es), ext-le e)
+
+pub int_pos-le : (n : ℕ) → 1 ≤ n → n < 2 ^ 63 → length (int_pos n) ≤ 9
+int_pos-le n lo hi =
+    let s = be-shape 8 n lo (omega) in
+    let e : int_pos n ≡ cond (leb 128 s.0) (0 ∷ s.0 ∷ s.1) (s.0 ∷ s.1) = rw (s.2) refl in
+    let c : length (cond (leb 128 s.0) (0 ∷ s.0 ∷ s.1) (s.0 ∷ s.1)) ≤ 9 = grind (s.5) in
+    subst (λ l. length l ≤ 9) (sym e) c
+
+leaf-exts-le : (dns id : List ℕ) → length id ≡ 20
+    → length (encode_exts (BC_LEAF ∷ (KU_LEAF ∷ (EKU_SERVER ∷ (san_ext dns ∷ (aki_ext id ∷ []))))))
+      ≤ length dns + 400
+leaf-exts-le dns id ki =
+    let a = exts-cons-le BC_LEAF (KU_LEAF ∷ (EKU_SERVER ∷ (san_ext dns ∷ (aki_ext id ∷ [])))) in
+    let b = exts-cons-le KU_LEAF (EKU_SERVER ∷ (san_ext dns ∷ (aki_ext id ∷ []))) in
+    let c = exts-cons-le EKU_SERVER (san_ext dns ∷ (aki_ext id ∷ [])) in
+    let d = exts-cons-le (san_ext dns) (aki_ext id ∷ []) in
+    let e = exts-cons-le (aki_ext id) [] in
+    let f = tlv-le 48 (tlv 130 dns) in
+    let g = tlv-le 130 dns in
+    let h = tlv-le 48 (tlv 128 id) in
+    let i = tlv-le 128 id in
+    omega
+
+chain-intro : (a b c d e f g h i j : Bool) → a ≡ true → b ≡ true → c ≡ true → d ≡ true → e ≡ true
+    → f ≡ true → g ≡ true → h ≡ true → i ≡ true → j ≡ true
+    → (a && b && c && d && e && f && g && h && i && j) ≡ true
+chain-intro a b c d e f g h i j pa pb pc pd pe pf pg ph pi pj =
+    rw (pa, pb, pc, pd, pe, pf, pg, ph, pi, pj) refl
+
+lt-ltb : (x y : ℕ) → x < y → ltb x y ≡ true
+lt-ltb x y h = grind
+
+le-leb : (x y : ℕ) → x ≤ y → leb x y ≡ true
+le-leb x y h = grind
+
+-- ── The role models ─────────────────────────────────────────────────────────────────────────
+
+-- A leaf (ACME or bootstrap): its issuer's Name is of the profile and its key identifier 20
+-- octets, the serial in [1, 2^63), both times before 2050, an ML-DSA-65 key, and a dNSName of
+-- 1–253 printable octets (every canonical DNS name is one).
+pub leaf_model-wf : (issuer : IssuerInfo) (serial nb na : ℕ) (key dns : List ℕ)
+    → 1 ≤ serial → serial < 2 ^ 63 → name_ok issuer.name ≡ true → length issuer.key_id ≡ 20
+    → nb < T2050 → na < T2050 → length key ≡ 1952
+    → 1 ≤ length dns → length dns ≤ 253 → printable dns ≡ true
+    → wf_tbs (leaf_model issuer serial nb na key dns) ≡ true
+leaf_model-wf issuer serial nb na key dns s0 s1 nm ki tnb tna lk d0 d1 dp =
+    let m : Tbs = leaf_model issuer serial nb na key dns in
+    let x : exts_ok m.exts ≡ true = grind (san-ok dns d0 d1 dp, aki-ok issuer.key_id ki) in
+    let ib : serial_ok (int_pos serial) ≡ true = int_pos-ok serial s0 s1 in
+    let le : length (encode_tbs m) ≤ DER_CAP =
+        let ex : length (encode_exts m.exts) ≤ length dns + 400 =
+            leaf-exts-le dns issuer.key_id ki in
+        omega (encode_tbs-le m, name-length issuer.name nm, int_pos-le serial s0 s1, ex) in
+    chain-intro (serial_ok m.serial) (alg_ok m.sig_alg) (name_ok m.issuer) (ltb m.not_before T2050)
+      (ltb m.not_after T2050) (name_ok m.subject) (key_ok m.key_alg m.key) (some_exts m.exts)
+      (exts_ok m.exts) (leb (length (encode_tbs m)) DER_CAP)
+      ib refl nm (lt-ltb nb T2050 tnb) (lt-ltb na T2050 tna) refl (grind) refl x
+      (le-leb (length (encode_tbs m)) DER_CAP le)
+
+ca-exts-le : (k id : List ℕ) → length k ≡ 20 → length id ≡ 20 → (n : ℕ) → n < 128
+    → (length (encode_exts (bc_ca n ∷ (KU_CA ∷ (ski_ext k ∷ [])))) ≤ 200)
+      × (length (encode_exts (bc_ca n ∷ (KU_CA ∷ (ski_ext k ∷ (aki_ext id ∷ []))))) ≤ 200)
+ca-exts-le k id lk li n ln =
+    let a = exts-cons-le (bc_ca n) (KU_CA ∷ (ski_ext k ∷ [])) in
+    let b = exts-cons-le KU_CA (ski_ext k ∷ []) in
+    let c = exts-cons-le (ski_ext k) [] in
+    let a' = exts-cons-le (bc_ca n) (KU_CA ∷ (ski_ext k ∷ (aki_ext id ∷ []))) in
+    let b' = exts-cons-le KU_CA (ski_ext k ∷ (aki_ext id ∷ [])) in
+    let c' = exts-cons-le (ski_ext k) (aki_ext id ∷ []) in
+    let d' = exts-cons-le (aki_ext id) [] in
+    let f = tlv-le 4 k in
+    let h = tlv-le 48 (tlv 128 id) in
+    let i = tlv-le 128 id in
+    let j : length (encode_exts []) ≡ 0 = refl in
+    (omega, omega)
+
+-- The CN "<prefix><run>" of a run-id of 16 printable octets is a Name of the profile.
+run-name-ok : (p run : List ℕ) → printable p ≡ true → 1 ≤ length p → length p ≤ 48
+    → length run ≡ 16 → printable run ≡ true → name_ok (name_cn (p ++ run)) ≡ true
+run-name-ok p run pp p0 p1 lr pr =
+    name_cn-ok (p ++ run) (omega (length-append p run)) (omega (length-append p run))
+      (printable-append p run ∙ rw (pp, pr) refl)
+
+-- The root: self-issued, serial in [1, 2^63), valid [t0 − 60, t0 + 86400] before 2050, an
+-- ML-DSA-87 key whose identifier is 20 octets, a run-id of 16 printable octets.
+pub root_model-wf : (run : List ℕ) (serial t0 : ℕ) (key : List ℕ)
+    → 1 ≤ serial → serial < 2 ^ 63 → t0 + 86400 < T2050 → length key ≡ 2592
+    → length (ski key) ≡ 20 → length run ≡ 16 → printable run ≡ true
+    → wf_tbs (root_model run serial t0 key) ≡ true
+root_model-wf run serial t0 key s0 s1 t lk ls lr pr =
+    let m : Tbs = root_model run serial t0 key in
+    let nm : name_ok (root_name run) ≡ true = run-name-ok ROOT_CN_PREFIX run refl (omega) (omega) lr pr in
+    let x : exts_ok m.exts ≡ true = grind (ski-ok (ski key) ls) in
+    let ex = ca-exts-le (ski key) (ski key) ls ls 1 (omega) in
+    let le : length (encode_tbs m) ≤ DER_CAP =
+        omega (encode_tbs-le m, name-length (root_name run) nm, int_pos-le serial s0 s1, ex.0) in
+    chain-intro (serial_ok m.serial) (alg_ok m.sig_alg) (name_ok m.issuer) (ltb m.not_before T2050)
+      (ltb m.not_after T2050) (name_ok m.subject) (key_ok m.key_alg m.key) (some_exts m.exts)
+      (exts_ok m.exts) (leb (length (encode_tbs m)) DER_CAP)
+      (int_pos-ok serial s0 s1) refl nm (lt-ltb (t0 - 60) T2050 (omega)) (lt-ltb (t0 + 86400) T2050 t)
+      nm (grind) refl x (le-leb (length (encode_tbs m)) DER_CAP le)
+
+-- The intermediate: issued by a root whose Name is of the profile, whose key identifier is 20
+-- octets and whose validity ends before 2050; issued at now < 2050.
+pub int_model-wf : (root : IssuerInfo) (run : List ℕ) (serial now : ℕ) (key : List ℕ)
+    → 1 ≤ serial → serial < 2 ^ 63 → name_ok root.name ≡ true → length root.key_id ≡ 20
+    → now < T2050 → root.not_before < T2050 → root.not_after < T2050 → length key ≡ 2592
+    → length (ski key) ≡ 20 → length run ≡ 16 → printable run ≡ true
+    → wf_tbs (int_model root run serial now key) ≡ true
+int_model-wf root run serial now key s0 s1 rn ri tn tb ta lk ls lr pr =
+    let m : Tbs = int_model root run serial now key in
+    let nm : name_ok (int_name run) ≡ true = run-name-ok INT_CN_PREFIX run refl (omega) (omega) lr pr in
+    let x : exts_ok m.exts ≡ true = grind (ski-ok (ski key) ls, aki-ok root.key_id ri) in
+    let ex = ca-exts-le (ski key) root.key_id ls ri 0 (omega) in
+    let le : length (encode_tbs m) ≤ DER_CAP =
+        omega (encode_tbs-le m, name-length root.name rn, name-length (int_name run) nm,
+          int_pos-le serial s0 s1, ex.1) in
+    chain-intro (serial_ok m.serial) (alg_ok m.sig_alg) (name_ok m.issuer) (ltb m.not_before T2050)
+      (ltb m.not_after T2050) (name_ok m.subject) (key_ok m.key_alg m.key) (some_exts m.exts)
+      (exts_ok m.exts) (leb (length (encode_tbs m)) DER_CAP)
+      (int_pos-ok serial s0 s1) refl rn (lt-ltb m.not_before T2050 (grind)) (lt-ltb m.not_after T2050 (grind))
+      nm (grind) refl x (le-leb (length (encode_tbs m)) DER_CAP le)
