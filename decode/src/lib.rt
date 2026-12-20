@@ -280,3 +280,320 @@ fn read_fields(c0: &[u8]) -> Option<TbsOut>
         Some((_v, r1)) => fields2(&r1),
     }
 }
+
+// ── Well-formedness (`d.wf_tbs` without its last test, the length of the re-encoding) ──────
+
+/// `d.printable s`.
+fn printable(s: &[u8]) -> bool
+    ensures { result ≡ d.printable s.now }
+{
+    if s.len() == 0 {
+        return true;
+    }
+    32 <= s[0] && s[0] <= 126 && printable(&s[1..])
+}
+
+/// `d.serial_ok s`.
+fn serial_ok(s: &[u8]) -> bool
+    ensures { result ≡ d.serial_ok s.now }
+{
+    if s.len() == 0 {
+        false
+    } else if s.len() == 1 {
+        1 <= s[0] && s[0] < 128
+    } else {
+        s.len() - 2 <= 18 && s[0] < 128 && !(s[0] == 0 && s[1] < 128)
+    }
+}
+
+/// `d.alg_ok a`.
+fn alg_ok(a: u64) -> bool
+    ensures { result ≡ d.alg_ok a }
+{
+    a == 65 || a == 87
+}
+
+/// `d.key_ok a k`.
+fn key_ok(a: u64, k: &[u8]) -> bool
+    ensures { result ≡ d.key_ok a k.now }
+{
+    (a == 65 && k.len() == 1952) || (a == 87 && k.len() == 2592)
+}
+
+/// `d.oid_body_ok start s`.
+fn oid_body_ok(start: bool, s: &[u8]) -> bool
+    ensures { result ≡ d.oid_body_ok start s.now }
+{
+    if s.len() == 0 {
+        return start;
+    }
+    !(start && s[0] == 128) && oid_body_ok(s[0] < 128, &s[1..])
+}
+
+/// `d.oid_ok o`.
+fn oid_ok(o: &[u8]) -> bool
+    ensures { result ≡ d.oid_ok o.now }
+{
+    o.len() != 0 && oid_body_ok(true, o)
+}
+
+/// `d.all_oids_ok os`.
+fn all_oids_ok(os: &[Vec<u8>]) -> bool
+    ensures { result ≡ d.all_oids_ok os.now }
+{
+    if os.len() == 0 {
+        return true;
+    }
+    oid_ok(&os[0]) && all_oids_ok(&os[1..])
+}
+
+/// `d.all_dns_ok ds`.
+fn all_dns_ok(ds: &[Vec<u8>]) -> bool
+    ensures { result ≡ d.all_dns_ok ds.now }
+{
+    if ds.len() == 0 {
+        return true;
+    }
+    1 <= ds[0].len() && ds[0].len() <= 253 && printable(&ds[0]) && all_dns_ok(&ds[1..])
+}
+
+// ── Writing into octets of any size: what the twin writes, in a `Vec<u64>` so that lengths of
+// 65,536 or more need no refusal (they never equal an input octet string). ─────────────────
+
+/// Appends `der.len_octets n`.
+fn push_len(out: &mut Vec<u64>, n: u64)
+    ensures { out.new ≡ out.old ++ der.len_octets n }
+{
+    if n < 128 {
+        out.push(n);
+    } else if n < 256 {
+        out.push(129);
+        out.push(n);
+    } else {
+        out.push(130);
+        out.push(n / 256);
+        out.push(n % 256);
+    }
+}
+
+/// Appends the octets `s`.
+fn push_octets(out: &mut Vec<u64>, s: &[u8])
+    ensures { out.new ≡ out.old ++ s.now }
+{
+    for &c in s {
+        out.push(c as u64);
+    }
+}
+
+/// Appends the values `s`.
+fn push_all(out: &mut Vec<u64>, s: &[u64])
+    ensures { out.new ≡ out.old ++ s.now }
+{
+    for &c in s {
+        out.push(c);
+    }
+}
+
+/// `der.tlv t c` of octets `c`.
+fn tlv8(t: u64, c: &[u8]) -> Vec<u64>
+    ensures { result ≡ der.tlv t c.now }
+{
+    let mut v = Vec::new();
+    v.push(t);
+    push_len(&mut v, c.len() as u64);
+    push_octets(&mut v, c);
+    v
+}
+
+/// `der.tlv t c`.
+fn tlv64(t: u64, c: &[u64]) -> Vec<u64>
+    ensures { result ≡ der.tlv t c.now }
+{
+    let mut v = Vec::new();
+    v.push(t);
+    push_len(&mut v, c.len() as u64);
+    push_all(&mut v, c);
+    v
+}
+
+/// `x.same a b`, of octets and values.
+fn same_wide(a: &[u8], b: &[u64]) -> bool
+    ensures { result ≡ x.same a.now b.now }
+{
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] as u64 != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// `x.name_cn c`.
+fn name_cn(c: &[u8]) -> Vec<u64>
+    ensures { result ≡ x.name_cn c.now }
+{
+    let mut i = tlv8(6, &[85, 4, 3]);
+    let mut cn = tlv8(12, c);
+    i.append(&mut cn);
+    tlv64(48, &tlv64(49, &tlv64(48, &i)))
+}
+
+/// `d.cn_of n`.
+fn cn_of(n: &[u8]) -> Vec<u8>
+    ensures { result ≡ d.cn_of n.now }
+{
+    match read_tag(48, n) {
+        None => Vec::new(),
+        Some((a, _r1)) => match read_tag(49, &a) {
+            None => Vec::new(),
+            Some((b, _r2)) => match read_tag(48, &b) {
+                None => Vec::new(),
+                Some((c, _r3)) => match read_tag(6, &c) {
+                    None => Vec::new(),
+                    Some((_o, r4)) => match read_tag(12, &r4) {
+                        None => Vec::new(),
+                        Some((cn, _r5)) => cn,
+                    },
+                },
+            },
+        },
+    }
+}
+
+/// `d.name_ok n`.
+fn name_ok(n: &[u8]) -> bool
+    ensures { result ≡ d.name_ok n.now }
+{
+    if same(n, &[48, 0]) {
+        return true;
+    }
+    let c = cn_of(n);
+    same_wide(n, &name_cn(&c)) && 1 <= c.len() && c.len() <= 64 && printable(&c)
+}
+
+/// `d.seq_body v`.
+fn seq_body(v: &[u8]) -> Vec<u8>
+    ensures { result ≡ d.seq_body v.now }
+{
+    match read_tag(48, v) {
+        None => Vec::new(),
+        Some((c, _r)) => c,
+    }
+}
+
+/// `d.tlvs t cs`.
+fn tlvs(t: u64, cs: &[Vec<u8>]) -> Vec<u64>
+    ensures { result ≡ d.tlvs t cs.now }
+{
+    if cs.len() == 0 {
+        return Vec::new();
+    }
+    let mut v = tlv8(t, &cs[0]);
+    let mut rest = tlvs(t, &cs[1..]);
+    v.append(&mut rest);
+    v
+}
+
+/// `d.bc_ok v`.
+fn bc_ok(v: &[u8]) -> bool
+    ensures { result ≡ d.bc_ok v.now }
+{
+    let n: u8 = if v.len() > 7 { v[7] } else { 0 };
+    same(v, &[48, 0]) || same(v, &[48, 3, 1, 1, 255])
+        || (n < 128 && same(v, &[48, 6, 1, 1, 255, 2, 1, n]))
+}
+
+/// `d.ku_ok v`.
+fn ku_ok(v: &[u8]) -> bool
+    ensures { result ≡ d.ku_ok v.now }
+{
+    let u: u8 = if v.len() > 2 { v[2] } else { 0 };
+    let b: u8 = if v.len() > 3 { v[3] } else { 0 };
+    same(v, &[3, 2, u, b]) && u < 8 && (b as u64) < 256 && (b as u64) % (1u64 << u) == 0
+        && (b as u64) / (1u64 << u) % 2 == 1
+}
+
+/// `d.eku_ok v`.
+fn eku_ok(v: &[u8]) -> bool
+    ensures { result ≡ d.eku_ok v.now }
+{
+    let body = seq_body(v);
+    match read_all(6, v.len(), &body) {
+        None => false,
+        Some(os) => 1 <= os.len() && os.len() <= 8 && all_oids_ok(&os)
+            && same_wide(v, &tlv64(48, &tlvs(6, &os))),
+    }
+}
+
+/// `d.san_ok v`.
+fn san_ok(v: &[u8]) -> bool
+    ensures { result ≡ d.san_ok v.now }
+{
+    let body = seq_body(v);
+    match read_all(130, v.len(), &body) {
+        None => false,
+        Some(ds) => 1 <= ds.len() && all_dns_ok(&ds) && same_wide(v, &tlv64(48, &tlvs(130, &ds))),
+    }
+}
+
+/// `d.ski_ok v`.
+fn ski_ok(v: &[u8]) -> bool
+    ensures { result ≡ d.ski_ok v.now }
+{
+    let id: &[u8] = if v.len() >= 2 { &v[2..] } else { &v[v.len()..] };
+    id.len() == 20 && same_wide(v, &tlv8(4, id))
+}
+
+/// `d.aki_ok v`.
+fn aki_ok(v: &[u8]) -> bool
+    ensures { result ≡ d.aki_ok v.now }
+{
+    let id: &[u8] = if v.len() >= 4 { &v[4..] } else { &v[v.len()..] };
+    id.len() == 20 && same_wide(v, &tlv64(48, &tlv8(128, id)))
+}
+
+/// `d.ext_value_ok o v`.
+fn ext_value_ok(o: &[u8], v: &[u8]) -> bool
+    ensures { result ≡ d.ext_value_ok o.now v.now }
+{
+    if same(o, &[85, 29, 19]) {
+        bc_ok(v)
+    } else if same(o, &[85, 29, 15]) {
+        ku_ok(v)
+    } else if same(o, &[85, 29, 37]) {
+        eku_ok(v)
+    } else if same(o, &[85, 29, 17]) {
+        san_ok(v)
+    } else if same(o, &[85, 29, 14]) {
+        ski_ok(v)
+    } else if same(o, &[85, 29, 35]) {
+        aki_ok(v)
+    } else {
+        false
+    }
+}
+
+/// `d.oid_in o es`.
+fn oid_in(o: &[u8], es: &[ExtOut]) -> bool
+    ensures { result ≡ d.oid_in o.now es.now }
+{
+    if es.len() == 0 {
+        return false;
+    }
+    same(o, &es[0].oid) || oid_in(o, &es[1..])
+}
+
+/// `d.exts_ok es`.
+fn exts_ok(es: &[ExtOut]) -> bool
+    ensures { result ≡ d.exts_ok es.now }
+{
+    if es.len() == 0 {
+        return true;
+    }
+    ext_value_ok(&es[0].oid, &es[0].value) && !oid_in(&es[0].oid, &es[1..]) && exts_ok(&es[1..])
+}

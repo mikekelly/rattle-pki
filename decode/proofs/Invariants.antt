@@ -1,11 +1,14 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pki_decode.crate.given use same-given
+from Rattle.pki_decode.crate.given use push_all-given, push_octets-given, same-given, same_wide-given
+from Rattle.pki_decode.contracts use ExtOut-Value
 from Rattle.pki_spec.specs.X509 use same as same_octets
 from Prim.Native.Nat use suc, zero, ℕ
-from RattleGenerated.Prelude use drop, length, ◌≡◌, ◌≤◌, ◌-◌
+from RattleGenerated.Prelude use drop, length, ◌≡◌, ◌≤◌, ◌-◌, ◌++◌
 from Rattle.core.crate.declarations use slice-RefSlice-Value
+from RattleGenerated.Prelude use Bool
+from Rattle.alloc.crate.declarations use vec-Vec-Value, alloc-Global-Value
 
 -- The recursive readers end: the fuel goes down by one each call.
 abbrev pub read_exts-size : ℕ → slice-RefSlice-Value ℕ → ℕ
@@ -16,6 +19,44 @@ read_all-size _ f _ = f
 
 abbrev pub same {𝓁} : same-given {𝓁, _}
 same = record {
+  loop-i = λ now. (length now.a.now ≡ length now.b.now) × (now.i ≤ length now.a.now) ×
+      (same_octets now.a.now now.b.now ≡ same_octets (drop now.i now.a.now) (drop now.i now.b.now));
+  loop-i-measure = λ now. length now.a - now.i;
+}
+
+abbrev pub printable-size : slice-RefSlice-Value ℕ → ℕ
+printable-size s = length s.now
+
+abbrev pub oid_body_ok-size : Bool → slice-RefSlice-Value ℕ → ℕ
+oid_body_ok-size _ s = length s.now
+
+abbrev pub all_oids_ok-size : slice-RefSlice-Value (vec-Vec-Value ℕ alloc-Global-Value) → ℕ
+all_oids_ok-size s = length s.now
+
+abbrev pub all_dns_ok-size : slice-RefSlice-Value (vec-Vec-Value ℕ alloc-Global-Value) → ℕ
+all_dns_ok-size s = length s.now
+
+abbrev pub tlvs-size : ℕ → slice-RefSlice-Value (vec-Vec-Value ℕ alloc-Global-Value) → ℕ
+tlvs-size _ s = length s.now
+
+abbrev pub oid_in-size : slice-RefSlice-Value ℕ → slice-RefSlice-Value ExtOut-Value → ℕ
+oid_in-size _ s = length s.now
+
+abbrev pub exts_ok-size : slice-RefSlice-Value ExtOut-Value → ℕ
+exts_ok-size s = length s.now
+
+abbrev pub push_octets {𝓁} : push_octets-given {𝓁, _}
+push_octets = record {
+  loop-c = λ now. now.out.old ++ now.c-iterator ≡ now.args.out.old ++ now.s.now;
+}
+
+abbrev pub push_all {𝓁} : push_all-given {𝓁, _}
+push_all = record {
+  loop-c = λ now. now.out.old ++ now.c-iterator ≡ now.args.out.old ++ now.s.now;
+}
+
+abbrev pub same_wide {𝓁} : same_wide-given {𝓁, _}
+same_wide = record {
   loop-i = λ now. (length now.a.now ≡ length now.b.now) × (now.i ≤ length now.a.now) ×
       (same_octets now.a.now now.b.now ≡ same_octets (drop now.i now.a.now) (drop now.i now.b.now));
   loop-i-measure = λ now. length now.a - now.i;
