@@ -11,7 +11,8 @@
 -- and lemmas can name them; a proof opens one with `unfolding NAME`.
 --
 -- `path_check` returns None when the chain is valid, else the first failing kind, in this
--- order (docs/REVIEWS.md, W0-D2-1): 1 Malformed, 2 Algorithm, 3 Extensions, 4 CaConstraints,
+-- order (after ChainShape, which validate_server checks first): 1 Malformed, 2 Algorithm,
+-- 3 Extensions, 4 CaConstraints,
 -- 5 WrongAnchor, 6 Linkage, 7 Expired, 8 WrongName.
 
 from Prim.Native.Nat use suc, zero
@@ -22,7 +23,7 @@ from Rattle.pki_der.specs.Der use seq, tlv
 from Rattle.pki_dns.specs.Dns use from_wire
 from Rattle.pki_spec.specs.X509 use
     Ext, NAME_EMPTY, OID_AKI, OID_BC, OID_EKU, OID_KU, OID_SAN, OID_SERVER_AUTH, OID_SKI, Tbs, same
-from Rattle.pki_spec.specs.Decode use CRITICAL, decode_cert, read_all, seq_body
+from Rattle.pki_spec.specs.Decode use CRITICAL, decode_cert, decode_cert_core, exts_ok, read_all, seq_body
 
 -- The trust anchor: the root's subject Name (its whole TLV) and its ML-DSA-87 key.
 pub record Anchor : Type 0 where
@@ -139,14 +140,24 @@ models_check a l i expected now =
     (cond (not (times_ok l i now)) (Some 7)
     (cond (not (name_ok_for l expected)) (Some 8) None))))))
 
--- The first failing check on [leaf, intermediate] as octets.
+-- The first failing check on two certificates decoded without their extension checks: the
+-- algorithms first, then the extensions' OIDs, grammars and distinctness (Extensions), then
+-- the rest of models_check (review finding 9).
+abbrev pub decoded_check : Anchor → Tbs → Tbs → List ℕ → ℕ → Option ℕ
+decoded_check a l i expected now =
+    cond (not (algs_ok l i)) (Some 2)
+    (cond (not (exts_ok l.exts && exts_ok i.exts)) (Some 3)
+    (models_check a l i expected now))
+
+-- The first failing check on [leaf, intermediate] as octets: Malformed (1) for any DER,
+-- envelope or field failure; an unknown, duplicate or ill-formed extension is Extensions (3).
 abbrev pub path_check : Anchor → List ℕ → List ℕ → List ℕ → ℕ → Option ℕ
 path_check a leaf int expected now =
-    elim (decode_cert leaf) [
+    elim (decode_cert_core leaf) [
       None ↦ Some 1
-    | Some l ↦ elim (decode_cert int) [
+    | Some l ↦ elim (decode_cert_core int) [
         None ↦ Some 1
-      | Some i ↦ models_check a l.0 i.0 expected now
+      | Some i ↦ decoded_check a l.0 i.0 expected now
       ]
     ]
 

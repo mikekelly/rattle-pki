@@ -17,7 +17,7 @@ from std.Option use some-ne-none
 from Rattle.pki_der.specs.Lemmas.Tlv use cond-none-some
 from std.Option use some-injective
 from Rattle.pki_spec.specs.Envelope use envelope
-from Rattle.pki_spec.specs.Decode use bind, decode_cert, decode_tbs
+from Rattle.pki_spec.specs.Decode use bind, decode_cert, decode_cert_core, decode_tbs, decode_tbs_core
 from Rattle.pki_span.specs use lift_split
 
 pub same-lengths : (a b : List ℕ) → length a ≢ length b → same a b ≡ false
@@ -66,3 +66,11 @@ tie-one d r p h ls =
     ( ap (λ x. x.0) le2 ∙ sym X.0 ∙ ap (λ x. encode_tbs x.0) q
     , ap (λ x. x.2) le2 ∙ ap (λ x. x.2) q )
 
+
+pub decode_cert_core-split : (c : List ℕ) (p : ℕ × ℕ × ℕ × ℕ) → lift_split c (Some p) ≡ envelope c
+    → decode_cert_core c ≡ bind (decode_tbs_core (take (p.1 - p.0) (drop p.0 c)))
+        (λ m. cond (eqb p.2 m.sig_alg) (Some (m, p.2, drop p.3 c)) None)
+decode_cert_core-split c p e = ap (λ o. bind o (λ e. bind (decode_tbs_core e.0) (λ m. cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None))) (sym e)
+
+pub decode_cert_core-none : (c : List ℕ) → lift_split c None ≡ envelope c → decode_cert_core c ≡ None
+decode_cert_core-none c e = ap (λ o. bind o (λ e. bind (decode_tbs_core e.0) (λ m. cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None))) (sym e)

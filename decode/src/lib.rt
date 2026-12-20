@@ -743,6 +743,70 @@ pub fn decode_tbs(b: &[u8]) -> Option<TbsOut>
     }
 }
 
+/// The tests of `d.wf_core m` but its last.
+fn wf_core_fields(m: &TbsOut) -> bool
+    ensures {
+        result ≡ (d.serial_ok m.now.serial && d.alg_ok m.now.sig_alg && d.issuer_ok m.now.issuer
+          && ltb m.now.not_before time.T2050 && ltb m.now.not_after time.T2050
+          && d.name_ok m.now.subject && d.key_ok m.now.key_alg m.now.key && d.some_exts m.now.exts)
+    }
+{
+    serial_ok(&m.serial) && alg_ok(m.sig_alg) && issuer_ok(&m.issuer) && m.not_before < 2524608000
+        && m.not_after < 2524608000 && name_ok(&m.subject) && key_ok(m.key_alg, &m.key)
+        && m.exts.len() != 0
+}
+
+/// `d.wf_core m && x.same (x.encode_tbs m) b`.
+fn accepts_core(m: &TbsOut, b: &[u8]) -> bool
+    ensures { result ≡ (d.wf_core m.now && x.same (x.encode_tbs m.now) b.now) }
+{
+    wf_core_fields(m) && writes_as(m, b)
+}
+
+/// `d.accept_core b m`.
+fn accept_core(b: &[u8], m: TbsOut) -> Option<TbsOut>
+    ensures { result ≡ d.accept_core b.now m }
+{
+    if accepts_core(&m, b) {
+        Some(m)
+    } else {
+        None
+    }
+}
+
+/// The model of the TBSCertificate TLV `b` without the extension checks (`d.decode_tbs_core`):
+/// exact framing and every other field rule, but any extension OIDs, grammars and repeats.
+pub fn decode_tbs_core(b: &[u8]) -> Option<TbsOut>
+    ensures { result ≡ d.decode_tbs_core b.now }
+{
+    match read_tag(48, b) {
+        None => None,
+        Some((c, _rest)) => match read_fields(&c) {
+            None => None,
+            Some(m) => accept_core(b, m),
+        },
+    }
+}
+
+/// `d.decode_cert_core c`: the certificate read with `decode_tbs_core`.
+pub fn decode_cert_core(c: &[u8]) -> Option<(TbsOut, u64, Vec<u8>)>
+    ensures { result ≡ d.decode_cert_core c.now }
+{
+    match pki_span::split(c) {
+        None => None,
+        Some((ts, te, a, ss)) => match decode_tbs_core(&c[ts..te]) {
+            None => None,
+            Some(m) => {
+                if a as u64 == sig_alg_of(&m) {
+                    Some((m, a as u64, copy(&c[ss..])))
+                } else {
+                    None
+                }
+            }
+        },
+    }
+}
+
 /// The TBS's signature algorithm.
 fn sig_alg_of(m: &TbsOut) -> u64
     ensures { result ≡ m.now.sig_alg }
@@ -915,6 +979,20 @@ fn check_name(l: &TbsOut, expected: &[u8]) -> bool
     }
 }
 
+/// `path.decoded_check (anchor a) l i expected now`: the algorithms, then the extensions, then
+/// `models_check`.
+fn kinds(a: &[u8], l: &TbsOut, i: &TbsOut, expected: &[u8], now: u64) -> Option<u8>
+    ensures { result ≡ path.decoded_check (specs.anchor a.now) l.now i.now expected.now now }
+{
+    if !check_algs(l, i) {
+        Some(2)
+    } else if !(exts_ok(&l.exts) && exts_ok(&i.exts)) {
+        Some(3)
+    } else {
+        models_check(a, l, i, expected, now)
+    }
+}
+
 /// `path.models_check (anchor a) l i expected now`: the first failing check, or 0 for none.
 fn models_check(a: &[u8], l: &TbsOut, i: &TbsOut, expected: &[u8], now: u64) -> Option<u8>
     ensures { result ≡ path.models_check (specs.anchor a.now) l.now i.now expected.now now }
@@ -980,8 +1058,9 @@ fn validity_of(m: &TbsOut) -> (u64, u64)
 /// The facts of two decoded certificates: their splits, keys and the leaf's validity.
 fn facts_of(leaf: &[u8], int: &[u8], l: &TbsOut, la: u64, ls: &[u8], i: &TbsOut, ia: u64, is: &[u8])
     -> Option<PathFacts>
-    requires leaf_decodes { d.decode_cert leaf.now ≡ Some (l.now, la, ls.now) }
-    requires int_decodes { d.decode_cert int.now ≡ Some (i.now, ia, is.now) }
+    requires leaf_decodes { d.decode_cert_core leaf.now ≡ Some (l.now, la, ls.now) }
+    requires int_decodes { d.decode_cert_core int.now ≡ Some (i.now, ia, is.now) }
+    requires exts { (d.exts_ok l.now.exts && d.exts_ok i.now.exts) ≡ true }
     ensures some { result ≡ None → ⊥ }
     ensures ties { (f : specs.PathView) → result ≡ Some f → specs.Ties leaf.now int.now f }
 {
@@ -1023,15 +1102,15 @@ pub fn check_path(anchor_subject: &[u8], leaf: &[u8], int: &[u8], expected: &[u8
     }
     ensures facts { (f : specs.PathView) → result ≡ Ok f → specs.Ties leaf.now int.now f }
 {
-    let (l, la, ls) = match decode_cert(leaf) {
+    let (l, la, ls) = match decode_cert_core(leaf) {
         None => return Err(1),
         Some(x) => x,
     };
-    let (i, ia, is) = match decode_cert(int) {
+    let (i, ia, is) = match decode_cert_core(int) {
         None => return Err(1),
         Some(x) => x,
     };
-    match models_check(anchor_subject, &l, &i, expected, now) {
+    match kinds(anchor_subject, &l, &i, expected, now) {
         Some(k) => Err(k),
         None => match facts_of(leaf, int, &l, la, &ls, &i, ia, &is) {
             None => Err(1),

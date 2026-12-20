@@ -9,6 +9,7 @@ from std.Path use ap, subst, sym, ◌∙◌
 from std.Option use some-ne-none
 from Rattle.pki_spec.specs.X509 use Tbs
 from Rattle.pki_spec.specs.Lemmas.Decode use decode_cert-exact
+from Rattle.pki_spec.specs.Lemmas.DecodeCore use path_check-strict
 from Rattle.pki_spec.specs.Lemmas.DecodeModel use wf-facts
 from Rattle.pki_spec.specs.Path use Anchor, algs_ok, models_check, path_check
 from Rattle.pki_spec.specs.Decode use decode_cert, key_ok
@@ -27,7 +28,7 @@ pub path-sizes : (a : Anchor) (leaf int e : List ℕ) (now : ℕ) (l r : Tbs × 
     → (length l.0.key ≡ 1952) × (length r.0.key ≡ 2592) × (length l.2 ≡ 4627) × (length r.2 ≡ 4627)
 unfolding algs_ok
 path-sizes a leaf int e now l r h dl dr =
-    let pc : path_check a leaf int e now ≡ models_check a l.0 r.0 e now = rw (dl, dr) refl in
+    let pc : path_check a leaf int e now ≡ models_check a l.0 r.0 e now = path_check-strict a leaf int e now l r dl dr in
     let mc = cond-none (not (algs_ok l.0 r.0)) 2 _ (sym pc ∙ h) in
     let al : algs_ok l.0 r.0 ≡ true = algs-true l.0 r.0 mc.0 in
     let au : (eqb r.0.key_alg 87 && eqb r.0.sig_alg 87 && eqb l.0.key_alg 65 && eqb l.0.sig_alg 87) ≡ true = al in

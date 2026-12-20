@@ -1,0 +1,118 @@
+-- The decoder without its extension checks (`decode_cert_core`) against the strict one, and
+-- `path_check` on two strictly decoded certificates (review finding 9).
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, drop, eqb, false, inl, inr, leb, length,
+    ltb, not, refl, take, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+from std.Option use none-ne-some, some-injective
+from Rattle.pki_der.specs.Der use read_tag
+from Rattle.pki_spec.specs.X509 use DER_CAP, Tbs, encode_tbs, same
+from Rattle.pki_spec.specs.Envelope use envelope
+from Rattle.pki_time.specs.Time use T2050
+from Rattle.pki_spec.specs.Decode use
+    accept_core, accept_tbs, alg_ok, bind, decode_cert, decode_cert_core, decode_tbs, decode_tbs_core,
+    exts_ok, issuer_ok, key_ok, name_ok, read_fields, serial_ok, some_exts, wf_core, wf_tbs
+from Rattle.pki_spec.specs.Path use Anchor, algs_ok, decoded_check, models_check, path_check
+from Rattle.pki_spec.specs.Lemmas.Decode use bind-some, decode_cert-exact
+from Rattle.pki_spec.specs.Lemmas.DecodeModel use wf-facts
+
+-- wf_tbs is wf_core and exts_ok (the same tests, exts_ok moved last).
+bools-split : (a b c d e f g h x j : Bool)
+    → (a && b && c && d && e && f && g && h && x && j) ≡ ((a && b && c && d && e && f && g && h && j) && x)
+bools-split a b c d e f g h x j = grind_qf
+
+pub wf-split : (m : Tbs) → wf_tbs m ≡ (wf_core m && exts_ok m.exts)
+wf-split m =
+    bools-split (serial_ok m.serial) (alg_ok m.sig_alg) (issuer_ok m.issuer) (ltb m.not_before T2050)
+      (ltb m.not_after T2050) (name_ok m.subject) (key_ok m.key_alg m.key) (some_exts m.exts)
+      (exts_ok m.exts) (leb (length (encode_tbs m)) DER_CAP)
+
+-- The last step, both ways.
+acc-core : (w x s : Bool) (m m' : Tbs) → cond ((w && x) && s) (Some m) None ≡ Some m'
+    → cond (w && s) (Some m) None ≡ Some m'
+acc-core w x s m m' h = grind
+
+acc-strict : (w x s : Bool) (m m' : Tbs) → cond (w && s) (Some m) None ≡ Some m' → x ≡ true
+    → cond ((w && x) && s) (Some m) None ≡ Some m'
+acc-strict w x s m m' h e = grind
+
+acc-m : (w s : Bool) (m m' : Tbs) → cond (w && s) (Some m) None ≡ Some m' → m ≡ m'
+acc-m w s m m' h = grind
+
+pub accept-core-of : (b : List ℕ) (m m' : Tbs) → accept_tbs b m ≡ Some m' → accept_core b m ≡ Some m'
+accept-core-of b m m' h =
+    acc-core (wf_core m) (exts_ok m.exts) (same (encode_tbs m) b) m m'
+      (ap (λ w. cond (w && same (encode_tbs m) b) (Some m) None) (sym (wf-split m)) ∙ h)
+
+pub accept-strict-of : (b : List ℕ) (m m' : Tbs) → accept_core b m ≡ Some m' → exts_ok m'.exts ≡ true
+    → accept_tbs b m ≡ Some m'
+accept-strict-of b m m' h x =
+    let e : m ≡ m' = acc-m (wf_core m) (same (encode_tbs m) b) m m' h in
+    ap (λ w. cond (w && same (encode_tbs m) b) (Some m) None) (wf-split m)
+      ∙ acc-strict (wf_core m) (exts_ok m.exts) (same (encode_tbs m) b) m m' h (ap (λ y. exts_ok y.exts) e ∙ x)
+
+-- The TBS and the certificate.
+pub tbs-core-of : (b : List ℕ) (m : Tbs) → decode_tbs b ≡ Some m → decode_tbs_core b ≡ Some m
+tbs-core-of b m h =
+    let s1 = bind-some (read_tag 48 b) (λ c. bind (read_fields c.0) (accept_tbs b)) m h in
+    let s2 = bind-some (read_fields s1.0.0) (accept_tbs b) m s1.2 in
+    ap (λ o. bind o (λ c. bind (read_fields c.0) (accept_core b))) s1.1
+      ∙ ap (λ o. bind o (accept_core b)) s2.1 ∙ accept-core-of b s2.0 m s2.2
+
+pub tbs-strict-of : (b : List ℕ) (m : Tbs) → decode_tbs_core b ≡ Some m → exts_ok m.exts ≡ true
+    → decode_tbs b ≡ Some m
+tbs-strict-of b m h x =
+    let s1 = bind-some (read_tag 48 b) (λ c. bind (read_fields c.0) (accept_core b)) m h in
+    let s2 = bind-some (read_fields s1.0.0) (accept_core b) m s1.2 in
+    ap (λ o. bind o (λ c. bind (read_fields c.0) (accept_tbs b))) s1.1
+      ∙ ap (λ o. bind o (accept_tbs b)) s2.1 ∙ accept-strict-of b s2.0 m s2.2 x
+
+pub cert-core-of : (d : List ℕ) (r : Tbs × ℕ × List ℕ) → decode_cert d ≡ Some r → decode_cert_core d ≡ Some r
+cert-core-of d r h =
+    let G = λ (e : List ℕ × ℕ × List ℕ) (m : Tbs). cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None in
+    let s1 = bind-some (envelope d) (λ e. bind (decode_tbs e.0) (G e)) r h in
+    let s2 = bind-some (decode_tbs s1.0.0) (G s1.0) r s1.2 in
+    ap (λ o. bind o (λ e. bind (decode_tbs_core e.0) (G e))) s1.1
+      ∙ ap (λ o. bind o (G s1.0)) (tbs-core-of s1.0.0 s2.0 s2.1) ∙ s2.2
+
+pub cert-strict-of : (d : List ℕ) (r : Tbs × ℕ × List ℕ) → decode_cert_core d ≡ Some r → exts_ok r.0.exts ≡ true
+    → decode_cert d ≡ Some r
+cert-strict-of d r h x =
+    let G = λ (e : List ℕ × ℕ × List ℕ) (m : Tbs). cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None in
+    let s1 = bind-some (envelope d) (λ e. bind (decode_tbs_core e.0) (G e)) r h in
+    let s2 = bind-some (decode_tbs_core s1.0.0) (G s1.0) r s1.2 in
+    let c : s2.0 ≡ r.0 = grind (s2.2) in
+    ap (λ o. bind o (λ e. bind (decode_tbs e.0) (G e))) s1.1
+      ∙ ap (λ o. bind o (G s1.0)) (tbs-strict-of s1.0.0 s2.0 s2.1 (ap (λ y. exts_ok y.exts) c ∙ x)) ∙ s2.2
+
+-- A strictly decoded certificate passes exts_ok.
+pub cert-exts : (d : List ℕ) (r : Tbs × ℕ × List ℕ) → decode_cert d ≡ Some r → exts_ok r.0.exts ≡ true
+cert-exts d r h =
+    let w = (decode_cert-exact d r h).1 in
+    grind (wf-split r.0, w)
+
+dc : (A X : Bool) (M : Option ℕ) → X ≡ true → (A ≡ false → M ≡ Some 2)
+    → cond (not A) (Some 2) (cond (not X) (Some 3) M) ≡ M
+dc true X M x h = rw (x) refl
+dc false X M x h = sym (h refl)
+
+-- On two strictly decoded certificates, path_check is models_check.
+pub path_check-strict : (a : Anchor) (leaf int e : List ℕ) (now : ℕ) (l i : Tbs × ℕ × List ℕ)
+    → decode_cert leaf ≡ Some l → decode_cert int ≡ Some i
+    → path_check a leaf int e now ≡ models_check a l.0 i.0 e now
+path_check-strict a leaf int e now l i hl hi =
+    let cl = cert-core-of leaf l hl in
+    let ci = cert-core-of int i hi in
+    let pc : path_check a leaf int e now ≡ decoded_check a l.0 i.0 e now = rw (cl, ci) refl in
+    let xx : (exts_ok l.0.exts && exts_ok i.0.exts) ≡ true = rw (cert-exts leaf l hl, cert-exts int i hi) refl in
+    pc ∙ dc (algs_ok l.0 i.0) (exts_ok l.0.exts && exts_ok i.0.exts) (models_check a l.0 i.0 e now) xx
+      (λ h. rw (h) refl)
+
+-- Review finding 9: a well-framed chain with the right algorithms whose leaf or intermediate has
+-- an unknown, duplicate or ill-formed extension is refused as Extensions (3).
+pub path_check-extensions : (a : Anchor) (leaf int e : List ℕ) (now : ℕ) (l i : Tbs × ℕ × List ℕ)
+    → decode_cert_core leaf ≡ Some l → decode_cert_core int ≡ Some i → algs_ok l.0 i.0 ≡ true
+    → (exts_ok l.0.exts && exts_ok i.0.exts) ≡ false → path_check a leaf int e now ≡ Some 3
+path_check-extensions a leaf int e now l i hl hi al x = rw (hl, hi, al, x) refl

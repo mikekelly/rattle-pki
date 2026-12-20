@@ -241,3 +241,25 @@ abbrev pub decode_cert : List ℕ → Option (Tbs × ℕ × List ℕ)
 decode_cert d =
     bind (envelope d) (λ e. bind (decode_tbs e.0) (λ m.
       cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None))
+
+-- ── Decoding without the extension checks (review finding 9) ───────────────────────────────
+
+-- `wf_tbs` without `exts_ok`: everything but the extensions' OIDs, grammars and distinctness.
+-- A certificate that passes this and re-encodes exactly, but fails `exts_ok`, is well framed
+-- with unsupported extensions: `path_check` refuses it as Extensions (3), not Malformed (1).
+abbrev pub wf_core : Tbs → Bool
+wf_core m =
+    serial_ok m.serial && alg_ok m.sig_alg && issuer_ok m.issuer && ltb m.not_before T2050 &&
+    ltb m.not_after T2050 && name_ok m.subject && key_ok m.key_alg m.key && some_exts m.exts &&
+    leb (length (encode_tbs m)) DER_CAP
+
+abbrev pub accept_core : List ℕ → Tbs → Option Tbs
+accept_core b m = cond (wf_core m && same (encode_tbs m) b) (Some m) None
+
+abbrev pub decode_tbs_core : List ℕ → Option Tbs
+decode_tbs_core b = bind (read_tag 48 b) (λ c. bind (read_fields c.0) (accept_core b))
+
+abbrev pub decode_cert_core : List ℕ → Option (Tbs × ℕ × List ℕ)
+decode_cert_core d =
+    bind (envelope d) (λ e. bind (decode_tbs_core e.0) (λ m.
+      cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None))

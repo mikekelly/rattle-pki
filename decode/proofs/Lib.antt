@@ -4,7 +4,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
 from std.List use append-nil, append_assoc
 from std.Path use ◌∙◌
-from Rattle.pki_decode.crate.needs use decode_cert-returns-goal, eku_server-returns-goal, same_rev-returns-goal, san_one-returns-goal
+from Rattle.pki_decode.crate.needs use decode_cert-returns-goal, decode_cert_core-returns-goal, eku_server-returns-goal, same_rev-returns-goal, san_one-returns-goal
 from Rattle.pki_spec.specs.Path use algs_ok, ca_ok, eku_server, links_ok, name_ok_for, san_one, sets_ok, times_ok
 from Rattle.pki_decode.crate.needs use check_path-returns-clause-checks-goal, facts_of-returns-clause-ties-goal, check_algs-returns-goal, check_ca-returns-goal, check_links-returns-goal, check_name-returns-goal, check_sets-returns-goal, check_times-returns-goal
 from std.Path use ap, sym
@@ -16,11 +16,12 @@ from Rattle.pki_decode.specs use PathView, Ties, anchor, mk_view
 from Rattle.pki_spec.specs.Path use Anchor, path_check
 from RattleGenerated.Prelude use Option, Ok, Err, ◌⊎◌
 from Rattle.pki_decode.crate.proofs.Support use tie-one
+from Rattle.pki_spec.specs.Lemmas.DecodeCore use cert-strict-of
 from std.Option use some-injective
 from std.Path use subst
 from native.List use drop-take
-from Rattle.pki_spec.specs.Decode use bind, decode_cert, decode_tbs
-from Rattle.pki_decode.crate.proofs.Support use decode_cert-none, decode_cert-split, same-end, same-lengths, same-step, same-sym
+from Rattle.pki_spec.specs.Decode use bind, decode_cert, decode_cert_core, decode_tbs, decode_tbs_core, exts_ok
+from Rattle.pki_decode.crate.proofs.Support use decode_cert-none, decode_cert-split, decode_cert_core-none, decode_cert_core-split, same-end, same-lengths, same-step, same-sym
 
 pub mod Support
 
@@ -51,6 +52,44 @@ decode_cert-returns known =
         | inr w2 ↦
             let f = w2.in-Some-decode_tbs.field-0 in
             let S2 : decode_cert c ≡ G f = S ∙ ap (λ o. bind o G) (sym D ∙ w2.in-Some-decode_tbs.is) in
+            elim w2.if-a-sig_alg_of.branch [
+              inl w3 ↦
+                let e1 : eqb p.2 f.sig_alg ≡ true =
+                    grind only (w3.if-a-sig_alg_of.is, w2.sig_alg_of.ensures.value) in
+                let g : G f ≡ Some (f, p.2, drop p.3 c) = ap (λ b. cond b (Some (f, p.2, drop p.3 c)) None) e1 in
+                let cp : w3.copy.result ≡ drop p.3 c =
+                    w3.copy.ensures.value ∙ w3.index-then-a-sig_alg_of.ensures.value in
+                way.value-is ∙ w2.value-is ∙ w3.value-is ∙ ap (λ x. Some (f, p.2, x)) cp ∙ sym (S2 ∙ g)
+            | inr w3 ↦
+                let e1 : eqb p.2 f.sig_alg ≡ false =
+                    grind only (w3.if-a-sig_alg_of.is, w2.sig_alg_of.ensures.value) in
+                let g : G f ≡ None = ap (λ b. cond b (Some (f, p.2, drop p.3 c)) None) e1 in
+                way.value-is ∙ w2.value-is ∙ w3.value-is ∙ sym (S2 ∙ g)
+            ]
+        ]
+    ]
+
+pub decode_cert_core-returns {𝓁} : decode_cert_core-returns-goal {𝓁}
+decode_cert_core-returns known =
+    let c : List ℕ = known.args.c.now in
+    let V = known.split.ensures.value in
+    elim known.match-split.branch [
+      inl way ↦
+        let n = decode_cert_core-none c (ap (lift_split c) (sym way.in-None.is) ∙ V) in
+        way.value-is ∙ sym n
+    | inr way ↦
+        let p = way.in-Some.field-0 in
+        let T : List ℕ = take (p.1 - p.0) (drop p.0 c) in
+        let G = λ (m : Tbs). cond (eqb p.2 m.sig_alg) (Some (m, p.2, drop p.3 c)) None in
+        let S : decode_cert_core c ≡ bind (decode_tbs_core T) G = decode_cert_core-split c p (ap (lift_split c) (sym way.in-Some.is) ∙ V) in
+        let i : way.index.result.now ≡ T = way.index.ensures.value ∙ drop-take p.0 p.1 c in
+        let D : way.decode_tbs_core.result ≡ decode_tbs_core T = way.decode_tbs_core.ensures.value ∙ ap decode_tbs_core i in
+        elim way.match-decode_tbs_core.branch [
+          inl w2 ↦
+            way.value-is ∙ w2.value-is ∙ sym (S ∙ ap (λ o. bind o G) (sym D ∙ w2.in-None-decode_tbs_core.is))
+        | inr w2 ↦
+            let f = w2.in-Some-decode_tbs_core.field-0 in
+            let S2 : decode_cert_core c ≡ G f = S ∙ ap (λ o. bind o G) (sym D ∙ w2.in-Some-decode_tbs_core.is) in
             elim w2.if-a-sig_alg_of.branch [
               inl w3 ↦
                 let e1 : eqb p.2 f.sig_alg ≡ true =
@@ -112,8 +151,12 @@ facts_of-returns-clause-ties known f h =
         ap (lift_split int) (sym known.in-Some-split.is) ∙ known.split-2.ensures.value in
     let lv : Tbs × ℕ × List ℕ = (known.args.l.now, known.args.la, known.args.ls.now) in
     let iv : Tbs × ℕ × List ℕ = (known.args.i.now, known.args.ia, known.args.is.now) in
-    let Tl = tie-one leaf lv p known.requires.leaf_decodes Lp in
-    let Ti = tie-one int iv q known.requires.int_decodes Lq in
+    let xl : exts_ok known.args.l.now.exts ≡ true = grind only (known.requires.exts) in
+    let xi : exts_ok known.args.i.now.exts ≡ true = grind only (known.requires.exts) in
+    let SL = cert-strict-of leaf lv known.requires.leaf_decodes xl in
+    let SI = cert-strict-of int iv known.requires.int_decodes xi in
+    let Tl = tie-one leaf lv p SL Lp in
+    let Ti = tie-one int iv q SI Lq in
     let Rl = known.split.ensures.read (take (p.1 - p.0) (drop p.0 leaf), p.2, drop p.3 leaf) (sym Lp) in
     let Ri = known.split-2.ensures.read (take (q.1 - q.0) (drop q.0 int), q.2, drop q.3 int) (sym Lq) in
     let pe : Rl.0 ≡ p = some-injective Rl.0 p (sym Rl.1 ∙ known.in-Some.is) in
@@ -121,7 +164,7 @@ facts_of-returns-clause-ties known f h =
     let fe = some-injective _ f h in
     let T0 : Ties leaf int (mk_view p.0 p.1 p.3 q.0 q.1 q.3 known.key_of.result known.key_of-2.result
           known.validity_of-nb.result.0 known.validity_of-nb.result.1) =
-        ( lv, iv, known.requires.leaf_decodes, known.requires.int_decodes,
+        ( lv, iv, SL, SI,
           grind only (pe, Rl.3), grind only (pe, Rl.4), grind only (pe, Rl.5), Tl.0, Tl.1,
           grind only (qe, Ri.3), grind only (qe, Ri.4), grind only (qe, Ri.5), Ti.0, Ti.1,
           known.key_of.ensures.value, known.key_of-2.ensures.value,
@@ -133,20 +176,20 @@ check_path-returns-clause-checks known =
     let A : Anchor = anchor known.args.anchor_subject.now in
     let leaf : List ℕ = known.args.leaf.now in
     let int : List ℕ = known.args.int.now in
-    let V = known.match-models_check.value in
+    let V = known.match-kinds.value in
     let x = known.in-Some.field-0 in
-    let y = known.in-Some-decode_cert.field-0 in
-    let dl : decode_cert leaf ≡ Some x = sym known.decode_cert.ensures.value ∙ known.in-Some.is in
-    let di : decode_cert int ≡ Some y = sym known.decode_cert-2.ensures.value ∙ known.in-Some-decode_cert.is in
-    let pc : path_check A leaf int known.args.expected.now known.args.now ≡ known.models_check.result =
-        rw (dl, di) (sym known.models_check.ensures.value) in
+    let y = known.in-Some-decode_cert_core.field-0 in
+    let dl : decode_cert_core leaf ≡ Some x = sym known.decode_cert_core.ensures.value ∙ known.in-Some.is in
+    let di : decode_cert_core int ≡ Some y = sym known.decode_cert_core-2.ensures.value ∙ known.in-Some-decode_cert_core.is in
+    let pc : path_check A leaf int known.args.expected.now known.args.now ≡ known.kinds.result =
+        rw (dl, di) (sym known.kinds.ensures.value) in
     let F = λ (o : Option ℕ). elim o as (λ _. Type 0) [
           None ↦ (f : PathView) × (V ≡ Ok f)
         | Some k ↦ V ≡ Err k
         ] in
-    let X : F known.models_check.result = elim known.match-models_check.branch [
-          inl way ↦ subst F (sym way.in-Some-models_check.is) way.value-is
-        | inr way ↦ subst F (sym way.in-None-models_check.is) (elim way.match-facts_of.branch [
+    let X : F known.kinds.result = elim known.match-kinds.branch [
+          inl way ↦ subst F (sym way.in-Some-kinds.is) way.value-is
+        | inr way ↦ subst F (sym way.in-None-kinds.is) (elim way.match-facts_of.branch [
               inl w2 ↦ absurd (way.facts_of.ensures.some w2.in-None-facts_of.is)
             | inr w2 ↦ (w2.in-Some-facts_of.field-0, way.value-is ∙ w2.value-is)
             ])
