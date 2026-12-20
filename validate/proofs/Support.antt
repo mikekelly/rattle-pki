@@ -1,0 +1,67 @@
+-- From check_path's two clauses to what validate_server needs.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, drop, eqb, false, length, take, true, ℕ,
+    ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌, inl, inr, refl
+from std.Path use ap, subst, sym, ◌∙◌
+
+from Rattle.pki_spec.specs.Path use Anchor, path_check
+from Rattle.pki_decode.specs use PathView, Ties
+from Rattle.pki_decode.specs.Lemmas.Path use path-sizes
+from Rattle.pki_validate.specs use Good, check, e0, e1, key_of, nth, sig_of, tbs_span, validity_of
+from Rattle.rattle_http_shared.specs.Sig use entry
+from Rattle.rattle_http_shared.specs.Msg use tbs
+from Rattle.rattle_http_shared.types use CertIssue, Verify
+from Rattle.pki_decode.specs use anchor
+from Rattle.pki_spec.specs.X509 use Tbs, encode_tbs
+
+-- check_path's `checks` clause, read both ways.
+pub checks-ok : (P : Option ℕ) (R : Result PathView ℕ) (f : PathView)
+    → elim P as (λ _. Type 0) [ None ↦ (g : PathView) × (R ≡ Ok g) | Some k ↦ R ≡ Err k ]
+    → R ≡ Ok f → P ≡ None
+checks-ok None R f c h = refl
+checks-ok (Some k) R f c h = absurd (grind only (c, h))
+
+pub checks-err : (P : Option ℕ) (R : Result PathView ℕ) (k : ℕ)
+    → elim P as (λ _. Type 0) [ None ↦ (g : PathView) × (R ≡ Ok g) | Some k ↦ R ≡ Err k ]
+    → R ≡ Err k → P ≡ Some k
+checks-err None R k c h = absurd (grind only (c.1, h))
+checks-err (Some j) R k c h = grind only (c, h)
+
+-- check_path's facts, read as validate_server's vocabulary.
+pub good : (a : List ℕ × List ℕ × List ℕ) (c : List (List ℕ)) (e : List ℕ) (now : ℕ) (f : PathView)
+    → check a c e now ≡ None → Ties (nth c 0) (nth c 1) f → Good a c e now f
+good a c e now f h t =
+    let S = path-sizes (anchor a.0) (nth c 0) (nth c 1) e now t.0 t.1 h t.2 t.3 in
+    let span : Option (Tbs × ℕ × List ℕ) → List ℕ = λ o. elim o [ None ↦ [] | Some r ↦ encode_tbs r.0 ] in
+    let sig : Option (Tbs × ℕ × List ℕ) → List ℕ = λ o. elim o [ None ↦ [] | Some r ↦ r.2 ] in
+    let key : Option (Tbs × ℕ × List ℕ) → List ℕ = λ o. elim o [ None ↦ [] | Some r ↦ r.0.key ] in
+    let val : Option (Tbs × ℕ × List ℕ) → ℕ × ℕ = λ o. elim o [ None ↦ (0, 0) | Some r ↦ (r.0.not_before, r.0.not_after) ] in
+    ( h, t.4, t.5, t.6, t.9, t.10, t.11,
+      t.7 ∙ sym (ap span t.2), t.8 ∙ sym (ap sig t.2),
+      t.12 ∙ sym (ap span t.3), t.13 ∙ sym (ap sig t.3),
+      t.15 ∙ sym (ap key t.3), t.14 ∙ sym (ap key t.2),
+      (λ i. (t.16 i, t.17 i)) ∙ sym (ap val t.2),
+      ap length t.14 ∙ S.0, ap length t.15 ∙ S.1,
+      ap length t.8 ∙ S.2, ap length t.13 ∙ S.3 )
+
+-- The two verification entries, read as the contract's e0 and e1.
+pub e0-eq : (a : List ℕ × List ℕ × List ℕ) (c : List (List ℕ)) (e : List ℕ) (now : ℕ) (f : PathView)
+    → Good a c e now f → (key span sig : List ℕ) (b : Bool) → key ≡ a.1
+    → span ≡ take (f.int_tbs_end - f.int_tbs_start) (drop f.int_tbs_start (nth c 1))
+    → sig ≡ drop f.int_sig_start (nth c 1)
+    → entry Verify CertIssue key (tbs span) sig b ≡ e0 a c b
+e0-eq a c e now f G key span sig b hk hs hg = rw (hk, hs, G.9, hg, G.10) refl
+
+pub e1-eq : (a : List ℕ × List ℕ × List ℕ) (c : List (List ℕ)) (e : List ℕ) (now : ℕ) (f : PathView)
+    → Good a c e now f → (key span sig : List ℕ) (b : Bool) → key ≡ f.int_key
+    → span ≡ take (f.leaf_tbs_end - f.leaf_tbs_start) (drop f.leaf_tbs_start (nth c 0))
+    → sig ≡ drop f.leaf_sig_start (nth c 0)
+    → entry Verify CertIssue key (tbs span) sig b ≡ e1 c b
+e1-eq a c e now f G key span sig b hk hs hg = rw (hk, G.11, hs, G.7, hg, G.8) refl
+
+-- check, with the code's own copies of the anchor's subject and the two certificates.
+pub same-check : (a : List ℕ × List ℕ × List ℕ) (c : List (List ℕ)) (e : List ℕ) (now : ℕ) (s l i : List ℕ)
+    → s ≡ a.0 → l ≡ nth c 0 → i ≡ nth c 1 → path_check (anchor s) l i e now ≡ check a c e now
+same-check a c e now s l i hs hl hi = rw (hs, hl, hi) refl
