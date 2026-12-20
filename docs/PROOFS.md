@@ -69,3 +69,19 @@ The writers' twin plants are caught twice over: by the writers' proofs (code and
 and, independently of the twin, by the OpenSSL encoder differential (`tests/offline_chain.py`:
 OpenSSL's TBS and CRI equal B's octet for octet). Neither catches a bug that is in the twin, the
 code and OpenSSL alike.
+
+## Re-plants after the conformance review (B-R2 finding 12)
+
+`tools/plant.sh` now classifies each outcome (caught-by-proof, caught-by-checker, NOT-CAUGHT,
+INCONCLUSIVE) from the diagnostic itself; a timeout or infrastructure failure is never counted.
+
+| Bug (replacement) | Intended effect | Where | Outcome |
+|---|---|---|---|
+| `same_bytes(&e, c)` → `same_bytes(&e, c) \|\| true` in `decode_cri` | the re-encoding check gone: any CRI whose lenient read yields a key and a name is accepted, including one that also requests basicConstraints cA TRUE | `csr/src/lib.rt` | caught-by-proof (`decode_cri`'s ensures) |
+| `entries: (n, n + 1)` → `(n + 1, n + 1)` | the peer cites e1 as its e0 entry: a different message and key | `validate/src/lib.rt` | caught-by-proof |
+
+**What cannot be planted in B's code.** "An entry from another operation's log": every B
+function receives exactly one `&mut CryptoLog` (or `&CryptoLog`) and never makes or holds another;
+no B code can name a second log. Operation-level freshness (the log's recorded id) is the
+caller's, and is the I1 demonstrator's refusal table (rattle-http `shared/`). The index-0 plants
+above stand for "an entry from before the operation" within the same log.
