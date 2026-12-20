@@ -4,7 +4,7 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, Err, List, None, Ok, Option, Result, Some, [], cond, drop, eqb, false, inl, inr, leb, length,
-    ltb, not, refl, take, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+    ltb, min, not, ◌↔◌, refl, take, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
 from std.Path use ap, subst, sym, ◌∙◌
 from std.Option use none-ne-some, some-injective
 from Rattle.pki_der.specs.Der use read_tag
@@ -15,8 +15,8 @@ from Rattle.pki_time.specs.Time use T2050
 from Rattle.pki_spec.specs.Decode use
     accept_core, accept_tbs, alg_ok, bind, decode_cert, decode_cert_core, decode_tbs, decode_tbs_core,
     ext_oids_ok, ext_value_ok, exts_ok, issuer_ok, key_ok, name_ok, oid_ok, read_fields, serial_ok, some_exts,
-    wf_base, wf_core, wf_tbs
-from Rattle.pki_spec.specs.Path use Anchor, algs_ok, decoded_check, models_check, path_check
+    alg_unsupported, exts_absent, refused_kind, wf_base, wf_core, wf_tbs
+from Rattle.pki_spec.specs.Path use Anchor, algs_ok, ca_ok, decoded_check, links_ok, models_check, name_ok_for, path_check, sets_ok, times_ok
 from Rattle.pki_spec.specs.Lemmas.Decode use bind-some, decode_cert-exact, same-true
 from Rattle.pki_spec.specs.Lemmas.DecodeModel use wf-facts
 
@@ -138,3 +138,41 @@ pub path_check-extensions : (a : Anchor) (leaf int e : List ℕ) (now : ℕ) (l 
     → decode_cert_core leaf ≡ Some l → decode_cert_core int ≡ Some i → algs_ok l.0 i.0 ≡ true
     → (exts_ok l.0.exts && exts_ok i.0.exts) ≡ false → path_check a leaf int e now ≡ Some 3
 path_check-extensions a leaf int e now l i hl hi al x = rw (hl, hi, al, x) refl
+
+-- ── Malformed, exactly, for any input (review B-R2 finding 4) ───────────────────────────────
+
+kind-pos : (b c : Bool) → 1 ≤ cond b 2 (cond c 3 1)
+kind-pos true c = omega
+kind-pos false true = omega
+kind-pos false false = omega
+
+pub refused_kind-pos : (d : List ℕ) → 1 ≤ refused_kind d
+refused_kind-pos d = kind-pos (alg_unsupported d) (exts_absent d)
+
+pub decoded_check-not-1 : (a : Anchor) (l i : Tbs) (e : List ℕ) (now : ℕ) → decoded_check a l i e now ≢ Some 1
+unfolding algs_ok sets_ok ca_ok links_ok times_ok name_ok_for
+decoded_check-not-1 a l i e now = λ h. absurd (grind only (h))
+
+malformed-gen : {X : Type 0} (ol oi : Option X) (kl ki : ℕ) (dc : X → X → Option ℕ)
+    → ((x y : X) → dc x y ≢ Some 1) → 1 ≤ kl → 1 ≤ ki
+    → (elim ol as (λ _. Option ℕ) [
+          None ↦ elim oi as (λ _. Option ℕ) [ None ↦ Some (min kl ki) | Some _ ↦ Some kl ]
+        | Some l ↦ elim oi as (λ _. Option ℕ) [ None ↦ Some ki | Some i ↦ dc l i ] ] ≡ Some 1)
+      ↔ (((ol ≡ None) × (kl ≡ 1)) ⊎ ((oi ≡ None) × (ki ≡ 1)))
+malformed-gen None None kl ki dc n pl pi = (λ h. grind (h), λ c. grind (c))
+malformed-gen None (Some y) kl ki dc n pl pi = (λ h. grind (h), λ c. grind (c))
+malformed-gen (Some x) None kl ki dc n pl pi = (λ h. grind (h), λ c. grind (c))
+malformed-gen (Some x) (Some y) kl ki dc n pl pi = (λ h. absurd (n x y h), λ c. grind (c))
+
+-- path_check is Malformed (1) exactly when a certificate is refused by the core decoder with
+-- refused_kind 1: its DER shape, envelope, an AlgorithmIdentifier's OID, an extension's OID or a
+-- field rule fails, and it is not the case of a well-formed unsupported algorithm (2) or of an
+-- absent extensions field (3).
+pub path_check-malformed : (a : Anchor) (leaf int e : List ℕ) (now : ℕ)
+    → (path_check a leaf int e now ≡ Some 1)
+      ↔ (((decode_cert_core leaf ≡ None) × (refused_kind leaf ≡ 1))
+          ⊎ ((decode_cert_core int ≡ None) × (refused_kind int ≡ 1)))
+path_check-malformed a leaf int e now =
+    malformed-gen (decode_cert_core leaf) (decode_cert_core int) (refused_kind leaf) (refused_kind int)
+      (λ l i. decoded_check a l.0 i.0 e now) (λ x y. decoded_check-not-1 a x.0 y.0 e now)
+      (refused_kind-pos leaf) (refused_kind-pos int)
