@@ -28,8 +28,8 @@ slice lock after the command ends (rattle-http F-CR4).
 ## Last result (session 1)
 
 `tools/b build //cli:pkicli` exits 0 at the commit that records this; driver
-`bazel-bin/cli/pkicli` SHA-256 `b681f941ec32b1237ed3fa96fa16c6a97ba3ec694f04babee17ab051cd72ecbf`
-(at `30adc35`); every test passes (208 checks; `README.md` "Test counts").
+`bazel-bin/cli/pkicli` SHA-256 `62160bf1ee5e02a565f1dd446dd0b74ecffb84286068bf752e6061388dfc214d`
+(at the commit after `b30ee13` that records this); every test passes (231 checks; `README.md` "Test counts").
 
 ## Pins and output bases
 
@@ -39,14 +39,17 @@ slice lock after the command ends (rattle-http F-CR4).
 - `rattle_http_shared` by `local_path_override` to `../rattle-http/shared`, built with
   rattle-http at `680b107` and `shared/` clean (code as at `e8a359b`, the F-I1-GATE revision).
 - Output base: `~/code/rattle-pki` only (about 8 GB). The worker worktree's base was expunged
-  and the worktree removed at the end of session 1; branch `workers` is fully merged.
+  and the worktree removed at the end of session 1; branches `workers` and `workers2` are fully
+  merged.
 
 ## First open obligation
 
-No I2 contract is open. The first open items are integration: replace the byte-level `expected`
-and key parameters by I0's `DnsName` and `Public65`/`Public87` at the API surface (the DNS twins
-are proved equal, `dns/lemmas/Shared.antt`), and the Astra conformance review's findings
-(`docs/REVIEWS.md`, "B-R2").
+B-CR6: bind the signing key to the `IssuerInfo` a TBS was prepared under (add the issuer's public
+key to `IssuerInfo`; require `k.public ≡ issuer.public` in `issue_by_*`), `x509/src/issue.rt` and
+`pki/src/lib.rt`. Then: a single round-trip theorem over the Rattle producers (the twin-level one
+is `validate/lemmas/RoundTrip.antt`); I0 types (`DnsName`, `Public65`/`Public87`) at the API
+surface (the DNS twins are proved equal, `dns/lemmas/Shared.antt`); the remaining B-R2/B-R3 items
+in `docs/REVIEWS.md`.
 
 ## Profile and interface change requests
 

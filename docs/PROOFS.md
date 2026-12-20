@@ -85,3 +85,18 @@ function receives exactly one `&mut CryptoLog` (or `&CryptoLog`) and never makes
 no B code can name a second log. Operation-level freshness (the log's recorded id) is the
 caller's, and is the I1 demonstrator's refusal table (rattle-http `shared/`). The index-0 plants
 above stand for "an entry from before the operation" within the same log.
+
+## Plants of the review round (B-R2)
+
+| Bug | Where | Outcome |
+|---|---|---|
+| `build_csr` with the old length-only name check | `pki/src/lib.rt` | caught by proof (`named`) |
+| `build_csr` refusing after a successful signature | `pki/src/lib.rt` | caught by proof (`name`) |
+| `issue_by_root` reporting every signing error as `LogFull` | `pki/src/lib.rt` | caught by proof (`full`, `kept`) |
+| `prepare_root` accepting any serial; `prepare_leaf_tbs` with a length-only name check; `prepare_root` not checking the run-id | `x509/src/issue.rt` | caught by proof |
+| `assemble` storing a signature other than the one in the DER | `pki/src/lib.rt` | caught by proof (invariant) |
+| the EKU bound of 8 put back | twin `Decode.antt` | caught by the KAT `accepts-eku-9` |
+| an empty issuer allowed | twin `Decode.antt` | caught by `issuer-of` and the KAT `refuses-issuer-empty` |
+| an extension failure classified as `Malformed` | twin `decoded_check`; code `kinds` | caught by `path_check-extensions`; by proof |
+| `check_enrolled` ignoring the key | `validate/src/lib.rt` | caught by proof |
+| an empty anchor subject accepted | `validate/src/lib.rt` `anchor_from_root` | caught by proof |
