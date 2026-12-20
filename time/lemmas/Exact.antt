@@ -1,0 +1,45 @@
+-- Exactness of the reader: whatever parse_utc accepts is a time before 2050 that writes as
+-- exactly the octets it was read from.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from native.List use get_or
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_time.specs.Time use
+    T2050, accept, at, digits, fields_ok, pair, parse_utc, same, seconds, utc, year_of
+
+-- `same` decides equality.
+pub same-true : (a b : List ℕ) → same a b ≡ true → a ≡ b
+same-true [] [] _ = refl
+same-true [] (_ ∷ _) h = grind
+same-true (_ ∷ _) [] h = grind
+same-true (x ∷ xs) (y ∷ ys) h = grind (same-true xs ys)
+
+pub same-itself : (a : List ℕ) → same a a ≡ true
+same-itself [] = refl
+same-itself (x ∷ xs) = grind (same-itself xs)
+
+-- For any writer f: the test of `accept` gives back only a t before 2050 that f writes as b.
+pub accepted : (f : ℕ → List ℕ) (b : List ℕ) (u t : ℕ)
+    → cond (ltb u T2050 && same (f u) b) (Some u) None ≡ Some t → (f t ≡ b) × (t < T2050)
+accepted f b u t h = grind (same-true (f u) b)
+
+pub accept-exact : (b : List ℕ) (u t : ℕ) → accept b u ≡ Some t → (utc t ≡ b) × (t < T2050)
+accept-exact b u t h = accepted utc b u t h
+
+-- A test that gives Some gave what it guarded.
+pub cond-some : (c : Bool) (o : Option ℕ) (t : ℕ) → cond c o None ≡ Some t → o ≡ Some t
+cond-some true o t h = h
+cond-some false o t h = grind
+
+pub parse_utc-exact : (b : List ℕ) (t : ℕ) → parse_utc b ≡ Some t → (utc t ≡ b) × (t < T2050)
+parse_utc-exact b t h =
+    let y : ℕ = year_of (pair b 0) in
+    let c : Bool =
+        eqb (length b) 13 && digits b && eqb (at b 12) 90 &&
+        fields_ok y (pair b 2) (pair b 4) (pair b 6) (pair b 8) (pair b 10) in
+    let u : ℕ = seconds y (pair b 2) (pair b 4) (pair b 6) (pair b 8) (pair b 10) in
+    accept-exact b u t (cond-some c (accept b u) t h)

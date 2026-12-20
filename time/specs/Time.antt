@@ -13,7 +13,8 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, true, ℕ, ◌%◌, ◌&&◌,
-    ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+    ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌||◌, not
+from native.List use get_or
 
 -- 2050-01-01T00:00:00Z: 29,220 days of 86,400 seconds.
 abbrev pub T2050 : ℕ
@@ -59,6 +60,74 @@ utc t =
     let s : ℕ = t % 86400 in
     two (c.0 % 100) ++ two c.1 ++ two c.2 ++ two (s / 3600) ++ two (s % 3600 / 60) ++ two (s % 60) ++ [ 90 ]
 
--- parse_utc : List ℕ → Option ℕ, the exact inverse of `utc` on [0, T2050), is written by the
--- pki_time work (docs/PLAN.md §4): it reads the digits and accepts only if `utc` of the result
--- is the input.
+-- Reading. `parse_utc b` is `Some t` exactly when b is 13 octets YYMMDDHHMMSSZ that name a
+-- real date and time from 1970-01-01T00:00:00Z to 2049-12-31T23:59:59Z, and t is that time.
+-- The fields are read and range-checked, t is computed, and then b is accepted only if
+-- `t < T2050` and `utc t` is b itself, so exactness holds by construction
+-- (`parse_utc-exact` in `lemmas/Exact.antt`).
+
+-- The octet at position i (0 past the end).
+abbrev pub at : List ℕ → ℕ → ℕ
+at b i = get_or b i 0
+
+-- An ASCII digit, 0x30–0x39.
+abbrev pub digit : ℕ → Bool
+digit c = leb 48 c && leb c 57
+
+-- Octets 0–11 are all digits.
+abbrev pub digits : List ℕ → Bool
+digits b =
+    digit (at b 0) && digit (at b 1) && digit (at b 2) && digit (at b 3) && digit (at b 4) &&
+    digit (at b 5) && digit (at b 6) && digit (at b 7) && digit (at b 8) && digit (at b 9) &&
+    digit (at b 10) && digit (at b 11)
+
+-- The two-digit number at positions i and i + 1.
+abbrev pub pair : List ℕ → ℕ → ℕ
+pair b i = (at b i - 48) * 10 + (at b (i + 1) - 48)
+
+-- The year of a UTCTime YY (RFC 5280 §4.1.2.5.1): 19YY for YY ≥ 50, 20YY for YY < 50.
+abbrev pub year_of : ℕ → ℕ
+year_of yy = cond (ltb yy 50) (2000 + yy) (1900 + yy)
+
+-- The Gregorian leap rule.
+abbrev pub leap : ℕ → Bool
+leap y = (eqb (y % 4) 0 && not (eqb (y % 100) 0)) || eqb (y % 400) 0
+
+-- The number of days in month m (1–12) of year y.
+abbrev pub month_days : ℕ → ℕ → ℕ
+month_days y m =
+    cond (eqb m 2) (cond (leap y) 29 28)
+      (cond (eqb m 4 || eqb m 6 || eqb m 9 || eqb m 11) 30 31)
+
+-- The fields name a date from 1970 and a time of day (no leap second).
+abbrev pub fields_ok : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Bool
+fields_ok y m d h mi s =
+    leb 1970 y && leb 1 m && leb m 12 && leb 1 d && leb d (month_days y m) &&
+    ltb h 24 && ltb mi 60 && ltb s 60
+
+-- The POSIX time of those fields.
+abbrev pub seconds : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+seconds y m d h mi s = days y m d * 86400 + h * 3600 + mi * 60 + s
+
+-- Octet-wise equality of two lists, as a test.
+abbrev pub same : List ℕ → List ℕ → Bool
+same [] [] = true
+same [] (_ ∷ _) = false
+same (_ ∷ _) [] = false
+same (x ∷ xs) (y ∷ ys) = eqb x y && same xs ys
+
+-- The last step: t is accepted for b only if it is before 2050 and writes as b.
+abbrev pub accept : List ℕ → ℕ → Option ℕ
+accept b t = cond (ltb t T2050 && same (utc t) b) (Some t) None
+
+-- The time of the UTCTime octets b, if b is one exactly.
+abbrev pub parse_utc : List ℕ → Option ℕ
+parse_utc b =
+    let y : ℕ = year_of (pair b 0) in
+    let m : ℕ = pair b 2 in
+    let d : ℕ = pair b 4 in
+    let h : ℕ = pair b 6 in
+    let mi : ℕ = pair b 8 in
+    let s : ℕ = pair b 10 in
+    cond (eqb (length b) 13 && digits b && eqb (at b 12) 90 && fields_ok y m d h mi s)
+      (accept b (seconds y m d h mi s)) None

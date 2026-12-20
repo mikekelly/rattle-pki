@@ -1,0 +1,126 @@
+-- Known answers for the twin. Every expected value was computed independently with Python's
+-- calendar and time modules (calendar.timegm, time.gmtime), not from the twin.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from native.List use get_or
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_time.specs.Time use T2050, parse_utc, utc
+
+-- Writing: utc of each time, and the reader gives each time back.
+
+-- 1970-01-01T00:00:00Z is 0, written 700101000000Z.
+pub utc-epoch : utc 0 ≡ [ 55, 48, 48, 49, 48, 49, 48, 48, 48, 48, 48, 48, 90 ]
+utc-epoch = refl
+
+pub parse_utc-epoch : parse_utc [ 55, 48, 48, 49, 48, 49, 48, 48, 48, 48, 48, 48, 90 ] ≡ Some 0
+parse_utc-epoch = refl
+
+-- 2049-12-31T23:59:59Z is 2524607999, written 491231235959Z.
+pub utc-last : utc (T2050 - 1) ≡ [ 52, 57, 49, 50, 51, 49, 50, 51, 53, 57, 53, 57, 90 ]
+utc-last = refl
+
+pub parse_utc-last : parse_utc [ 52, 57, 49, 50, 51, 49, 50, 51, 53, 57, 53, 57, 90 ] ≡ Some 2524607999
+parse_utc-last = refl
+
+-- 2024-02-29T12:00:00Z is 1709208000, written 240229120000Z.
+pub utc-leap2024 : utc 1709208000 ≡ [ 50, 52, 48, 50, 50, 57, 49, 50, 48, 48, 48, 48, 90 ]
+utc-leap2024 = refl
+
+pub parse_utc-leap2024 : parse_utc [ 50, 52, 48, 50, 50, 57, 49, 50, 48, 48, 48, 48, 90 ] ≡ Some 1709208000
+parse_utc-leap2024 = refl
+
+-- 2000-02-29T00:00:00Z is 951782400, written 000229000000Z.
+pub utc-leap2000 : utc 951782400 ≡ [ 48, 48, 48, 50, 50, 57, 48, 48, 48, 48, 48, 48, 90 ]
+utc-leap2000 = refl
+
+pub parse_utc-leap2000 : parse_utc [ 48, 48, 48, 50, 50, 57, 48, 48, 48, 48, 48, 48, 90 ] ≡ Some 951782400
+parse_utc-leap2000 = refl
+
+-- 2025-12-20T12:19:00Z is 1766233140, written 251220121900Z.
+pub utc-dec2025 : utc 1766233140 ≡ [ 50, 53, 49, 50, 50, 48, 49, 50, 49, 57, 48, 48, 90 ]
+utc-dec2025 = refl
+
+pub parse_utc-dec2025 : parse_utc [ 50, 53, 49, 50, 50, 48, 49, 50, 49, 57, 48, 48, 90 ] ≡ Some 1766233140
+parse_utc-dec2025 = refl
+
+-- 1999-12-31T23:59:59Z is 946684799, written 991231235959Z.
+pub utc-end1999 : utc 946684799 ≡ [ 57, 57, 49, 50, 51, 49, 50, 51, 53, 57, 53, 57, 90 ]
+utc-end1999 = refl
+
+pub parse_utc-end1999 : parse_utc [ 57, 57, 49, 50, 51, 49, 50, 51, 53, 57, 53, 57, 90 ] ≡ Some 946684799
+parse_utc-end1999 = refl
+
+-- Refusals.
+
+-- 500101000000Z: 1950-01-01 (YY 50 is 1950, before 1970; 2050 has no UTCTime).
+pub parse_utc-refuses-1950 : parse_utc [ 53, 48, 48, 49, 48, 49, 48, 48, 48, 48, 48, 48, 90 ] ≡ None
+parse_utc-refuses-1950 = refl
+
+-- 691231235959Z: 1969-12-31T23:59:59Z, before 1970.
+pub parse_utc-refuses-1969 : parse_utc [ 54, 57, 49, 50, 51, 49, 50, 51, 53, 57, 53, 57, 90 ] ≡ None
+parse_utc-refuses-1969 = refl
+
+-- 230229000000Z: 2023 is not a leap year.
+pub parse_utc-refuses-feb29_2023 : parse_utc [ 50, 51, 48, 50, 50, 57, 48, 48, 48, 48, 48, 48, 90 ] ≡ None
+parse_utc-refuses-feb29_2023 = refl
+
+-- 241301000000Z: month 13.
+pub parse_utc-refuses-month13 : parse_utc [ 50, 52, 49, 51, 48, 49, 48, 48, 48, 48, 48, 48, 90 ] ≡ None
+parse_utc-refuses-month13 = refl
+
+-- 240001000000Z: month 0.
+pub parse_utc-refuses-month0 : parse_utc [ 50, 52, 48, 48, 48, 49, 48, 48, 48, 48, 48, 48, 90 ] ≡ None
+parse_utc-refuses-month0 = refl
+
+-- 240100000000Z: day 0.
+pub parse_utc-refuses-day0 : parse_utc [ 50, 52, 48, 49, 48, 48, 48, 48, 48, 48, 48, 48, 90 ] ≡ None
+parse_utc-refuses-day0 = refl
+
+-- 240101240000Z: hour 24.
+pub parse_utc-refuses-hour24 : parse_utc [ 50, 52, 48, 49, 48, 49, 50, 52, 48, 48, 48, 48, 90 ] ≡ None
+parse_utc-refuses-hour24 = refl
+
+-- 240101006000Z: minute 60.
+pub parse_utc-refuses-minute60 : parse_utc [ 50, 52, 48, 49, 48, 49, 48, 48, 54, 48, 48, 48, 90 ] ≡ None
+parse_utc-refuses-minute60 = refl
+
+-- 240101000060Z: second 60 (no leap second).
+pub parse_utc-refuses-second60 : parse_utc [ 50, 52, 48, 49, 48, 49, 48, 48, 48, 48, 54, 48, 90 ] ≡ None
+parse_utc-refuses-second60 = refl
+
+-- 700101000000z: lower-case z.
+pub parse_utc-refuses-lower_z : parse_utc [ 55, 48, 48, 49, 48, 49, 48, 48, 48, 48, 48, 48, 122 ] ≡ None
+parse_utc-refuses-lower_z = refl
+
+-- 7001010000000: 13 digits and no Z.
+pub parse_utc-refuses-no_z : parse_utc [ 55, 48, 48, 49, 48, 49, 48, 48, 48, 48, 48, 48, 48 ] ≡ None
+parse_utc-refuses-no_z = refl
+
+-- 70010100000AZ: a non-digit.
+pub parse_utc-refuses-not_digit : parse_utc [ 55, 48, 48, 49, 48, 49, 48, 48, 48, 48, 48, 65, 90 ] ≡ None
+parse_utc-refuses-not_digit = refl
+
+-- 70010100000Z: 12 octets.
+pub parse_utc-refuses-short : parse_utc [ 55, 48, 48, 49, 48, 49, 48, 48, 48, 48, 48, 90 ] ≡ None
+parse_utc-refuses-short = refl
+
+-- 7001010000000Z: 14 octets.
+pub parse_utc-refuses-long : parse_utc [ 55, 48, 48, 49, 48, 49, 48, 48, 48, 48, 48, 48, 48, 90 ] ≡ None
+parse_utc-refuses-long = refl
+
+-- 700101000000ZZ: 14 octets, two Z.
+pub parse_utc-refuses-long_zz : parse_utc [ 55, 48, 48, 49, 48, 49, 48, 48, 48, 48, 48, 48, 90, 90 ] ≡ None
+parse_utc-refuses-long_zz = refl
+
+-- 7001010000Z: seconds absent.
+pub parse_utc-refuses-no_seconds : parse_utc [ 55, 48, 48, 49, 48, 49, 48, 48, 48, 48, 90 ] ≡ None
+parse_utc-refuses-no_seconds = refl
+
+-- (empty): no octets.
+pub parse_utc-refuses-empty : parse_utc [] ≡ None
+parse_utc-refuses-empty = refl
+
