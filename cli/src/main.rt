@@ -38,7 +38,7 @@
 #![targets("x86_64-linux")]
 #![total]
 
-use pki_x509::issue::{int_info, prepare_intermediate, prepare_leaf_tbs, prepare_root, root_info, IssuerIds};
+use pki_x509::issue::{bootstrap_prepare, prepare_leaf_tbs, IssuerIds};
 use rattle_http_shared::keys::{Entropy, FixtureEntropy};
 use rattle_http_shared::sig::{self, LogIds};
 
@@ -483,26 +483,16 @@ fn answer_chain(log_ids: &mut LogIds, f1: &[u8], f2: &[u8], f3: &[u8]) -> Option
     let int_pub: [u8; 2592] = int_key.public_key().to_bytes();
     let leaf_pub: [u8; 1952] = leaf_key.public_key().to_bytes();
     let boot_pub: [u8; 1952] = boot_key.public_key().to_bytes();
-    let mut root_serials = match issuer_ids.issuer() { Some(c) => c, None => return Some(invalid()) };
-    let mut int_serials = match issuer_ids.issuer() { Some(c) => c, None => return Some(invalid()) };
-    let root_id = root_serials.issuer();
-    let int_id = int_serials.issuer();
-    // The root: serial 1 of its own domain, self-signed.
-    let s1 = match root_serials.take() { Some(a) => a, None => return Some(invalid()) };
-    let p_root = match prepare_root(&run, s1, t0, &root_pub) { Ok(p) => p, Err(_) => return Some(invalid()) };
-    let rinfo = root_info(root_id, &run, t0, &root_pub);
+    // B's bootstrap preparation: root serials 1 and 2, the bootstrap leaf at the intermediate's
+    // serial 1, and the intermediate's counter (at 2) for enrollment.
+    let boot = match bootstrap_prepare(&mut issuer_ids, &run, t0, &root_pub, &int_pub, &boot_pub) { Ok(b) => b, Err(_) => return Some(invalid()) };
+    let (p_root, p_int, p_boot, rinfo, iinfo, mut int_serials) = boot.into_parts();
+    let root_id = rinfo.id();
+    let int_id = iinfo.id();
     let rnd1 = match e_rnd.draw() { Some(r) => r, None => return Some(invalid()) };
     let root_cert = match pki_api::issue_by_root(&mut log, &root_key, p_root, root_id, rnd1) { Ok(c) => c, Err(_) => return Some(invalid()) };
-    // The intermediate: serial 2 of the root's domain.
-    let s2 = match root_serials.take() { Some(a) => a, None => return Some(invalid()) };
-    let p_int = match prepare_intermediate(&rinfo, &run, s2, t0, &int_pub) { Ok(p) => p, Err(_) => return Some(invalid()) };
-    let iinfo = int_info(int_id, &run, &rinfo, t0, &int_pub);
     let rnd2 = match e_rnd.draw() { Some(r) => r, None => return Some(invalid()) };
     let int_cert = match pki_api::issue_by_root(&mut log, &root_key, p_int, root_id, rnd2) { Ok(c) => c, Err(_) => return Some(invalid()) };
-    // The bootstrap leaf for cat.test: serial 1 of the intermediate's domain.
-    let cat: [u8; 8] = [99u8, 97u8, 116u8, 46u8, 116u8, 101u8, 115u8, 116u8];
-    let s3 = match int_serials.take() { Some(a) => a, None => return Some(invalid()) };
-    let p_boot = match prepare_leaf_tbs(&iinfo, s3, t0, &boot_pub, &cat) { Ok(p) => p, Err(_) => return Some(invalid()) };
     let rnd3 = match e_rnd.draw() { Some(r) => r, None => return Some(invalid()) };
     let boot_cert = match pki_api::issue_by_intermediate(&mut log, &int_key, p_boot, int_id, rnd3) { Ok(c) => c, Err(_) => return Some(invalid()) };
     // The enrolled leaf for DNS: serial 2 of the intermediate's domain.
