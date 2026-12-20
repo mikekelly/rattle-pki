@@ -1,0 +1,17 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.pki_der.crate.given use push_int_pos-given
+from Rattle.pki_der.specs.Der use be_octets
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+
+abbrev pub push_int_pos {𝓁} : push_int_pos-given {𝓁, _}
+push_int_pos = record {
+  loop-m = λ now. (now.j ≤ 8) × (now.m < 256 ^ now.j) × (length now.buf ≡ 8)
+    × (be_octets now.j now.m ++ drop now.j now.buf ≡ be_octets 8 now.n);
+  loop-m-measure = λ now. now.m;
+}
