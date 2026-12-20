@@ -66,3 +66,34 @@ decode-by-re-encoding is sound for this subset; findings 1–7 to be addressed i
 | 15 | should-fix | Proof targets and plants; claims table rows | **Fixed.** §9 retargeted; I-R lemma added (§6.6); §10 has rows. |
 | 16 | note | Constants check out | — |
 | 17 | note | Interface requests | 13.1 kept for change control; 13.2 withdrawn as above; 13.3 kept local. |
+
+## B-R2: Astra 6.3 (high), conformance review of `c518bec`
+
+**Run:** `/home/ubuntu/code/rattle/logs/astra-pki-conformance/` (`question.md`, `events.jsonl`,
+`verdict.md`), read-only. Astra changed nothing and ran nothing; it confirmed the driver hash.
+**Verdict:** "Revise before handoff": DER framing, signed spans, the encoder, structural CSR
+verification and `validate_server`'s log framing are strong; 12 blocking and 7 should-fix
+findings on missing semantic obligations, overstated claims and evidence gaps.
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | `build_csr` lacks `Accepts` and projections; accepts non-canonical names | W-der (this session): canonical name required, `csr-accepts`, `built` clause extended. See the row's final status below. |
+| 2 | Round trip only for simultaneous issuance; premises not discharged; no full composition | **Fixed in part:** `chain-ok`, `path-ok`, `round-trip` now take independent preparation times for the intermediate and the leaf (`97d29fe`). The well-formedness premises remain explicit premises, each discharged by a producer's contract (`bootstrap_prepare`, `int_info`, run-id and DNS checks); a single theorem over the Rattle producers stays Open. |
+| 3 | Result types lack durable semantic invariants | W-der (`PreparedCertificate`, `VerifiedCsr`, `IssuedCertificate`), W-time (`ValidatedPeer`). |
+| 4 | `check_enrolled` not bound to a `ValidatedPeer`; not called by the driver | W-time: `check_enrolled(&ValidatedPeer, …)` in `validate/`; the driver calls it. |
+| 5 | Issuer identity not bound to the signing key | **Proposed B-CR6** (rattle-http WORKSTREAMS.md): an explicit F obligation now, and B adds the issuer key to `IssuerInfo` with `k.public ≡ issuer.public` in `issue_by_*` next session. A mismatch is never accepted by `validate_server`. |
+| 6 | Signing helpers lack error-path framing | W-der: the shared crate's `full`/`kept`/`failed` equations propagated. |
+| 7 | Preparation accepts inputs outside the role models' domain | W-der: `RunId`, canonical DNS at the preparers, root serial 1, `Ok → wf_tbs`. |
+| 8 | EKU upper bound of 8 purposes | W-time: bound removed; the nine-purpose test is in `tests/validate.py`. |
+| 9 | Refusal precedence and categories | **Fixed (text):** the acknowledgement now lists the built order (ChainShape, Malformed, Algorithm, Extensions, CaConstraints, WrongAnchor, Linkage, Expired, WrongName) and PLAN §5.3's completeness sentence says e1 follows only an `ok` e0. W-time: unknown or ungrammatical extensions become `Extensions` (→ `unsupported_certificate`), not `Malformed`. |
+| 10 | Crypto-boundary claims overstated | **Fixed:** H-WRAP-* are "Tested only, independent review Open" (the shared crate's status); H-MLDSA-VERIFY and H-WRAP-VERIFY added to the hypotheses; `assemble`'s O1/O2/O3 stated; the unconditional log equations separated from their cryptographic reading. |
+| 11 | Three-certificate chain and unknown critical extension's kind untested | **Fixed:** driver `validatechain`; tests for 1- and 3-certificate chains (`chainshape`) and for an unknown critical extension on a properly signed leaf (expects `extensions`, after W-time's change). |
+| 12 | Mutation record incomplete; `plant.sh` counted any failure | **Fixed in part:** `plant.sh` classifies outcomes (proof, checker, not caught, inconclusive); faithful re-plants recorded (CSR re-encoding dropped; peer citing e1 as e0); "an entry from another operation's log" is explained as not expressible in B's code (one log in, none made). The SAN test attribution is corrected. Further twin plants stay Open. |
+| 13 | Empty issuer accepted | W-time: non-empty issuer; `anchor_from_root` requires a non-empty subject. |
+| 14 | Local decoder restrictions need profile disposition | **Proposed B-CR7** (UTF8String-only CN, 20-octet key identifiers, pathLen < 128, one-octet KU) alongside B-CR2 (D-X3, D-X4). |
+| 15 | CSR refusal categories differ from the plan | **Proposed B-CR8** (record the built meanings; all map to `badCSR`). |
+| 16 | 5,617-octet CSR maximum and 8-octet serial bound | W-der if time; otherwise Open. |
+| 17 | Serial uniqueness status; exhaustion biconditional | **Fixed (status):** split into a Proved per-counter row and a Tested-only process-wide row (`IssuerIds::take` once, a run fact as F-CR1). W-der: the biconditional. |
+| 18 | Further fixtures | Partly by 11; the rest (trailing-dot CSR SAN, per-certificate validity, IP SAN in a certificate, `LogFull` observations through the driver, peer fields) stay Open. |
+| 19 | Documentation overstatements | **Fixed:** SPEC-REVIEW (calendar evidence, DNS refinement), HANDOFF (test list, version checks), fixture revisions. |
+| 20–23 | Notes (spans, encoder octets, non-vacuous verification, `prove!` as hints) | Agreed; README qualifies `read_tlv`'s premises. |
