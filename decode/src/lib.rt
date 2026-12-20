@@ -11,6 +11,7 @@ use std::marker::Model;
 ghost { use Rattle.pki_der.specs.Der as der };
 ghost { use Rattle.pki_spec.specs.X509 as x };
 ghost { use Rattle.pki_spec.specs.Decode as d };
+ghost { use Rattle.pki_time.specs.Time as time };
 
 /// A copy of `s`.
 fn copy(s: &[u8]) -> Vec<u8>
@@ -596,4 +597,168 @@ fn exts_ok(es: &[ExtOut]) -> bool
         return true;
     }
     ext_value_ok(&es[0].oid, &es[0].value) && !oid_in(&es[0].oid, &es[1..]) && exts_ok(&es[1..])
+}
+
+// ── Re-encoding and the decoders ────────────────────────────────────────────────────────────
+
+/// `x.encode_ext e`.
+fn encode_ext(e: &ExtOut) -> Vec<u64>
+    ensures { result ≡ x.encode_ext e.now }
+{
+    let mut c = tlv8(6, &e.oid);
+    if e.critical {
+        c.push(1);
+        c.push(1);
+        c.push(255);
+    }
+    let mut v = tlv8(4, &e.value);
+    c.append(&mut v);
+    tlv64(48, &c)
+}
+
+/// `x.encode_exts es`.
+fn encode_exts(es: &[ExtOut]) -> Vec<u64>
+    ensures { result ≡ x.encode_exts es.now }
+{
+    if es.len() == 0 {
+        return Vec::new();
+    }
+    let mut v = encode_ext(&es[0]);
+    let mut rest = encode_exts(&es[1..]);
+    v.append(&mut rest);
+    v
+}
+
+/// Appends `x.alg_id a`.
+fn push_alg_id(out: &mut Vec<u64>, a: u64)
+    ensures { out.new ≡ out.old ++ x.alg_id a }
+{
+    if a == 65 {
+        push_all(out, &[48, 11, 6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 18]);
+    } else if a == 87 {
+        push_all(out, &[48, 11, 6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 19]);
+    }
+}
+
+/// `x.encode_tbs m`, for times before 2050.
+fn encode_tbs(m: &TbsOut) -> Vec<u64>
+    requires { m.now.not_before < time.T2050 × m.now.not_after < time.T2050 }
+    ensures { result ≡ x.encode_tbs m.now }
+{
+    let mut head = Vec::new();
+    push_all(&mut head, &[160, 3, 2, 1, 2]);
+    let mut serial = tlv8(2, &m.serial);
+    head.append(&mut serial);
+    push_alg_id(&mut head, m.sig_alg);
+    push_octets(&mut head, &m.issuer);
+    let mut times = tlv8(23, &pki_time::utc_time(m.not_before));
+    let mut na = tlv8(23, &pki_time::utc_time(m.not_after));
+    times.append(&mut na);
+    let mut tail = tlv64(48, &times);
+    push_octets(&mut tail, &m.subject);
+    let mut spki = Vec::new();
+    push_alg_id(&mut spki, m.key_alg);
+    let mut bits = Vec::new();
+    bits.push(0u64);
+    push_octets(&mut bits, &m.key);
+    let mut b = tlv64(3, &bits);
+    spki.append(&mut b);
+    let mut spki_tlv = tlv64(48, &spki);
+    tail.append(&mut spki_tlv);
+    let mut e = tlv64(163, &tlv64(48, &encode_exts(&m.exts)));
+    tail.append(&mut e);
+    head.append(&mut tail);
+    tlv64(48, &head)
+}
+
+/// The tests of `d.wf_tbs m` but its last.
+fn wf_fields(m: &TbsOut) -> bool
+    ensures {
+        result ≡ (d.serial_ok m.now.serial && d.alg_ok m.now.sig_alg && d.name_ok m.now.issuer
+          && ltb m.now.not_before time.T2050 && ltb m.now.not_after time.T2050
+          && d.name_ok m.now.subject && d.key_ok m.now.key_alg m.now.key && d.some_exts m.now.exts
+          && d.exts_ok m.now.exts)
+    }
+{
+    serial_ok(&m.serial) && alg_ok(m.sig_alg) && name_ok(&m.issuer) && m.not_before < 2524608000
+        && m.not_after < 2524608000 && name_ok(&m.subject) && key_ok(m.key_alg, &m.key)
+        && m.exts.len() != 0 && exts_ok(&m.exts)
+}
+
+/// `x.same a b`, of values and octets.
+fn same_rev(a: &[u64], b: &[u8]) -> bool
+    ensures { result ≡ x.same a.now b.now }
+{
+    same_wide(b, a)
+}
+
+/// `x.same (x.encode_tbs m) b`, for times before 2050, with the length test of `d.wf_tbs`.
+fn writes_as(m: &TbsOut, b: &[u8]) -> bool
+    requires { m.now.not_before < time.T2050 × m.now.not_after < time.T2050 }
+    ensures {
+        result ≡ (leb (length (x.encode_tbs m.now)) x.DER_CAP && x.same (x.encode_tbs m.now) b.now)
+    }
+{
+    let e = encode_tbs(m);
+    e.len() <= 8192 && same_rev(&e, b)
+}
+
+/// `d.wf_tbs m && x.same (x.encode_tbs m) b`.
+fn accepts(m: &TbsOut, b: &[u8]) -> bool
+    ensures { result ≡ (d.wf_tbs m.now && x.same (x.encode_tbs m.now) b.now) }
+{
+    wf_fields(m) && writes_as(m, b)
+}
+
+/// `d.accept_tbs b m`: m if it is well formed and writes as b.
+fn accept_tbs(b: &[u8], m: TbsOut) -> Option<TbsOut>
+    ensures { result ≡ d.accept_tbs b.now m }
+{
+    if accepts(&m, b) {
+        Some(m)
+    } else {
+        None
+    }
+}
+
+/// The model of the TBSCertificate TLV `b`, if `b` is exactly one of the profile
+/// (`d.decode_tbs`, docs/PLAN.md §4.3).
+pub fn decode_tbs(b: &[u8]) -> Option<TbsOut>
+    ensures { result ≡ d.decode_tbs b.now }
+{
+    match read_tag(48, b) {
+        None => None,
+        Some((c, _rest)) => match read_fields(&c) {
+            None => None,
+            Some(m) => accept_tbs(b, m),
+        },
+    }
+}
+
+/// The TBS's signature algorithm.
+fn sig_alg_of(m: &TbsOut) -> u64
+    ensures { result ≡ m.now.sig_alg }
+{
+    m.sig_alg
+}
+
+/// The model, signature algorithm and signature of the certificate `c`, if `c` is exactly one
+/// of the profile: its signed envelope (`pki_span::split`), its TBS decoded, and the outer
+/// algorithm the TBS's own (`d.decode_cert`).
+pub fn decode_cert(c: &[u8]) -> Option<(TbsOut, u64, Vec<u8>)>
+    ensures { result ≡ d.decode_cert c.now }
+{
+    match pki_span::split(c) {
+        None => None,
+        Some((ts, te, a, ss)) => match decode_tbs(&c[ts..te]) {
+            None => None,
+            Some(m) => {
+                if a as u64 == sig_alg_of(&m) {
+                    Some((m, a as u64, copy(&c[ss..])))
+                } else {
+                    None
+                }
+            }
+        },
+    }
 }

@@ -61,3 +61,6 @@ same_wide = record {
       (same_octets now.a.now now.b.now ≡ same_octets (drop now.i now.a.now) (drop now.i now.b.now));
   loop-i-measure = λ now. length now.a - now.i;
 }
+
+abbrev pub encode_exts-size : slice-RefSlice-Value ExtOut-Value → ℕ
+encode_exts-size s = length s.now

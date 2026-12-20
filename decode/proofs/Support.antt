@@ -8,7 +8,10 @@ from RattleGenerated.Prelude use
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
 from native.List use drop-length, get_elem?
 from std.Path use ap, subst, sym, ◌∙◌
-from Rattle.pki_spec.specs.X509 use same
+from Rattle.pki_spec.specs.X509 use Tbs, same
+from Rattle.pki_spec.specs.Envelope use envelope
+from Rattle.pki_spec.specs.Decode use bind, decode_cert, decode_tbs
+from Rattle.pki_span.specs use lift_split
 
 pub same-lengths : (a b : List ℕ) → length a ≢ length b → same a b ≡ false
 same-lengths [] [] h = absurd (h refl)
@@ -22,3 +25,18 @@ same-step u b i x y hu hb = rw (drop_next u i hu, drop_next b i hb) refl
 
 pub same-end : (u b : List ℕ) → length u ≡ length b → same (drop (length u) u) (drop (length u) b) ≡ true
 same-end u b e = rw (drop-length u, e, drop-length b) refl
+
+pub same-sym : (a b : List ℕ) → same a b ≡ same b a
+same-sym [] [] = refl
+same-sym [] (_ ∷ _) = refl
+same-sym (_ ∷ _) [] = refl
+same-sym (x ∷ xs) (y ∷ ys) = grind (same-sym xs ys)
+
+-- decode_cert after the envelope split.
+pub decode_cert-split : (c : List ℕ) (p : ℕ × ℕ × ℕ × ℕ) → lift_split c (Some p) ≡ envelope c
+    → decode_cert c ≡ bind (decode_tbs (take (p.1 - p.0) (drop p.0 c)))
+        (λ m. cond (eqb p.2 m.sig_alg) (Some (m, p.2, drop p.3 c)) None)
+decode_cert-split c p e = ap (λ o. bind o (λ e. bind (decode_tbs e.0) (λ m. cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None))) (sym e)
+
+pub decode_cert-none : (c : List ℕ) → lift_split c None ≡ envelope c → decode_cert c ≡ None
+decode_cert-none c e = ap (λ o. bind o (λ e. bind (decode_tbs e.0) (λ m. cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None))) (sym e)

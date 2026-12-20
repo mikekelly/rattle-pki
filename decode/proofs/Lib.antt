@@ -3,8 +3,58 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
 from std.List use append-nil, append_assoc
-from Rattle.pki_decode.crate.proofs.Support use same-end, same-lengths, same-step
+from std.Path use ◌∙◌
+from Rattle.pki_decode.crate.needs use decode_cert-returns-goal, same_rev-returns-goal
+from std.Path use ap, sym
+from Rattle.pki_span.specs use lift_split
+from RattleGenerated.Prelude use List, None, Some, cond, drop, eqb, false, take, true, ℕ, inl, inr, ◌-◌, ◌≡◌
+from Rattle.pki_spec.specs.X509 use Tbs
+from native.List use drop-take
+from Rattle.pki_spec.specs.Decode use bind, decode_cert, decode_tbs
+from Rattle.pki_decode.crate.proofs.Support use decode_cert-none, decode_cert-split, same-end, same-lengths, same-step, same-sym
 
 pub mod Support
 
-pub ruleset default_tactic = (with_elements, append-nil, append_assoc, same-lengths, same-step, same-end)
+pub ruleset default_tactic = (with_elements, append-nil, append_assoc, same-lengths, same-step, same-end,
+    decode_cert-none, decode_cert-split)
+
+pub same_rev-returns {𝓁} : same_rev-returns-goal {𝓁}
+same_rev-returns known = known.same_wide.ensures.value ∙ same-sym known.args.b.now known.args.a.now
+
+pub decode_cert-returns {𝓁} : decode_cert-returns-goal {𝓁}
+decode_cert-returns known =
+    let c : List ℕ = known.args.c.now in
+    let V = known.split.ensures.value in
+    elim known.match-split.branch [
+      inl way ↦
+        let n = decode_cert-none c (ap (lift_split c) (sym way.in-None.is) ∙ V) in
+        way.value-is ∙ sym n
+    | inr way ↦
+        let p = way.in-Some.field-0 in
+        let T : List ℕ = take (p.1 - p.0) (drop p.0 c) in
+        let G = λ (m : Tbs). cond (eqb p.2 m.sig_alg) (Some (m, p.2, drop p.3 c)) None in
+        let S : decode_cert c ≡ bind (decode_tbs T) G = decode_cert-split c p (ap (lift_split c) (sym way.in-Some.is) ∙ V) in
+        let i : way.index.result.now ≡ T = way.index.ensures.value ∙ drop-take p.0 p.1 c in
+        let D : way.decode_tbs.result ≡ decode_tbs T = way.decode_tbs.ensures.value ∙ ap decode_tbs i in
+        elim way.match-decode_tbs.branch [
+          inl w2 ↦
+            way.value-is ∙ w2.value-is ∙ sym (S ∙ ap (λ o. bind o G) (sym D ∙ w2.in-None-decode_tbs.is))
+        | inr w2 ↦
+            let f = w2.in-Some-decode_tbs.field-0 in
+            let S2 : decode_cert c ≡ G f = S ∙ ap (λ o. bind o G) (sym D ∙ w2.in-Some-decode_tbs.is) in
+            elim w2.if-a-sig_alg_of.branch [
+              inl w3 ↦
+                let e1 : eqb p.2 f.sig_alg ≡ true =
+                    grind only (w3.if-a-sig_alg_of.is, w2.sig_alg_of.ensures.value) in
+                let g : G f ≡ Some (f, p.2, drop p.3 c) = ap (λ b. cond b (Some (f, p.2, drop p.3 c)) None) e1 in
+                let cp : w3.copy.result ≡ drop p.3 c =
+                    w3.copy.ensures.value ∙ w3.index-then-a-sig_alg_of.ensures.value in
+                way.value-is ∙ w2.value-is ∙ w3.value-is ∙ ap (λ x. Some (f, p.2, x)) cp ∙ sym (S2 ∙ g)
+            | inr w3 ↦
+                let e1 : eqb p.2 f.sig_alg ≡ false =
+                    grind only (w3.if-a-sig_alg_of.is, w2.sig_alg_of.ensures.value) in
+                let g : G f ≡ None = ap (λ b. cond b (Some (f, p.2, drop p.3 c)) None) e1 in
+                way.value-is ∙ w2.value-is ∙ w3.value-is ∙ sym (S2 ∙ g)
+            ]
+        ]
+    ]
