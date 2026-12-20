@@ -7,3 +7,5 @@ pub use Rattle.pki_spec.specs.Csr as Csr
 pub mod Lemmas
 pub mod Decode
 pub use Rattle.pki_spec.specs.Decode as Decode
+pub mod Path
+pub use Rattle.pki_spec.specs.Path as Path
