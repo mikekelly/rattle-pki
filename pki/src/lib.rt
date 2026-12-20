@@ -25,28 +25,45 @@ ghost { use Rattle.pki_dns.specs.Dns as dn };
 ghost { from native.List use get_elem? };
 ghost { use Rattle.rattle_http_shared.types as st };
 
-/// An issued certificate: its DER, the TBS it was assembled from, its issuer's id and serial,
-/// and the index of the issuer's signing entry.
+/// An issued certificate: its DER, the whole prepared certificate it was assembled from (TBS,
+/// issuer, serial, subject public key, and the prepared TBS's approved model), the issuer's
+/// signature, and the index of the issuer's signing entry. Its DER is always the Certificate of
+/// that TBS and signature (finding 3).
 #[derive(Drop)]
 pub struct IssuedCertificate {
     der: Vec<u8>,
-    tbs: Vec<u8>,
-    issuer: u64,
-    serial: u64,
+    prepared: PreparedCertificate,
+    signature: Vec<u8>,
     sig_entry: usize,
+    ghost assembled: { (der ≡ x.encode_cert prepared.0 87 signature) × (length signature ≡ 4627) },
 }
 
 impl Model for IssuedCertificate {
-    ghost Value = { List ℕ × List ℕ × ℕ × ℕ × ℕ };
-    ghost IssuedCertificate = { λ der tbs issuer serial sig_entry. (der, tbs, issuer, serial, sig_entry) };
+    ghost Value = { List ℕ × (List ℕ × ℕ × ℕ × List ℕ) × List ℕ × ℕ };
+    ghost IssuedCertificate = { λ der prepared signature sig_entry. (der, prepared, signature, sig_entry) };
 }
 
 impl IssuedCertificate {
-    /// The certificate's DER.
+    /// The certificate's DER: the Certificate of the prepared TBS and the signature.
     pub fn der(&self) -> &[u8]
         ensures { result.now ≡ self.now.0 }
+        ensures assembled { result.now ≡ x.encode_cert self.now.1.0 87 self.now.2 }
     {
         self.der.as_slice()
+    }
+
+    /// The prepared certificate it was assembled from.
+    pub fn prepared(&self) -> &PreparedCertificate
+        ensures { result.now ≡ self.now.1 }
+    {
+        &self.prepared
+    }
+
+    /// The index of the issuer's signing entry.
+    pub fn sig_entry(&self) -> usize
+        ensures { result ≡ self.now.3 }
+    {
+        self.sig_entry
     }
 }
 
@@ -57,13 +74,13 @@ impl IssuedCertificate {
 pub fn assemble(log: &CryptoLog, p: PreparedCertificate, sig: &Sig87, sig_entry: usize, issuer_public: &Public87, issuer: u64) -> IssuedCertificate
     requires signed { get_elem? log.now.entries sig_entry ≡ Some (s.entry st.Sign st.CertIssue issuer_public.now (msg.tbs p.0) sig.now true) }
     requires same_issuer { p.1 ≡ issuer }
-    ensures { result ≡ (x.encode_cert p.0 87 sig.now, p.0, p.1, p.2, sig_entry) }
+    ensures { result ≡ (x.encode_cert p.0 87 sig.now, p, sig.now, sig_entry) }
 {
     let bytes: [u8; 4627] = sig.to_bytes();
     let der: Vec<u8> = pki_x509::encode_cert(p.tbs(), 87u8, &bytes);
-    let mut tbs: Vec<u8> = Vec::new();
-    tbs.extend_from_slice(p.tbs());
-    IssuedCertificate { der: der, tbs: tbs, issuer: p.issuer(), serial: p.serial(), sig_entry: sig_entry }
+    let mut signature: Vec<u8> = Vec::new();
+    signature.extend_from_slice(&bytes);
+    IssuedCertificate { der: der, prepared: p, signature: signature, sig_entry: sig_entry }
 }
 
 /// Why `build_csr` made no CSR.
@@ -128,8 +145,8 @@ pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, i
     requires same_issuer { p.1 ≡ issuer }
     ensures id { log.new.id ≡ log.old.id }
     ensures issued {
-        (c : List ℕ × List ℕ × ℕ × ℕ × ℕ) → result ≡ Ok c →
-        (t : List ℕ) × (c ≡ (x.encode_cert p.0 87 t, p.0, p.1, p.2, length log.old.entries))
+        (c : List ℕ × (List ℕ × ℕ × ℕ × List ℕ) × List ℕ × ℕ) → result ≡ Ok c →
+        (t : List ℕ) × (c ≡ (x.encode_cert p.0 87 t, p, t, length log.old.entries))
         × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) t true ])
     }
     ensures full { (result ≡ Err st.LogFull) ↔ (st.LOG_LIMIT ≤ length log.old.entries) }
@@ -155,8 +172,8 @@ pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: Prepar
     requires same_issuer { p.1 ≡ issuer }
     ensures id { log.new.id ≡ log.old.id }
     ensures issued {
-        (c : List ℕ × List ℕ × ℕ × ℕ × ℕ) → result ≡ Ok c →
-        (t : List ℕ) × (c ≡ (x.encode_cert p.0 87 t, p.0, p.1, p.2, length log.old.entries))
+        (c : List ℕ × (List ℕ × ℕ × ℕ × List ℕ) × List ℕ × ℕ) → result ≡ Ok c →
+        (t : List ℕ) × (c ≡ (x.encode_cert p.0 87 t, p, t, length log.old.entries))
         × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) t true ])
     }
     ensures full { (result ≡ Err st.LogFull) ↔ (st.LOG_LIMIT ≤ length log.old.entries) }

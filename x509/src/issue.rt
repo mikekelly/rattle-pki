@@ -9,6 +9,7 @@ use core::sync::TakeOnce;
 ghost { use Rattle.pki_time.specs.Time as time };
 ghost { use Rattle.pki_spec.specs.X509 as x };
 ghost { use Rattle.pki_dns.specs.Dns as dn };
+ghost { use Rattle.pki_spec.specs.Decode as dec };
 
 /// Why a preparation was refused.
 #[derive(Clone, Copy, Drop)]
@@ -143,6 +144,7 @@ pub struct PreparedCertificate {
     serial: u64,
     subject_public: Vec<u8>,
     ghost small: { length tbs ≤ 3543 },
+    ghost approved: { (m : x.Tbs) × (dec.wf_tbs m ≡ true) × (tbs ≡ x.encode_tbs m) },
 }
 
 impl Model for PreparedCertificate {
@@ -155,6 +157,7 @@ impl PreparedCertificate {
     pub fn tbs(&self) -> &[u8]
         ensures { result.now ≡ self.now.0 }
         ensures size { length result.now ≤ 3543 }
+        ensures approved { (m : x.Tbs) × (dec.wf_tbs m ≡ true) × (result.now ≡ x.encode_tbs m) }
     {
         self.tbs.as_slice()
     }
@@ -182,7 +185,7 @@ pub struct IssuerInfo {
     key_id: Vec<u8>,
     not_before: u64,
     not_after: u64,
-    ghost sizes: { (length name < 64) × (length key_id ≡ 20) × (not_before < time.T2050) × (not_after < time.T2050) },
+    ghost sizes: { (length name < 64) × (length key_id ≡ 20) × (not_before < time.T2050) × (not_after < time.T2050) × (dec.issuer_ok name ≡ true) },
 }
 
 impl Model for IssuerInfo {
@@ -202,6 +205,7 @@ impl IssuerInfo {
     pub fn name(&self) -> &[u8]
         ensures { result.now ≡ self.now.1 }
         ensures size { length result.now < 64 }
+        ensures issuer { dec.issuer_ok result.now ≡ true }
     {
         self.name.as_slice()
     }
@@ -241,6 +245,7 @@ pub fn prepare_root(run: &[u8; 16], serial: SerialAlloc, t0: u64, key: &[u8; 259
         (p ≡ (x.encode_tbs (x.root_model run.now serial.1 t0 key.now), serial.0, serial.1, key.now))
         × (length p.0 ≤ 3543) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (serial.1 ≡ 1)
     }
+    ensures wf { (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p → dec.wf_tbs (x.root_model run.now serial.1 t0 key.now) ≡ true }
     ensures refused {
         (e : types.issue-IssueError) → result ≡ Err e →
         ((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400)))
@@ -258,6 +263,7 @@ pub fn prepare_root(run: &[u8; 16], serial: SerialAlloc, t0: u64, key: &[u8; 259
     if value != 1u64 {
         return Err(IssueError::Serial);
     }
+    let _kid: Vec<u8> = crate::ski(key);
     let tbs: Vec<u8> = crate::root_tbs(run, value, t0, key);
     let mut public: Vec<u8> = Vec::new();
     public.extend_from_slice(key);
@@ -267,6 +273,7 @@ pub fn prepare_root(run: &[u8; 16], serial: SerialAlloc, t0: u64, key: &[u8; 259
 /// The root as an issuer: `id`, its Name, its key identifier and its validity
 /// [t0 − 60, t0 + 86400].
 pub fn root_info(id: u64, run: &[u8; 16], t0: u64, key: &[u8; 2592]) -> IssuerInfo
+    requires hex { specs.run_ok run.now ≡ true }
     requires early { 60 ≤ t0 }
     requires late { t0 + 86400 < time.T2050 }
     ensures { result ≡ (id, x.root_name run.now, x.ski key.now, t0 - 60, t0 + 86400) }
@@ -277,6 +284,7 @@ pub fn root_info(id: u64, run: &[u8; 16], t0: u64, key: &[u8; 2592]) -> IssuerIn
 /// The intermediate as an issuer: `id`, its Name, its key identifier and the validity that
 /// `prepare_intermediate` gives it under `root` at `now`.
 pub fn int_info(id: u64, run: &[u8; 16], root: &IssuerInfo, now: u64, key: &[u8; 2592]) -> IssuerInfo
+    requires hex { specs.run_ok run.now ≡ true }
     requires early { 60 ≤ now }
     requires now_range { now < time.T2050 }
     ensures { result ≡ (id, x.int_name run.now, x.ski key.now, max (now - 60) root.now.3, min (now + 86400) root.now.4) }
@@ -296,6 +304,10 @@ pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAll
     ensures ok {
         (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
         p ≡ (x.encode_tbs (x.int_model (x.info root.now.1 root.now.2 root.now.3 root.now.4) run.now serial.1 now key.now), serial.0, serial.1, key.now)
+    }
+    ensures wf {
+        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        dec.wf_tbs (x.int_model (x.info root.now.1 root.now.2 root.now.3 root.now.4) run.now serial.1 now key.now) ≡ true
     }
     ensures ok_size { (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543 }
     ensures ok_when {
@@ -327,6 +339,7 @@ pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAll
     if nb >= na {
         return Err(IssueError::Validity);
     }
+    let _kid: Vec<u8> = crate::ski(key);
     let tbs: Vec<u8> = crate::int_tbs(root.name(), root.key_id(), rnb, rna, run, value, now, key);
     let mut public: Vec<u8> = Vec::new();
     public.extend_from_slice(key);
@@ -345,6 +358,10 @@ pub fn prepare_leaf_tbs(issuer: &IssuerInfo, serial: SerialAlloc, now: u64, key:
     ensures ok {
         (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
         p ≡ (x.encode_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now) (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) key.now dns.now), serial.0, serial.1, key.now)
+    }
+    ensures wf {
+        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        dec.wf_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now) (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) key.now dns.now) ≡ true
     }
     ensures ok_size { (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543 }
     ensures ok_when {
@@ -496,5 +513,10 @@ pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key:
     prove! { intermediate ≡ (x.encode_tbs (x.int_model (x.info (x.root_name run.now) (x.ski root_key.now) (t0 - 60) (t0 + 86400)) run.now 2 t0 int_key.now), rid, 2, int_key.now) };
     prove! { rinfo ≡ (rid, x.root_name run.now, x.ski root_key.now, t0 - 60, t0 + 86400) };
     prove! { ic ≡ (iid, 2) };
+    prove! {
+        leaf ≡ (x.encode_tbs (x.leaf_model (x.info (x.int_name run.now) (x.ski int_key.now) (t0 - 60) (t0 + 86400)) 1 (x.leaf_nb t0)
+                    (x.leaf_na (x.info (x.int_name run.now) (x.ski int_key.now) (t0 - 60) (t0 + 86400)) t0) boot_key.now [ 99, 97, 116, 46, 116, 101, 115, 116 ]),
+                iid, 1, boot_key.now)
+    };
     Ok(Bootstrap { root: root, intermediate: intermediate, leaf: leaf, root_info: rinfo, int_info: iinfo, int_counter: ic })
 }
