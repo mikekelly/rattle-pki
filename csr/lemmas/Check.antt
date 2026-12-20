@@ -1,0 +1,128 @@
+-- What `check_csr`'s answer says (specs/Lib.antt `check`): Ok gives the profile's reading of
+-- the CSR, the name, a key outside the prohibited list, and the CRI and key as spans of the
+-- input; each refusal is the first that applies.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from std.Option use none-ne-some, some-injective
+from std.Path use ap, subst, sym, ◌∙◌
+from std.List use append-nil, append_assoc
+from native.List use
+    drop-drop, drop-append_of_le, drop_left, length-append, length-drop, length-take, take-append_of_le, take_left
+from Rattle.pki_csr.types use CsrError, KeyProhibited, Malformed, NameMismatch, UnsupportedProfile
+from Rattle.pki_csr.specs use any_same, check, check_env, judge, start
+from Rattle.pki_der.specs.Der use bits0, len_octets, read_tlv, tlv
+from Rattle.pki_der.specs.Lemmas.Tlv use cond-none-some, read_tlv-exact
+from Rattle.pki_spec.specs.X509 use alg_id, same
+from Rattle.pki_spec.specs.Envelope use envelope
+from Rattle.pki_spec.specs.Lemmas.Envelope use envelope-body
+from Rattle.pki_spec.specs.Csr use csr_parts, decode_cri, encode_cri, read_csr
+from Rattle.pki_spec.specs.Lemmas.Csr use cri-key-at, decode_cri-exact, obind-some
+from Rattle.pki_dns.specs.Dns use canonical
+
+abbrev ok_or : {A E : Type 0} → A → Result A E → A
+ok_or _ (Ok a) = a
+ok_or d (Err _) = d
+
+is_ok : {A E : Type 0} → Result A E → Bool
+is_ok (Ok _) = true
+is_ok (Err _) = false
+
+pub err-ne-ok : {A E : Type 0} (x : E) (a : A) → Err x ≡ Ok a → ⊥
+unfolding is_ok
+err-ne-ok x a h = absurd (grind only (ap is_ok h))
+
+-- The profile's reading, from the envelope.
+pub csr_parts-some : (e : List ℕ × ℕ × List ℕ) (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ)
+    → csr_parts (Some e) ≡ Some p
+    → (f : List ℕ × Bool × List ℕ) × (decode_cri e.0 ≡ Some f) × (canonical f.2 ≡ true) × (e.1 ≡ 65)
+      × (p ≡ (e.0, e.2, f.0, f.1, f.2))
+csr_parts-some e p h =
+    let k = cond-none-some (eqb e.1 65) _ p h in
+    let o = obind-some (decode_cri e.0) _ p k.1 in
+    let f = o.0 in
+    let c = cond-none-some (canonical f.2) (Some (e.0, e.2, f.0, f.1, f.2)) p o.2 in
+    (f, o.1, c.0, grind (k.0), sym (some-injective _ p c.1))
+
+-- Ok: the CSR is of the profile, its name is the order's, its key is none of the prohibited
+-- keys; `d[r.0..r.1]` is the CRI (the signed span) and the 1,952 octets from r.2 are the key.
+pub check-ok : (d nm : List ℕ) (ps : List (List ℕ)) (r : ℕ × ℕ × ℕ) → check d nm ps ≡ Ok r
+    → (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some p)
+      × (same p.4 nm ≡ true) × (any_same p.2 ps ≡ false)
+      × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2)
+check-ok d nm ps r h = go (envelope d) refl
+  where
+    go : (o : Option (List ℕ × ℕ × List ℕ)) → envelope d ≡ o
+        → (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some p)
+          × (same p.4 nm ≡ true) × (any_same p.2 ps ≡ false)
+          × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2)
+    go None q = absurd (err-ne-ok Malformed r (sym (ap (check_env nm ps) q) ∙ h))
+    go (Some e) q = go2 (csr_parts (Some e)) refl
+      where
+        go2 : (u : Option (List ℕ × List ℕ × List ℕ × Bool × List ℕ)) → csr_parts (Some e) ≡ u
+            → (p : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some p)
+              × (same p.4 nm ≡ true) × (any_same p.2 ps ≡ false)
+              × (take (r.1 - r.0) (drop r.0 d) ≡ p.0) × (take 1952 (drop r.2 d) ≡ p.2)
+        go2 None q2 = absurd (err-ne-ok UnsupportedProfile r
+            (sym (ap (judge nm ps (start e) (length e.0)) q2) ∙ sym (ap (check_env nm ps) q) ∙ h))
+        go2 (Some p) q2 =
+            let a = start e in
+            let l = length e.0 in
+            let jh : judge nm ps a l (Some p) ≡ Ok r =
+                sym (ap (judge nm ps a l) q2) ∙ sym (ap (check_env nm ps) q) ∙ h in
+            let C = csr_parts-some e p q2 in
+            let f = C.0 in
+            let DC = decode_cri-exact e.0 f C.1 in
+            let KA0 = cri-key-at f.0 f.1 f.2 DC.1 in
+            let KA : take 1952 (drop 31 e.0) ≡ f.0 = ap (λ u. take 1952 (drop 31 u)) (sym DC.0) ∙ KA0 in
+            let lt : length (take 1952 (drop 31 e.0)) ≡ 1952 = ap length KA ∙ DC.1 in
+            let lt2 = length-take 1952 (drop 31 e.0) in
+            let ld31 = length-drop 31 e.0 in
+            let body = e.0 ++ (alg_id e.1 ++ bits0 e.2) in
+            let rest = alg_id e.1 ++ bits0 e.2 in
+            let B = envelope-body d e q in
+            let X = read_tlv-exact d (48, body, []) B.0 in
+            let lo = len_octets (length body) in
+            let dX : d ≡ (48 ∷ lo) ++ body = X.2 ∙ append-nil (tlv 48 body) in
+            let la : a ≡ length (48 ∷ lo) = omega in
+            let dA : drop a d ≡ body = ap (λ k. drop k d) la ∙ ap (drop (length (48 ∷ lo))) dX ∙ drop_left (48 ∷ lo) body in
+            let cri : take l (drop a d) ≡ e.0 = ap (take l) dA ∙ take_left e.0 rest in
+            let le0 : 31 ≤ length e.0 = omega only (lt, lt2, ld31) in
+            let le1 : 1952 ≤ length (drop 31 e.0) = omega only (lt, lt2) in
+            let key : take 1952 (drop (a + 31) d) ≡ f.0 =
+                ap (take 1952) (sym (drop-drop 31 a d)) ∙ ap (λ u. take 1952 (drop 31 u)) dA
+                ∙ ap (take 1952) (drop-append_of_le 31 e.0 rest le0)
+                ∙ take-append_of_le 1952 (drop 31 e.0) rest le1 ∙ KA in
+            let fin : (same p.4 nm ≡ true) → (any_same p.2 ps ≡ false)
+                → (x : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some x)
+                  × (same x.4 nm ≡ true) × (any_same x.2 ps ≡ false)
+                  × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2) =
+                λ sn an.
+                  let ro : Ok (a, a + l, a + 31) ≡ Ok r = sym (rw (sn, an) refl) ∙ jh in
+                  let rr : (a, a + l, a + 31) ≡ r = ap (ok_or (a, a + l, a + 31)) ro in
+                  let r0 : r.0 ≡ a = sym (ap (λ u. u.0) rr) in
+                  let r1 : r.1 ≡ a + l = sym (ap (λ u. u.1) rr) in
+                  let r2 : r.2 ≡ a + 31 = sym (ap (λ u. u.2) rr) in
+                  let p0 : p.0 ≡ e.0 = ap (λ u. u.0) C.4 in
+                  let p2 : p.2 ≡ f.0 = ap (λ u. u.2) C.4 in
+                  let sub : r.1 - r.0 ≡ l = omega only (r0, r1) in
+                  ( p, ap csr_parts q ∙ q2, sn, an
+                  , ap (λ k. take (r.1 - r.0) (drop k d)) r0 ∙ ap (λ k. take k (drop a d)) sub ∙ cri ∙ sym p0
+                  , ap (λ k. take 1952 (drop k d)) r2 ∙ key ∙ sym p2 ) in
+            go3 (same p.4 nm) refl (any_same p.2 ps) refl jh fin
+          where
+            go3 : (b1 : Bool) → same p.4 nm ≡ b1 → (b2 : Bool) → any_same p.2 ps ≡ b2
+                → judge nm ps (start e) (length e.0) (Some p) ≡ Ok r
+                → ((same p.4 nm ≡ true) → (any_same p.2 ps ≡ false)
+                    → (x : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some x)
+                      × (same x.4 nm ≡ true) × (any_same x.2 ps ≡ false)
+                      × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2))
+                → (x : List ℕ × List ℕ × List ℕ × Bool × List ℕ) × (read_csr d ≡ Some x)
+                  × (same x.4 nm ≡ true) × (any_same x.2 ps ≡ false)
+                  × (take (r.1 - r.0) (drop r.0 d) ≡ x.0) × (take 1952 (drop r.2 d) ≡ x.2)
+            go3 false s1 _ _ jh fin = absurd (err-ne-ok NameMismatch r (rw s1 refl ∙ jh))
+            go3 true s1 true s2 jh fin = absurd (err-ne-ok KeyProhibited r (rw (s1, s2) refl ∙ jh))
+            go3 true s1 false s2 jh fin = fin s1 s2

@@ -8,12 +8,15 @@ from RattleGenerated.Prelude use
     ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
 from std.Option use none-ne-some, some-injective
 from std.Path use ap, subst, sym, ◌∙◌
-from Rattle.pki_der.specs.Lemmas.Tlv use cond-none-some
+from Rattle.pki_der.specs.Lemmas.Tlv use cond-none-some, read_tlv-tlv, read_tlv-tlv-nil
 from Rattle.pki_spec.specs.Lemmas.Envelope use same-eq
 from Rattle.pki_spec.specs.X509 use same
 from Rattle.pki_spec.specs.Csr use
-    decode_cri, encode_cri, ext_tail, fields_of, key_of, name_of, obind
-from Rattle.pki_der.specs.Der use read_tlv
+    OID_EXT_REQ, attrs_of, decode_cri, san_req, encode_cri, ext_of, ext_tail, fields_of, key_of, name_of, obind, spki_key_of
+from Rattle.pki_der.specs.Der use bits0, len_octets, read_tlv, seq, set, tlv
+from native.List use drop-drop, length-append, take_left
+from std.List use append-nil, append_assoc
+from Rattle.pki_spec.specs.X509 use NAME_EMPTY, OID_SAN, alg_id, encode_ext, spki
 
 pub obind-some : {A B : Type 0} (o : Option A) (f : A → Option B) (y : B) → obind o f ≡ Some y
     → (a : A) × (o ≡ Some a) × (f a ≡ Some y)
@@ -51,3 +54,181 @@ kat-key_of-empty = refl
 -- A truncated GeneralNames is refused by the reader.
 pub kat-name_of-short : name_of false [ 48, 3, 130, 2, 97 ] ≡ None
 kat-name_of-short = refl
+
+-- ── Completeness ────────────────────────────────────────────────────────────────────────────
+
+pub len_octets-le : (n : ℕ) → length (len_octets n) ≤ 3
+len_octets-le n = grind
+
+pub tlv-le : (t : ℕ) (c : List ℕ) → length (tlv t c) ≤ length c + 4
+tlv-le t c = grind (length-append (len_octets (length c)) c, len_octets-le (length c))
+
+pub name-ok : (b : Bool) (n : List ℕ) → length n ≤ 253 → name_of b (seq (tlv 130 n)) ≡ Some (b, n)
+name-ok b n ln =
+    let l1 = tlv-le 130 n in
+    let r1 : read_tlv (seq (tlv 130 n)) ≡ Some (48, tlv 130 n, []) = read_tlv-tlv-nil 48 (tlv 130 n) refl (omega only (l1, ln)) in
+    let r2 : read_tlv (tlv 130 n) ≡ Some (130, n, []) = read_tlv-tlv-nil 130 n refl (omega only (ln)) in
+    grind (r1, r2)
+
+-- The extnValue's GeneralNames.
+gns : List ℕ → List ℕ
+gns n = seq (tlv 130 n)
+
+pub gns-le : (n : List ℕ) → length (seq (tlv 130 n)) ≤ length n + 8
+gns-le n = let a = tlv-le 130 n in let b = tlv-le 48 (tlv 130 n) in omega only (a, b)
+
+pub ext-ok : (b : Bool) (n : List ℕ) → length n ≤ 253
+    → ext_of ((tlv 6 OID_SAN ++ cond b [ 1, 1, 255 ] []) ++ tlv 4 (seq (tlv 130 n))) ≡ Some (b, n)
+ext-ok true n ln =
+    let g = seq (tlv 130 n) in
+    let lg = gns-le n in
+    let a : (tlv 6 OID_SAN ++ [ 1, 1, 255 ]) ++ tlv 4 g ≡ tlv 6 OID_SAN ++ ([ 1, 1, 255 ] ++ tlv 4 g) =
+        append_assoc (tlv 6 OID_SAN) [ 1, 1, 255 ] (tlv 4 g) in
+    let r1 : read_tlv (tlv 6 OID_SAN ++ ([ 1, 1, 255 ] ++ tlv 4 g)) ≡ Some (6, OID_SAN, [ 1, 1, 255 ] ++ tlv 4 g) =
+        read_tlv-tlv 6 OID_SAN ([ 1, 1, 255 ] ++ tlv 4 g) refl (omega) in
+    let r2 : read_tlv ([ 1, 1, 255 ] ++ tlv 4 g) ≡ Some (1, [ 255 ], tlv 4 g) = read_tlv-tlv 1 [ 255 ] (tlv 4 g) refl (omega) in
+    let r3 : read_tlv (tlv 4 g) ≡ Some (4, g, []) = read_tlv-tlv-nil 4 g refl (omega only (lg, ln)) in
+    let nm = name-ok true n ln in
+    grind (a, r1, r2, r3, nm)
+ext-ok false n ln =
+    let g = seq (tlv 130 n) in
+    let lg = gns-le n in
+    let a : (tlv 6 OID_SAN ++ []) ++ tlv 4 g ≡ tlv 6 OID_SAN ++ tlv 4 g = ap (λ l. l ++ tlv 4 g) (append-nil (tlv 6 OID_SAN)) in
+    let r1 : read_tlv (tlv 6 OID_SAN ++ tlv 4 g) ≡ Some (6, OID_SAN, tlv 4 g) = read_tlv-tlv 6 OID_SAN (tlv 4 g) refl (omega) in
+    let r3 : read_tlv (tlv 4 g) ≡ Some (4, g, []) = read_tlv-tlv-nil 4 g refl (omega only (lg, ln)) in
+    let nm = name-ok false n ln in
+    grind (a, r1, r3, nm)
+
+pub ec-le : (b : Bool) (n : List ℕ)
+    → length ((tlv 6 OID_SAN ++ cond b [ 1, 1, 255 ] []) ++ tlv 4 (seq (tlv 130 n))) ≤ length n + 20
+ec-le true n =
+    let g = gns-le n in
+    let t = tlv-le 4 (seq (tlv 130 n)) in
+    let a = length-append (tlv 6 OID_SAN ++ [ 1, 1, 255 ]) (tlv 4 (seq (tlv 130 n))) in
+    let c = length-append (tlv 6 OID_SAN) [ 1, 1, 255 ] in
+    omega only (g, t, a, c)
+ec-le false n =
+    let g = gns-le n in
+    let t = tlv-le 4 (seq (tlv 130 n)) in
+    let a = length-append (tlv 6 OID_SAN ++ []) (tlv 4 (seq (tlv 130 n))) in
+    let c = length-append (tlv 6 OID_SAN) [] in
+    omega only (g, t, a, c)
+
+pub attrs-ok : (b : Bool) (n : List ℕ) → length n ≤ 253
+    → attrs_of (tlv 160 (seq (tlv 6 OID_EXT_REQ ++ set (seq (encode_ext (san_req b n)))))) ≡ Some (b, n)
+attrs-ok b n ln =
+    let ec = (tlv 6 OID_SAN ++ cond b [ 1, 1, 255 ] []) ++ tlv 4 (seq (tlv 130 n)) in
+    let e = encode_ext (san_req b n) in
+    let ac = tlv 6 OID_EXT_REQ ++ set (seq e) in
+    let at = seq ac in
+    let l0 = ec-le b n in
+    let l1 = tlv-le 48 ec in
+    let l2 = tlv-le 48 e in
+    let l3 = tlv-le 49 (seq e) in
+    let l4 = length-append (tlv 6 OID_EXT_REQ) (set (seq e)) in
+    let l5 : length (tlv 6 OID_EXT_REQ) ≡ 11 = refl in
+    let l6 = tlv-le 48 ac in
+    let r1 : read_tlv (tlv 160 at) ≡ Some (160, at, []) = read_tlv-tlv-nil 160 at refl (omega only (ln, l0, l1, l2, l3, l4, l5, l6)) in
+    let r2 : read_tlv at ≡ Some (48, ac, []) = read_tlv-tlv-nil 48 ac refl (omega only (ln, l0, l1, l2, l3, l4, l5)) in
+    let r3 : read_tlv ac ≡ Some (6, OID_EXT_REQ, set (seq e)) = read_tlv-tlv 6 OID_EXT_REQ (set (seq e)) refl (omega) in
+    let r4 : read_tlv (set (seq e)) ≡ Some (49, seq e, []) = read_tlv-tlv-nil 49 (seq e) refl (omega only (ln, l0, l1, l2)) in
+    let r5 : read_tlv (seq e) ≡ Some (48, e, []) = read_tlv-tlv-nil 48 e refl (omega only (ln, l0, l1)) in
+    let r6 : read_tlv e ≡ Some (48, ec, []) = read_tlv-tlv-nil 48 ec refl (omega only (ln, l0)) in
+    let x = ext-ok b n ln in
+    grind (r1, r2, r3, r4, r5, r6, x)
+
+pub spki-ok : (k : List ℕ) → length k ≡ 1952 → spki_key_of (alg_id 65 ++ bits0 k) ≡ Some k
+spki-ok k lk =
+    let r1 : read_tlv (alg_id 65 ++ bits0 k) ≡ Some (48, [ 6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 18 ], bits0 k) =
+        read_tlv-tlv 48 [ 6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 18 ] (bits0 k) refl (omega) in
+    let r2 : read_tlv (bits0 k) ≡ Some (3, 0 ∷ k, []) = read_tlv-tlv-nil 3 (0 ∷ k) refl (omega only (lk)) in
+    grind (r1, r2)
+
+pub same-refl : (c : List ℕ) → same c c ≡ true
+same-refl [] = refl
+same-refl (x ∷ xs) = grind (same-refl xs)
+
+pub fields-ok : (k : List ℕ) (b : Bool) (n : List ℕ) → length k ≡ 1952 → length n ≤ 253
+    → fields_of (encode_cri k b n) ≡ Some (k, b, n)
+fields-ok k b n lk ln =
+    let sc = alg_id 65 ++ bits0 k in
+    let sp = spki 65 k in
+    let ec = (tlv 6 OID_SAN ++ cond b [ 1, 1, 255 ] []) ++ tlv 4 (seq (tlv 130 n)) in
+    let e = encode_ext (san_req b n) in
+    let ac = tlv 6 OID_EXT_REQ ++ set (seq e) in
+    let at = seq ac in
+    let a = tlv 160 at in
+    let body = (([ 2, 1, 0 ] ++ NAME_EMPTY) ++ sp) ++ a in
+    let l0 = ec-le b n in
+    let l1 = tlv-le 48 ec in
+    let l2 = tlv-le 48 e in
+    let l3 = tlv-le 49 (seq e) in
+    let l4 = length-append (tlv 6 OID_EXT_REQ) (set (seq e)) in
+    let l5 : length (tlv 6 OID_EXT_REQ) ≡ 11 = refl in
+    let l6 = tlv-le 48 ac in
+    let l7 = tlv-le 160 at in
+    let m1 = tlv-le 3 (0 ∷ k) in
+    let m2 = length-append (alg_id 65) (bits0 k) in
+    let m3 : length (alg_id 65) ≡ 13 = refl in
+    let m4 = tlv-le 48 sc in
+    let m5 : length (0 ∷ k) ≡ 1953 = ap suc lk in
+    let b1 = length-append (([ 2, 1, 0 ] ++ NAME_EMPTY) ++ sp) a in
+    let b2 = length-append ([ 2, 1, 0 ] ++ NAME_EMPTY) sp in
+    let b3 : length ([ 2, 1, 0 ] ++ NAME_EMPTY) ≡ 5 = refl in
+    let r0 : read_tlv (encode_cri k b n) ≡ Some (48, body, []) =
+        read_tlv-tlv-nil 48 body refl (omega only (ln, l0, l1, l2, l3, l4, l5, l6, l7, m1, m2, m3, m4, m5, b1, b2, b3)) in
+    let r1 : read_tlv body ≡ Some (2, [ 0 ], tlv 48 [] ++ (sp ++ a)) = read_tlv-tlv 2 [ 0 ] (tlv 48 [] ++ (sp ++ a)) refl (omega) in
+    let r2 : read_tlv (tlv 48 [] ++ (sp ++ a)) ≡ Some (48, [], sp ++ a) = read_tlv-tlv 48 [] (sp ++ a) refl (omega) in
+    let r3 : read_tlv (sp ++ a) ≡ Some (48, sc, a) = read_tlv-tlv 48 sc a refl (omega only (m1, m2, m3, m5)) in
+    let x = spki-ok k lk in
+    let y = attrs-ok b n ln in
+    grind (r0, r1, r2, r3, x, y)
+
+-- Completeness: `decode_cri` reads back every CRI that `encode_cri` writes for a 1,952-octet
+-- key and a name of at most 253 octets.
+pub decode_cri-encode : (k : List ℕ) (b : Bool) (n : List ℕ) → length k ≡ 1952 → length n ≤ 253
+    → decode_cri (encode_cri k b n) ≡ Some (k, b, n)
+decode_cri-encode k b n lk ln =
+    let f = fields-ok k b n lk ln in
+    let s = same-refl (encode_cri k b n) in
+    grind (f, s, lk)
+
+-- ── Where the key lies ──────────────────────────────────────────────────────────────────────
+
+pub len_octets-big : (m : ℕ) → 256 ≤ m → len_octets m ≡ [ 130, m / 256, m % 256 ]
+len_octets-big m h = grind (h)
+
+-- The key of a CRI starts 31 octets in: the CRI's tag and 3 length octets, version (3),
+-- subject (2), the SPKI's tag and 3 length octets, the identifier (13), and the BIT STRING's
+-- tag, 3 length octets and unused-bits octet.
+pub cri-key-at : (k : List ℕ) (b : Bool) (n : List ℕ) → length k ≡ 1952
+    → take 1952 (drop 31 (encode_cri k b n)) ≡ k
+cri-key-at k b n lk =
+    let sc = alg_id 65 ++ bits0 k in
+    let sp = spki 65 k in
+    let a = tlv 160 (seq (tlv 6 OID_EXT_REQ ++ set (seq (encode_ext (san_req b n))))) in
+    let body = (([ 2, 1, 0 ] ++ NAME_EMPTY) ++ sp) ++ a in
+    let m5 : length (0 ∷ k) ≡ 1953 = ap suc lk in
+    let m1 = length-append (alg_id 65) (bits0 k) in
+    let m3 : length (alg_id 65) ≡ 13 = refl in
+    let lt3 : length (bits0 k) ≡ 1957 = ap (λ l. length (3 ∷ (len_octets l ++ (0 ∷ k)))) m5 ∙ grind (length-append (len_octets 1953) (0 ∷ k), m5) in
+    let lsc : length sc ≡ 1970 = omega only (m1, m3, lt3) in
+    let b1 = length-append (([ 2, 1, 0 ] ++ NAME_EMPTY) ++ sp) a in
+    let b2 = length-append ([ 2, 1, 0 ] ++ NAME_EMPTY) sp in
+    let b3 : length ([ 2, 1, 0 ] ++ NAME_EMPTY) ≡ 5 = refl in
+    let lsp = length-append (len_octets (length sc)) sc in
+    let big : 256 ≤ length body = omega only (b1, b2, b3, lsp, lsc) in
+    let l1 = len_octets-big (length body) big in
+    let l2 : len_octets (length sc) ≡ [ 130, 7, 178 ] = ap len_octets lsc in
+    let l3 : len_octets (length (0 ∷ k)) ≡ [ 130, 7, 161 ] = ap len_octets m5 in
+    let d1 : drop 4 (encode_cri k b n) ≡ body = ap (λ l. drop 4 (48 ∷ (l ++ body))) l1 in
+    let d2 : drop 5 body ≡ sp ++ a = refl in
+    let d3 : drop 4 (sp ++ a) ≡ sc ++ a = ap (λ l. drop 4 ((48 ∷ (l ++ sc)) ++ a)) l2 in
+    let d4 : drop 13 (sc ++ a) ≡ bits0 k ++ a = ap (drop 13) (append_assoc (alg_id 65) (bits0 k) a) in
+    let d5 : drop 5 (bits0 k ++ a) ≡ k ++ a = ap (λ l. drop 5 ((3 ∷ (l ++ (0 ∷ k))) ++ a)) l3 in
+    let c = encode_cri k b n in
+    let dd : drop 31 c ≡ k ++ a =
+        sym (drop-drop 5 26 c) ∙ ap (drop 5) (sym (drop-drop 13 13 c)) ∙ ap (λ l. drop 5 (drop 13 l)) (sym (drop-drop 4 9 c))
+        ∙ ap (λ l. drop 5 (drop 13 (drop 4 l))) (sym (drop-drop 5 4 c)) ∙ ap (λ l. drop 5 (drop 13 (drop 4 (drop 5 l)))) d1
+        ∙ ap (λ l. drop 5 (drop 13 (drop 4 l))) d2 ∙ ap (λ l. drop 5 (drop 13 l)) d3 ∙ ap (drop 5) d4 ∙ d5 in
+    ap (take 1952) dd ∙ ap (λ m. take m (k ++ a)) (sym lk) ∙ take_left k a

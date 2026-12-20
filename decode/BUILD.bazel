@@ -6,6 +6,7 @@ rattle_library(
     name = "pki_decode",
     deps = [
         "//der:pki_der",
+        "//span:pki_span",
         "//spec:pki_spec",
         "//time:pki_time",
         "@rattle//library/std",

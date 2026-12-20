@@ -2,6 +2,8 @@
 -- the first refusal that applies, in the order Malformed, UnsupportedProfile, NameMismatch,
 -- KeyProhibited, or the CRI's span and the key's start.
 
+pub mod Lemmas
+
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, Err, List, None, Ok, Option, Result, Some, [], cond, drop, eqb, false, leb, length, ltb,
