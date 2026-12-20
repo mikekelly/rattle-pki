@@ -44,47 +44,48 @@ san-back d l1 l2 =
           (sym (read_all-nil 130 (length (len_octets (length (tlv 130 d)) ++ tlv 130 d)) (grind (length-append))))
           refl))
 
--- The models of the chain: the intermediate under the root information `r`, and a leaf under
--- the intermediate's information `ii` (whose Name and key identifier are the intermediate's).
-pub algs-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl now : ℕ)
-    → algs_ok (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) ≡ true
+-- The models of the chain: the intermediate prepared at time `ni` under the root information `r`,
+-- and a leaf prepared at its own time `nl` under the intermediate's information `ii` (whose Name
+-- and key identifier are the intermediate's): issuance need not be simultaneous (B-R2 finding 2).
+pub algs-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl ni nl : ℕ)
+    → algs_ok (leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns) (int_model r run si ni ik) ≡ true
 unfolding algs_ok
-algs-chain r ii run ik lk dns si sl now = refl
+algs-chain r ii run ik lk dns si sl ni nl = refl
 
 pub eku-const : eku_server (seq (tlv 6 OID_SERVER_AUTH)) ≡ true
 unfolding eku_server
 eku-const = refl
 
-pub sets-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl now : ℕ)
+pub sets-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl ni nl : ℕ)
     → 1 ≤ length dns → length dns ≤ 253
-    → sets_ok (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) ≡ true
+    → sets_ok (leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns) (int_model r run si ni ik) ≡ true
 unfolding sets_ok
-sets-chain r ii run ik lk dns si sl now l1 l2 = rw (eku-const, san-back dns l1 l2) refl
+sets-chain r ii run ik lk dns si sl ni nl l1 l2 = rw (eku-const, san-back dns l1 l2) refl
 
-pub ca-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl now : ℕ)
-    → ca_ok (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) ≡ true
+pub ca-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl ni nl : ℕ)
+    → ca_ok (leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns) (int_model r run si ni ik) ≡ true
 unfolding ca_ok
-ca-chain r ii run ik lk dns si sl now = refl
+ca-chain r ii run ik lk dns si sl ni nl = refl
 
-pub links-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl now : ℕ)
+pub links-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl ni nl : ℕ)
     → ii.name ≡ int_name run → ii.key_id ≡ ski ik → length (ski ik) ≡ 20 → length run ≡ 16
-    → links_ok (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) ≡ true
+    → links_ok (leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns) (int_model r run si ni ik) ≡ true
 unfolding links_ok
-links-chain r ii run ik lk dns si sl now hn hk lk20 lr =
+links-chain r ii run ik lk dns si sl ni nl hn hk lk20 lr =
     rw (hn, hk, aki-back (ski ik) lk20, ski-back (ski ik) lk20, same-itself (int_name run), same-itself (ski ik)) (simp (lr) refl)
 
-pub times-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl now t : ℕ)
-    → max (now - 60) r.not_before ≤ t → t ≤ min (now + 86400) r.not_after
-    → now - 60 ≤ t → t ≤ min (now + 86400) ii.not_after
-    → times_ok (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) t ≡ true
+pub times-chain : (r ii : IssuerInfo) (run ik lk dns : List ℕ) (si sl ni nl t : ℕ)
+    → max (ni - 60) r.not_before ≤ t → t ≤ min (ni + 86400) r.not_after
+    → nl - 60 ≤ t → t ≤ min (nl + 86400) ii.not_after
+    → times_ok (leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns) (int_model r run si ni ik) t ≡ true
 unfolding times_ok
-times-chain r ii run ik lk dns si sl now t a b c d = grind
+times-chain r ii run ik lk dns si sl ni nl t a b c d = grind
 
-pub name-chain : (ii : IssuerInfo) (lk dns : List ℕ) (sl now : ℕ)
+pub name-chain : (ii : IssuerInfo) (lk dns : List ℕ) (sl nl : ℕ)
     → 1 ≤ length dns → length dns ≤ 253 → canonical dns ≡ true
-    → name_ok_for (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) dns ≡ true
+    → name_ok_for (leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns) dns ≡ true
 unfolding name_ok_for
-name-chain ii lk dns sl now l1 l2 hc = rw (san-back dns l1 l2, canonical-from_wire dns hc, same-itself dns) refl
+name-chain ii lk dns sl nl l1 l2 hc = rw (san-back dns l1 l2, canonical-from_wire dns hc, same-itself dns) refl
 
 -- The anchor of a root: its subject Name and key.
 abbrev pub anchor : List ℕ → List ℕ → Anchor
@@ -93,43 +94,43 @@ anchor n k = record { subject = n; key = k }
 -- The round trip, structural part: the generated intermediate and leaf pass every check of
 -- the path profile under the root's anchor, for the leaf's own name, at any time t inside both
 -- validities.
-pub chain-ok : (r ii : IssuerInfo) (rk run ik lk dns : List ℕ) (si sl now t : ℕ)
+pub chain-ok : (r ii : IssuerInfo) (rk run ik lk dns : List ℕ) (si sl ni nl t : ℕ)
     → ii.name ≡ int_name run → ii.key_id ≡ ski ik → length (ski ik) ≡ 20 → length run ≡ 16
     → 1 ≤ length dns → length dns ≤ 253 → canonical dns ≡ true
-    → max (now - 60) r.not_before ≤ t → t ≤ min (now + 86400) r.not_after
-    → now - 60 ≤ t → t ≤ min (now + 86400) ii.not_after
-    → models_check (anchor r.name rk) (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns) (int_model r run si now ik) dns t ≡ None
-chain-ok r ii rk run ik lk dns si sl now t hn hk lk20 lr l1 l2 hc ta tb tc td =
-    rw (algs-chain r ii run ik lk dns si sl now, sets-chain r ii run ik lk dns si sl now l1 l2,
-        ca-chain r ii run ik lk dns si sl now, same-itself r.name,
-        links-chain r ii run ik lk dns si sl now hn hk lk20 lr,
-        times-chain r ii run ik lk dns si sl now t ta tb tc td,
-        name-chain ii lk dns sl now l1 l2 hc) refl
+    → max (ni - 60) r.not_before ≤ t → t ≤ min (ni + 86400) r.not_after
+    → nl - 60 ≤ t → t ≤ min (nl + 86400) ii.not_after
+    → models_check (anchor r.name rk) (leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns) (int_model r run si ni ik) dns t ≡ None
+chain-ok r ii rk run ik lk dns si sl ni nl t hn hk lk20 lr l1 l2 hc ta tb tc td =
+    rw (algs-chain r ii run ik lk dns si sl ni nl, sets-chain r ii run ik lk dns si sl ni nl l1 l2,
+        ca-chain r ii run ik lk dns si sl ni nl, same-itself r.name,
+        links-chain r ii run ik lk dns si sl ni nl hn hk lk20 lr,
+        times-chain r ii run ik lk dns si sl ni nl t ta tb tc td,
+        name-chain ii lk dns sl nl l1 l2 hc) refl
 
 -- The round trip on the certificates' octets: with any signatures of ML-DSA-87's length, the
 -- generated leaf and intermediate certificates pass `path_check` (so `valid`), under the premises
 -- of `prepare_intermediate` and `prepare_leaf_tbs` (THEOREM.md I-3's completeness half).
-pub path-ok : (r ii : IssuerInfo) (rk run ik lk dns s0 s1 : List ℕ) (si sl now t : ℕ)
+pub path-ok : (r ii : IssuerInfo) (rk run ik lk dns s0 s1 : List ℕ) (si sl ni nl t : ℕ)
     → ii.name ≡ int_name run → ii.key_id ≡ ski ik → length (ski ik) ≡ 20 → length run ≡ 16
     → 1 ≤ length dns → length dns ≤ 253 → canonical dns ≡ true
-    → max (now - 60) r.not_before ≤ t → t ≤ min (now + 86400) r.not_after
-    → now - 60 ≤ t → t ≤ min (now + 86400) ii.not_after
-    → 1 ≤ si → si < 2 ^ 63 → issuer_ok r.name ≡ true → length r.key_id ≡ 20 → now < T2050
+    → max (ni - 60) r.not_before ≤ t → t ≤ min (ni + 86400) r.not_after
+    → nl - 60 ≤ t → t ≤ min (nl + 86400) ii.not_after
+    → 1 ≤ si → si < 2 ^ 63 → issuer_ok r.name ≡ true → length r.key_id ≡ 20 → ni < T2050
     → r.not_before < T2050 → r.not_after < T2050 → length ik ≡ 2592 → printable run ≡ true
     → 1 ≤ sl → sl < 2 ^ 63 → issuer_ok ii.name ≡ true → length ii.key_id ≡ 20
-    → leaf_nb now < T2050 → leaf_na ii now < T2050 → length lk ≡ 1952 → printable dns ≡ true
+    → leaf_nb nl < T2050 → leaf_na ii nl < T2050 → length lk ≡ 1952 → printable dns ≡ true
     → length s0 ≡ 4627 → length s1 ≡ 4627
-    → length (encode_cert (encode_tbs (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns)) 87 s0) ≤ DER_CAP
-    → length (encode_cert (encode_tbs (int_model r run si now ik)) 87 s1) ≤ DER_CAP
+    → length (encode_cert (encode_tbs (leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns)) 87 s0) ≤ DER_CAP
+    → length (encode_cert (encode_tbs (int_model r run si ni ik)) 87 s1) ≤ DER_CAP
     → path_check (anchor r.name rk)
-        (encode_cert (encode_tbs (leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns)) 87 s0)
-        (encode_cert (encode_tbs (int_model r run si now ik)) 87 s1) dns t ≡ None
-path-ok r ii rk run ik lk dns s0 s1 si sl now t hn hk lk20 lr l1 l2 hc ta tb tc td
+        (encode_cert (encode_tbs (leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns)) 87 s0)
+        (encode_cert (encode_tbs (int_model r run si ni ik)) 87 s1) dns t ≡ None
+path-ok r ii rk run ik lk dns s0 s1 si sl ni nl t hn hk lk20 lr l1 l2 hc ta tb tc td
     i0 i1 rn rk20 tn rnb rna lik pr  e0 e1 nn ik20 tnb tna llk pd  ls0 ls1 cap0 cap1 =
-    let L : Tbs = leaf_model ii sl (leaf_nb now) (leaf_na ii now) lk dns in
-    let I : Tbs = int_model r run si now ik in
-    let hl = decode_cert-model L s0 (leaf_model-wf ii sl (leaf_nb now) (leaf_na ii now) lk dns e0 e1 nn ik20 tnb tna llk l1 l2 pd) ls0 cap0 in
-    let hi = decode_cert-model I s1 (int_model-wf r run si now ik i0 i1 rn rk20 tn rnb rna lik lk20 lr pr) ls1 cap1 in
+    let L : Tbs = leaf_model ii sl (leaf_nb nl) (leaf_na ii nl) lk dns in
+    let I : Tbs = int_model r run si ni ik in
+    let hl = decode_cert-model L s0 (leaf_model-wf ii sl (leaf_nb nl) (leaf_na ii nl) lk dns e0 e1 nn ik20 tnb tna llk l1 l2 pd) ls0 cap0 in
+    let hi = decode_cert-model I s1 (int_model-wf r run si ni ik i0 i1 rn rk20 tn rnb rna lik lk20 lr pr) ls1 cap1 in
     subst (λ o. elim o [ None ↦ Some 1 | Some l ↦ elim (decode_cert (encode_cert (encode_tbs I) 87 s1)) [ None ↦ Some 1 | Some i ↦ models_check (anchor r.name rk) l.0 i.0 dns t ] ] ≡ None) (sym hl)
       (subst (λ o. elim o [ None ↦ Some 1 | Some i ↦ models_check (anchor r.name rk) L i.0 dns t ] ≡ None) (sym hi)
-        (chain-ok r ii rk run ik lk dns si sl now t hn hk lk20 lr l1 l2 hc ta tb tc td))
+        (chain-ok r ii rk run ik lk dns si sl ni nl t hn hk lk20 lr l1 l2 hc ta tb tc td))

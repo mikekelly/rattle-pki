@@ -14,10 +14,13 @@ python3 -I tests/offline_chain.py   # interim checkpoint (OpenSSL-signed) and th
 python3 -I tests/spans.py           # signed spans
 python3 -I tests/csr.py             # verify_csr
 python3 -I tests/decode.py          # the exact decoder
+python3 -I tests/validate.py        # validate_server on B's and OpenSSL's chains (M3)
+python3 -I tests/issue.py           # the CA side of a finalize with an OpenSSL CSR
+python3 -I tests/protocol.py        # the driver protocol
 ```
 
-Every test checks `openssl version` = 3.5.5 where it uses OpenSSL and uses only Python's standard
-library. Run them under `nice -n 19 taskset -c 24-31` on this host.
+`offline_chain.py` and `i1_chain.py` check `openssl version` = 3.5.5; the others use the same
+`openssl` on PATH. Every test uses only Python's standard library. Run them under `nice -n 19 taskset -c 24-31` on this host.
 
 Build only through `tools/b`: plain `slice-lock -- bazel` leaves the Bazel server holding the
 slice lock after the command ends (rattle-http F-CR4).

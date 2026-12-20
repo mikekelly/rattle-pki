@@ -365,7 +365,7 @@ ensures { + framing on every error path (W0-D2-1; docs/REVIEWS.md):
           LogFull → log.new.entries ∈ { log.old.entries, log.old.entries ++ [e0 with ok true] } exactly as the slot count dictates;
           BadSignature → log.new.entries ≡ log.old.entries ++ [e0 false] or ++ [e0 true, e1 false] }
 ensures { + completeness, executable: Valid × length log.old.entries + 2 ≤ LOG_LIMIT →
-          the log gains exactly [e0, e1] with ok bits b0, b1, and result is Ok ↔ b0 × b1 }
+          the log gains [e0] with ok bit b0, and, only if b0, then [e1] with ok bit b1; result is Ok ↔ b0 × b1 }   // corrected after B-R2 finding 9
 ```
 
 `ValidationError` = `Malformed`, `ChainShape`, `Algorithm`, `Extensions`, `CaConstraints`,

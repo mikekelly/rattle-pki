@@ -2,9 +2,11 @@
 
 Reviewed by the B lead (Opus 5.5), 20 Dec 2026, at the revision of this file's commit. Each
 twin was read against the cited text; where the twin narrows the standard, the narrowing is the
-profile's and is listed. Astra's plan review (B-R1 finding 16) independently checked every fixed
-octet of the encoder (§3 of PLAN.md) and found none wrong; the OpenSSL differential
-(`tests/offline_chain.py`) independently reproduces every TBS and the CRI octet for octet.
+profile's and is listed. Astra's plan review (B-R1 finding 16) and conformance review (B-R2 finding 21) independently
+checked every fixed octet of the encoder and found none wrong; the OpenSSL differential
+(`tests/offline_chain.py`) reproduces every TBS and the CRI octet for octet. (The differential
+compares emitted bytes, so it checks the executable; a twin-only edit is caught by the writers'
+proofs instead.)
 
 ## `der/specs/Der.antt` (X.690, 02/2021)
 
@@ -20,14 +22,16 @@ octet of the encoder (§3 of PLAN.md) and found none wrong; the OpenSSL differen
 
 `utc` writes `YYMMDDHHMMSSZ`, seconds present, `Z`; `parse_utc` reads YY ≥ 50 as 19YY and
 YY < 50 as 20YY, then refuses years before 1970 (POSIX seconds cannot represent them; D-X3) and
-times from 2050 (the profile). The calendar is Hinnant's civil-from-days, checked against
-Python's `calendar.timegm` for every day 1970–2049 by kernel evaluation (`time/lemmas/Dates.antt`).
+times from 2050 (the profile). The calendar is Hinnant's civil-from-days. Kernel evaluation proves
+`days (civil z) ≡ z` and the calendar bounds for every day 1970–2049 (`time/lemmas/Dates.antt`);
+the known answers (`time/lemmas/Kats.antt`) were checked independently against Python's
+`calendar.timegm` for the listed times only (corrected after B-R2 finding 19).
 
 ## `dns/specs/Dns.antt` (INTERFACES.md §0; PROFILE.md "DNS names"; RFC 1034 §3.5, RFC 1123 §2.1, RFC 9525 §6)
 
 Transcribes `specs.dns.Canonical` rule by rule; `from_wire` lower-cases A–Z only (RFC 9525 §6
-compares case-insensitively; no other folding). **Refinement obligation:** replace with the
-shared crate's `specs.dns.Canonical` (now available, rattle-http e8a359b) or prove the two equal.
+compares case-insensitively; no other folding). **Refinement:** proved equal to the shared
+crate's twin on every input (`dns/lemmas/Shared.antt`: `canonical-agree`, `from_wire-agree`).
 
 ## `spec/specs/X509.antt` (RFC 5280 §4.1, §4.2.1; RFC 9881; RFC 7093)
 
