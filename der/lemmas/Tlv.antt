@@ -9,10 +9,11 @@ from RattleGenerated.Prelude use
     ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
 from native.List use
     elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set,
-    length-append, take_left, drop_left, take-append-drop, length-take_of_le, length-drop, drop-drop
+    length-append, take_left, drop_left, take-append-drop, length-take_of_le, length-drop, drop-drop, take_of_length-le
 from std.List use Perm, append-nil, append_assoc, map, reverse
 from std.Option use none-ne-some, some-injective
 from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_der.specs.Span use span
 from Rattle.pki_der.specs.Der use
     be_octets, high_first, int_pos, len_octets, read_body, read_len, read_len1, read_len2, read_tlv,
     small_tag, tlv
@@ -170,3 +171,61 @@ read_tlv-at buf at x le h =
     ( grind (ln, length-drop at buf)
     , ap (λ l. take (length x.1) l) ds ∙ take_left x.1 x.2
     , sym (drop-drop (length x.1) (at + 1 + length lo) buf) ∙ ap (λ l. drop (length x.1) l) ds ∙ drop_left x.1 x.2 )
+
+pub length-tlv : (t : ℕ) (c : List ℕ) → length (tlv t c) ≡ 1 + length (len_octets (length c)) + length c
+length-tlv t c = grind (length-append (len_octets (length c)) c)
+
+-- A TLV read with nothing after it.
+pub read_tlv-tlv-nil : (t : ℕ) (c : List ℕ) → small_tag t ≡ true → length c < 65536
+    → read_tlv (tlv t c) ≡ Some (t, c, [])
+read_tlv-tlv-nil t c st lc = ap read_tlv (sym (append-nil (tlv t c))) ∙ read_tlv-tlv t c [] st lc
+
+pub tlv-inner : (t : ℕ) (c : List ℕ) → length c < length (tlv t c)
+tlv-inner t c = grind (length-append (len_octets (length c)) c)
+
+pub le-append-l : (x y : List ℕ) → length x ≤ length (x ++ y)
+le-append-l x y = grind (length-append x y)
+
+pub le-append-r : (x y : List ℕ) → length y ≤ length (x ++ y)
+le-append-r x y = grind (length-append x y)
+
+-- The whole TLV read at index `at`, ending at index `e`, tag and length included.
+pub read_tlv-whole : (buf : List ℕ) (at e : ℕ) (x : ℕ × List ℕ × List ℕ) → at ≤ length buf → e ≤ length buf
+    → read_tlv (drop at buf) ≡ Some x → drop e buf ≡ x.2 → take (e - at) (drop at buf) ≡ tlv x.0 x.1
+read_tlv-whole buf at e x la le h de =
+    let X = read_tlv-exact (drop at buf) x h in
+    let l1 : length (drop at buf) ≡ length (tlv x.0 x.1) + length x.2 = ap length X.2 ∙ length-append (tlv x.0 x.1) x.2 in
+    let l2 = length-drop at buf in
+    let l3 : length x.2 ≡ length buf - e = ap length (sym de) ∙ length-drop e buf in
+    let k : e - at ≡ length (tlv x.0 x.1) = omega only (l1, l2, l3, la, le) in
+    ap (λ n. take n (drop at buf)) k ∙ ap (λ l. take (length (tlv x.0 x.1)) l) X.2 ∙ take_left (tlv x.0 x.1) x.2
+
+-- What the reader's `span` result says, read back as the twin's TLV over the buffer.
+pub span-found : (buf : List ℕ) (at : ℕ) (r : Option (ℕ × ℕ × ℕ)) → at ≤ length buf
+    → r ≡ span at (read_tlv (drop at buf)) → (t s e : ℕ) → r ≡ Some (t, s, e)
+    → (read_tlv (drop at buf) ≡ Some (t, take (e - s) (drop s buf), drop e buf)) × (at < s) × (s ≤ e) × (e ≤ length buf)
+span-found buf at r le hr t s e hs = go (read_tlv (drop at buf)) refl
+  where
+    go : (o : Option (ℕ × List ℕ × List ℕ)) → read_tlv (drop at buf) ≡ o
+        → (read_tlv (drop at buf) ≡ Some (t, take (e - s) (drop s buf), drop e buf)) × (at < s) × (s ≤ e) × (e ≤ length buf)
+    go None q = absurd (none-ne-some (t, s, e) (sym (ap (span at) q) ∙ sym hr ∙ hs))
+    go (Some x) q =
+        let v = read_tlv-at buf at x le q in
+        let w = sym (ap (span at) q) ∙ sym hr ∙ hs in
+        let p = some-injective (x.0, at + 1 + length (len_octets (length x.1)), at + 1 + length (len_octets (length x.1)) + length x.1) (t, s, e) w in
+        let p0 : x.0 ≡ t = ap (λ u. u.0) p in
+        let p1 : at + 1 + length (len_octets (length x.1)) ≡ s = ap (λ u. u.1) p in
+        let p2 : at + 1 + length (len_octets (length x.1)) + length x.1 ≡ e = ap (λ u. u.2) p in
+        let el : length x.1 ≡ e - s = omega only (p1, p2) in
+        let c1 : x.1 ≡ take (e - s) (drop s buf) =
+            sym v.1 ∙ ap (λ n. take n (drop (at + 1 + length (len_octets (length x.1))) buf)) el
+            ∙ ap (λ m. take (e - s) (drop m buf)) p1 in
+        let c2 : x.2 ≡ drop e buf = sym v.2 ∙ ap (λ m. drop m buf) p2 in
+        ( q ∙ ap Some (λ i. (p0 i, c1 i, c2 i))
+        , omega only (p1)
+        , omega only (p1, p2)
+        , omega only (v.0, p2) )
+
+pub span-none : (at : ℕ) (o : Option (ℕ × List ℕ × List ℕ)) → span at o ≡ None → o ≡ None
+span-none at None h = refl
+span-none at (Some x) h = absurd (none-ne-some _ (sym h))

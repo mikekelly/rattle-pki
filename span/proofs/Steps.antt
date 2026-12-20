@@ -1,0 +1,186 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Steps ⦃this_target : ThisTarget⦄ where
+
+-- The goals of src/lib.rt that the default tactic leaves, one per helper.
+
+from Rattle.pki_span.crate.needs use
+    first_at-returns-goal, sig_at-returns-goal, split_core-returns-clause-place-goal, split_core-returns-goal,
+    split_core-returns-then-e-n-goal, split-returns-clause-read-goal, split-returns-clause-refused-goal
+from Rattle.pki_span.specs use lift_alg, lift_first, lift_sig, lift_split
+from Rattle.pki_spec.specs.Envelope use env_first, env_sig, envelope
+from Rattle.pki_spec.specs.Lemmas.Envelope use envelope-body, env_sig-ok, envelope-at, envelope-none, envelope-trailing
+from Rattle.pki_der.specs.Der use bits0, len_octets, read_tlv, tlv
+from Rattle.pki_spec.specs.X509 use alg_id
+from Rattle.pki_der.specs.Lemmas.Tlv use read_tlv-length, read_tlv-whole
+from std.Option use none-ne-some, some-injective
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from native.List use drop-length, length-drop, length-take_of_le, take_of_length-le
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub sig_at-returns {𝓁} : sig_at-returns-goal {𝓁}
+sig_at-returns known = λ t.
+    let d = known.args.der.now in
+    let at = known.args.at in
+    let a = known.args.a in
+    elim known.match-read_tlv.branch [
+      inl way ↦ ap (lift_sig t a d) way.value-is
+          ∙ sym (ap (env_sig t a) (known.read_tlv.ensures.missing way.in-None.is))
+    | inr way ↦
+        let f = way.in-Some.field-0 in
+        let s = f.1 in
+        let e = f.2 in
+        let F = known.read_tlv.ensures.found f.0 s e way.in-Some.is in
+        let en : e ≡ length d = way.if-e-n.is ∙ known.len-n.ensures.value in
+        let d0 : drop e d ≡ [] = ap (λ k. drop k d) en ∙ drop-length d in
+        let ld = length-drop s d in
+        let tk : take (e - s) (drop s d) ≡ drop s d = take_of_length-le (drop s d) {i = e - s} (omega only (ld, en)) in
+        let dn : drop s d ≡ way.element-der.value ∷ drop (s + 1) d = drop_next d s way.element-der.is in
+        let v0 : way.element-der.value ≡ 0 = way.if-der-ne0.is in
+        let r = drop (s + 1) d in
+        let lr = length-drop (s + 1) d in
+        let ls : length r ≡ way.sig_len_of.result = omega only (lr, en, way.if-e-sig_len_of.is, way.if-s-e.is, F.2, F.3) in
+        let ls2 = ls ∙ way.sig_len_of.ensures.value in
+        let X : read_tlv (drop at d) ≡ Some (3, 0 ∷ r, []) =
+            F.0 ∙ ap Some (λ i. (way.if-t-ne3.is i, (tk ∙ dn ∙ ap (λ u. u ∷ r) v0) i, d0 i)) in
+        ap (lift_sig t a d) way.value-is ∙ sym (env_sig-ok t a r ls2) ∙ sym (ap (env_sig t a) X)
+    ]
+
+pub first_at-returns {𝓁} : first_at-returns-goal {𝓁}
+first_at-returns known =
+    let d = known.args.der.now in
+    let at = known.args.at in
+    elim known.match-read_tlv.branch [
+      inl way ↦ ap (lift_first at d) way.value-is
+          ∙ sym (ap env_first (known.read_tlv.ensures.missing way.in-None.is))
+    | inr way ↦
+        let f = way.in-Some.field-0 in
+        let F = known.read_tlv.ensures.found f.0 f.1 f.2 way.in-Some.is in
+        let c = take (f.2 - f.1) (drop f.1 d) in
+        let r : read_tlv (drop at d) ≡ Some (48, c, drop f.2 d) =
+            F.0 ∙ ap (λ u. Some (u, c, drop f.2 d)) way.if-t-ne48.is in
+        let w : take (f.2 - at) (drop at d) ≡ tlv 48 c = read_tlv-whole d at f.2 (48, c, drop f.2 d) known.requires F.3 r refl in
+        let ef = ap env_first r in
+        let v = way.alg_at.ensures.value (tlv 48 c) in
+        elim way.match-alg_at.branch [
+          inl w2 ↦ ap (lift_first at d) (way.value-is ∙ w2.value-is)
+              ∙ sym (ef ∙ sym v ∙ ap (lift_alg (tlv 48 c) d) w2.in-None-alg_at.is)
+        | inr w2 ↦
+            let g = w2.in-Some-alg_at.field-0 in
+            ap (lift_first at d) (way.value-is ∙ w2.value-is) ∙ ap (λ l. Some (l, g.0, drop g.1 d)) w
+              ∙ sym (ap (lift_alg (tlv 48 c) d) w2.in-Some-alg_at.is) ∙ v ∙ sym ef
+        ]
+    ]
+
+pub split_core-returns-then-e-n {𝓁} : split_core-returns-then-e-n-goal {𝓁}
+split_core-returns-then-e-n known =
+    let d = known.args.der.now in
+    let f = known.in-Some.field-0 in
+    let F = known.read_tlv.ensures.found f.0 f.1 f.2 known.in-Some.is in
+    let n = known.len-n.ensures.value in
+    let r : read_tlv d ≡ Some (48, take (f.2 - f.1) (drop f.1 d), drop f.2 d) =
+        F.0 ∙ ap (λ u. Some (u, take (f.2 - f.1) (drop f.1 d), drop f.2 d)) known.if-t-ne48.is in
+    sym (envelope-trailing d (take (f.2 - f.1) (drop f.1 d)) f.2 (omega only (known.if-n-gt8192.is, n))
+        (omega only (F.3, known.if-e-n.is, n)) r)
+
+pub split_core-returns {𝓁} : split_core-returns-goal {𝓁}
+split_core-returns known =
+    let d = known.args.der.now in
+    elim known.match-read_tlv.branch [
+      inl way ↦ ap (lift_split d) way.value-is ∙ sym (envelope-none d (known.read_tlv.ensures.missing way.in-None.is))
+    | inr way ↦
+        let f = way.in-Some.field-0 in
+        let F = known.read_tlv.ensures.found f.0 f.1 f.2 way.in-Some.is in
+        let n = known.len-n.ensures.value in
+        let r : read_tlv d ≡ Some (48, take (f.2 - f.1) (drop f.1 d), drop f.2 d) =
+            F.0 ∙ ap (λ u. Some (u, take (f.2 - f.1) (drop f.1 d), drop f.2 d)) way.if-t-ne48.is in
+        let E = envelope-at d f.1 f.2 (omega only (known.if-n-gt8192.is, n)) (way.if-e-n.is ∙ n) F.2 r in
+        let v = way.first_at.ensures.value in
+        elim way.match-first_at.branch [
+          inl w2 ↦ ap (lift_split d) (way.value-is ∙ w2.value-is)
+              ∙ sym (E.1 ∙ sym v ∙ ap (lift_first f.1 d) w2.in-None-first_at.is)
+        | inr w2 ↦ ap (lift_split d) (way.value-is ∙ w2.value-is)
+              ∙ sym (ap (lift_first f.1 d) w2.in-Some-first_at.is) ∙ v ∙ sym E.1
+        ]
+    ]
+
+pub split_core-returns-clause-place {𝓁} : split_core-returns-clause-place-goal {𝓁}
+split_core-returns-clause-place known = λ p hp.
+    let d = known.args.der.now in
+    elim known.match-read_tlv.branch [
+      inl way ↦ absurd (none-ne-some p (sym way.value-is ∙ hp))
+    | inr way ↦
+        let f = way.in-Some.field-0 in
+        let F = known.read_tlv.ensures.found f.0 f.1 f.2 way.in-Some.is in
+        let n = known.len-n.ensures.value in
+        let r : read_tlv d ≡ Some (48, take (f.2 - f.1) (drop f.1 d), drop f.2 d) =
+            F.0 ∙ ap (λ u. Some (u, take (f.2 - f.1) (drop f.1 d), drop f.2 d)) way.if-t-ne48.is in
+        let E = envelope-at d f.1 f.2 (omega only (known.if-n-gt8192.is, n)) (way.if-e-n.is ∙ n) F.2 r in
+        elim way.match-first_at.branch [
+          inl w2 ↦ absurd (none-ne-some p (sym (way.value-is ∙ w2.value-is) ∙ hp))
+        | inr w2 ↦
+            let g = w2.in-Some-first_at.field-0 in
+            let q = some-injective (f.1, g.0, g.1, g.2) p (sym (way.value-is ∙ w2.value-is) ∙ hp) in
+            let P = way.first_at.ensures.place g w2.in-Some-first_at.is in
+            let q0 : f.1 ≡ p.0 = ap (λ u. u.0) q in
+            let q1 : g.0 ≡ p.1 = ap (λ u. u.1) q in
+            let q3 : g.2 ≡ p.3 = ap (λ u. u.3) q in
+            ( omega only (P.0, q0, q1)
+            , omega only (P.1, q1, q3)
+            , omega only (P.2, q3)
+            , E.0 ∙ ap (λ k. Some (48, drop k d, [])) q0 )
+        ]
+    ]
+
+-- ── split: the lead's clauses, from split_core's ──────────────────────────────────────────
+
+split-refused : (d : List ℕ) (r : Option (ℕ × ℕ × ℕ × ℕ)) → lift_split d r ≡ envelope d → envelope d ≡ None → r ≡ None
+split-refused d None h n = refl
+split-refused d (Some p) h n = absurd (none-ne-some _ (sym (h ∙ n)))
+
+split-read : (d : List ℕ) (r : Option (ℕ × ℕ × ℕ × ℕ)) → lift_split d r ≡ envelope d
+    → ((p : ℕ × ℕ × ℕ × ℕ) → r ≡ Some p
+        → (p.0 < p.1) × (p.1 < p.3) × (p.3 ≤ length d) × (read_tlv d ≡ Some (48, drop p.0 d, [])))
+    → (e : List ℕ × ℕ × List ℕ) → envelope d ≡ Some e
+    → (p : ℕ × ℕ × ℕ × ℕ) × (r ≡ Some p) × (p.2 ≡ e.1)
+      × (p.0 ≤ p.1) × (p.1 ≤ p.3) × (p.3 ≤ length d)
+      × (drop p.0 d ≡ e.0 ++ (alg_id e.1 ++ bits0 e.2))
+      × (p.1 ≡ p.0 + length e.0) × (take (p.1 - p.0) (drop p.0 d) ≡ e.0)
+      × (p.3 ≡ length d - length e.2) × (drop p.3 d ≡ e.2)
+      × (p.0 ≡ 1 + length (len_octets (length (e.0 ++ (alg_id e.1 ++ bits0 e.2)))))
+split-read d None h place e he = absurd (none-ne-some e (h ∙ he))
+split-read d (Some p) h place e he =
+    let q = some-injective (take (p.1 - p.0) (drop p.0 d), p.2, drop p.3 d) e (h ∙ he) in
+    let q0 : take (p.1 - p.0) (drop p.0 d) ≡ e.0 = ap (λ u. u.0) q in
+    let q1 : p.2 ≡ e.1 = ap (λ u. u.1) q in
+    let q2 : drop p.3 d ≡ e.2 = ap (λ u. u.2) q in
+    let P = place p refl in
+    let body = e.0 ++ (alg_id e.1 ++ bits0 e.2) in
+    let B = envelope-body d e he in
+    let t = some-injective (48, drop p.0 d, []) (48, body, []) (sym P.3 ∙ B.0) in
+    let db : drop p.0 d ≡ body = ap (λ u. u.1) t in
+    let ld0 = length-drop p.0 d in
+    let ld3 = length-drop p.3 d in
+    let le0 : length e.0 ≡ p.1 - p.0 =
+        ap length (sym q0) ∙ length-take_of_le (p.1 - p.0) (drop p.0 d) (omega only (ld0, P.0, P.1, P.2)) in
+    let le2 : length e.2 ≡ length d - p.3 = ap length (sym q2) ∙ ld3 in
+    let lb : length body ≡ length d - p.0 = ap length (sym db) ∙ ld0 in
+    let L = read_tlv-length d (48, body, []) B.0 in
+    ( p, refl, q1
+    , omega only (P.0)
+    , omega only (P.1)
+    , P.2
+    , db
+    , omega only (le0, P.0)
+    , q0
+    , omega only (le2, P.2)
+    , q2
+    , omega only (L, lb, P.0, P.1, P.2) )
+
+pub split-returns-clause-read {𝓁} : split-returns-clause-read-goal {𝓁}
+split-returns-clause-read known =
+    split-read known.args.der.now known.split_core.result known.split_core.ensures.value known.split_core.ensures.place

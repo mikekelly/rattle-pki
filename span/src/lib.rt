@@ -1,0 +1,189 @@
+//! The signed-envelope split of a certificate or certification request: where the signed
+//! object, the algorithm and the signature lie in the octets, exactly as the twin `envelope`
+//! (spec/specs/Envelope.antt) reads them. See BUILD.bazel.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { use Rattle.pki_der.specs.Der as asn };
+ghost { use Rattle.pki_spec.specs.X509 as x509 };
+ghost { use Rattle.pki_spec.specs.Envelope as env };
+
+use pki_der::read_tlv;
+
+/// Whether two octet strings are equal.
+fn same_bytes(a: &[u8], b: &[u8]) -> bool
+    ensures { result ≡ x509.same a.now b.now }
+{
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i: usize = 0usize;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i = i + 1usize;
+    }
+    true
+}
+
+/// The ML-DSA signature length of a parameter set (FIPS 204 Table 2), or 0.
+fn sig_len_of(a: u8) -> usize
+    ensures { result ≡ x509.sig_len a }
+{
+    if a == 65u8 {
+        3309usize
+    } else if a == 87u8 {
+        4627usize
+    } else {
+        0usize
+    }
+}
+
+/// The parameter set named by the AlgorithmIdentifier contents `der[s..e]`, or 0.
+fn alg_of_at(der: &[u8], s: usize, e: usize) -> u8
+    requires { s ≤ e }
+    requires { e ≤ length der.now }
+    ensures { result ≡ x509.alg_of (take (e - s) (drop s der.now)) }
+{
+    let (_front, rest): (&[u8], &[u8]) = der.split_at(s);
+    let (c, _back): (&[u8], &[u8]) = rest.split_at(e - s);
+    let o65: [u8; 11] = [6u8, 9u8, 96u8, 134u8, 72u8, 1u8, 101u8, 3u8, 4u8, 3u8, 18u8];
+    let o87: [u8; 11] = [6u8, 9u8, 96u8, 134u8, 72u8, 1u8, 101u8, 3u8, 4u8, 3u8, 19u8];
+    if same_bytes(c, &o65) {
+        65u8
+    } else if same_bytes(c, &o87) {
+        87u8
+    } else {
+        0u8
+    }
+}
+
+/// The BIT STRING at index `at`, which must end the buffer: the index where its signature
+/// octets start, after the unused-bits octet 0, if there are `sig_len a` of them.
+fn sig_at(der: &[u8], at: usize, a: u8) -> Option<usize>
+    requires { at ≤ length der.now }
+    ensures value { (t : List ℕ) → specs.lift_sig t a der.now result ≡ env.env_sig t a (asn.read_tlv (drop at der.now)) }
+    ensures place { (c : ℕ) → result ≡ Some c → (at < c) × (c ≤ length der.now) }
+{
+    let n: usize = der.len();
+    match read_tlv(der, at) {
+        None => None,
+        Some((t, s, e)) => {
+            if t != 3u8 {
+                return None;
+            }
+            if e != n {
+                return None;
+            }
+            if s == e {
+                return None;
+            }
+            if der[s] != 0u8 {
+                return None;
+            }
+            if e - s - 1usize != sig_len_of(a) {
+                return None;
+            }
+            Some(s + 1usize)
+        }
+    }
+}
+
+/// The AlgorithmIdentifier at index `at`, then the BIT STRING that ends the buffer: the
+/// parameter set, and the index where the signature octets start.
+fn alg_at(der: &[u8], at: usize) -> Option<(u8, usize)>
+    requires { at ≤ length der.now }
+    ensures value { (t : List ℕ) → specs.lift_alg t der.now result ≡ env.env_alg t (asn.read_tlv (drop at der.now)) }
+    ensures place { (p : ℕ × ℕ) → result ≡ Some p → (at < p.1) × (p.1 ≤ length der.now) }
+{
+    match read_tlv(der, at) {
+        None => None,
+        Some((t, s, e)) => {
+            if t != 48u8 {
+                return None;
+            }
+            let a: u8 = alg_of_at(der, s, e);
+            if a == 0u8 {
+                return None;
+            }
+            match sig_at(der, e, a) {
+                None => None,
+                Some(c) => Some((a, c)),
+            }
+        }
+    }
+}
+
+/// The signed object, one SEQUENCE TLV at index `at`, then the identifier and the BIT STRING:
+/// the index where the signed object ends, the parameter set, and where the signature starts.
+fn first_at(der: &[u8], at: usize) -> Option<(usize, u8, usize)>
+    requires { at ≤ length der.now }
+    ensures value { specs.lift_first at der.now result ≡ env.env_first (asn.read_tlv (drop at der.now)) }
+    ensures place { (p : ℕ × ℕ × ℕ) → result ≡ Some p → (at < p.0) × (p.0 < p.2) × (p.2 ≤ length der.now) }
+{
+    match read_tlv(der, at) {
+        None => None,
+        Some((t, _s, e)) => {
+            if t != 48u8 {
+                return None;
+            }
+            match alg_at(der, e) {
+                None => None,
+                Some((a, c)) => Some((e, a, c)),
+            }
+        }
+    }
+}
+
+/// The split under the twin's own reading: see `split`.
+fn split_core(der: &[u8]) -> Option<(usize, usize, u8, usize)>
+    ensures value { specs.lift_split der.now result ≡ env.envelope der.now }
+    ensures place {
+        (p : ℕ × ℕ × ℕ × ℕ) → result ≡ Some p
+        → (p.0 < p.1) × (p.1 < p.3) × (p.3 ≤ length der.now)
+          × (asn.read_tlv der.now ≡ Some (48, drop p.0 der.now, []))
+    }
+{
+    let n: usize = der.len();
+    if n > 8192usize {
+        return None;
+    }
+    match read_tlv(der, 0usize) {
+        None => None,
+        Some((t, s, e)) => {
+            if t != 48u8 {
+                return None;
+            }
+            if e != n {
+                return None;
+            }
+            match first_at(der, s) {
+                None => None,
+                Some((b, a, c)) => Some((s, b, a, c)),
+            }
+        }
+    }
+}
+
+/// The signed-envelope split of a certificate or certification request (RFC 5280 §4.1.1,
+/// RFC 2986 §4.2): `(tbs_start, tbs_end, alg, sig_start)`, exactly when the twin `envelope`
+/// accepts `der`. The signed span `der[tbs_start..tbs_end]` is one whole SEQUENCE TLV, tag and
+/// length included, starting at the outer SEQUENCE's first contents octet; the signature
+/// `der[sig_start..]` runs to the end and excludes the BIT STRING's header and unused-bits octet.
+pub fn split(der: &[u8]) -> Option<(usize, usize, u8, usize)>
+    ensures value { specs.lift_split der.now result ≡ env.envelope der.now }
+    ensures refused { env.envelope der.now ≡ None → result ≡ None }
+    ensures read {
+        (e : List ℕ × ℕ × List ℕ) → env.envelope der.now ≡ Some e
+        → (p : ℕ × ℕ × ℕ × ℕ) × (result ≡ Some p) × (p.2 ≡ e.1)
+          × (p.0 ≤ p.1) × (p.1 ≤ p.3) × (p.3 ≤ length der.now)
+          × (drop p.0 der.now ≡ e.0 ++ (x509.alg_id e.1 ++ asn.bits0 e.2))
+          × (p.1 ≡ p.0 + length e.0) × (take (p.1 - p.0) (drop p.0 der.now) ≡ e.0)
+          × (p.3 ≡ length der.now - length e.2) × (drop p.3 der.now ≡ e.2)
+          × (p.0 ≡ 1 + length (asn.len_octets (length (e.0 ++ (x509.alg_id e.1 ++ asn.bits0 e.2)))))
+    }
+{
+    split_core(der)
+}

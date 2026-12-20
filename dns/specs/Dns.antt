@@ -1,0 +1,100 @@
+-- Canonical DNS names: rattle-http's `specs.dns.Canonical` (docs/INTERFACES.md §0, lines
+-- 72–79) and PROFILE.md "DNS names" (lines 183–190).
+--
+-- A canonical name is lower-case ASCII LDH (RFC 1034 §3.5, RFC 1123 §2.1): labels of 1 to 63
+-- letters, digits and hyphens, joined by `.`, no label beginning or ending with `-`. The
+-- profile also refuses: A-labels (`xn--`), a last label that is all digits (IP literals),
+-- fewer than two labels, more than 253 octets, a trailing dot and wildcards (`*` is no LDH
+-- octet). Presented names are compared case-insensitively (RFC 9525 §6) by lower-casing
+-- A–Z first (`from_wire`).
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, not, true, ℕ, ◌&&◌, ◌+◌,
+    ◌∷◌, ◌≡◌, ◌||◌
+
+-- Octets
+
+-- A lower-case letter, a digit or `-` (0x61–0x7A, 0x30–0x39, 0x2D).
+abbrev pub ldh : ℕ → Bool
+ldh c = (leb 97 c && leb c 122) || (leb 48 c && leb c 57) || eqb 45 c
+
+-- A digit.
+abbrev pub digit : ℕ → Bool
+digit c = leb 48 c && leb c 57
+
+abbrev pub all_ldh : List ℕ → Bool
+all_ldh [] = true
+all_ldh (c ∷ cs) = ldh c && all_ldh cs
+
+abbrev pub all_digits : List ℕ → Bool
+all_digits [] = true
+all_digits (c ∷ cs) = digit c && all_digits cs
+
+-- Labels
+
+-- l begins with the octets p.
+abbrev pub starts_with : List ℕ → List ℕ → Bool
+starts_with [] _ = true
+starts_with (_ ∷ _) [] = false
+starts_with (p ∷ ps) (c ∷ cs) = eqb p c && starts_with ps cs
+
+-- l ends with `-`.
+abbrev pub ends_hyphen : List ℕ → Bool
+ends_hyphen [] = false
+ends_hyphen (c ∷ []) = eqb 45 c
+ends_hyphen (_ ∷ d ∷ ds) = ends_hyphen (d ∷ ds)
+
+-- `xn--`, the A-label prefix (RFC 5890 §2.3.2.1).
+abbrev pub XN : List ℕ
+XN = [ 120, 110, 45, 45 ]
+
+-- A label of the profile: 1 to 63 LDH octets, not beginning or ending with `-`, and not an
+-- A-label.
+abbrev pub label_ok : List ℕ → Bool
+label_ok l =
+    leb 1 (length l) && leb (length l) 63 && all_ldh l && not (starts_with [ 45 ] l) &&
+    not (ends_hyphen l) && not (starts_with XN l)
+
+-- Names
+
+-- The labels of b: b split at each `.`. There is always at least one, maybe empty.
+abbrev pub push : ℕ → List (List ℕ) → List (List ℕ)
+push c [] = [ [ c ] ]
+push c (l ∷ ls) = (c ∷ l) ∷ ls
+
+abbrev pub split : List ℕ → List (List ℕ)
+split [] = [ [] ]
+split (c ∷ cs) = cond (eqb 46 c) ([] ∷ split cs) (push c (split cs))
+
+abbrev pub all_labels_ok : List (List ℕ) → Bool
+all_labels_ok [] = true
+all_labels_ok (l ∷ ls) = label_ok l && all_labels_ok ls
+
+-- The last label (the top-level domain).
+abbrev pub last_label : List (List ℕ) → List ℕ
+last_label [] = []
+last_label (l ∷ []) = l
+last_label (_ ∷ m ∷ ms) = last_label (m ∷ ms)
+
+-- At least two labels, each of the profile, and the last not all digits.
+abbrev pub labels_ok : List (List ℕ) → Bool
+labels_ok ls = leb 2 (length ls) && all_labels_ok ls && not (all_digits (last_label ls))
+
+-- `specs.dns.Canonical b`, as a test: at most 253 octets, in labels of the profile.
+abbrev pub canonical : List ℕ → Bool
+canonical b = leb (length b) 253 && labels_ok (split b)
+
+-- Reading a presented name
+
+-- ASCII A–Z to a–z; every other octet unchanged.
+abbrev pub low : ℕ → ℕ
+low c = cond (leb 65 c && leb c 90) (c + 32) c
+
+abbrev pub lower : List ℕ → List ℕ
+lower [] = []
+lower (c ∷ cs) = low c ∷ lower cs
+
+-- `dns_name_from_wire`: the lower-cased name, if that is canonical.
+abbrev pub from_wire : List ℕ → Option (List ℕ)
+from_wire b = cond (canonical (lower b)) (Some (lower b)) None

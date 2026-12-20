@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The signed-envelope split: the exact signed span, algorithm and signature of a certificate or
+# request, two-sided against the twin `envelope` (spec/specs/Envelope.antt).
+rattle_library(
+    name = "pki_span",
+    deps = [
+        "//der:pki_der",
+        "//spec:pki_spec",
+        "@rattle//library/std",
+    ],
+    visibility = ["//visibility:public"],
+)

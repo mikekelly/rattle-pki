@@ -1,0 +1,297 @@
+-- The signed-envelope theorems (docs/PLAN.md §6.1, item 4): `envelope` (specs/Envelope.antt)
+-- reads exactly the certificates and requests that `encode_cert` writes around one SEQUENCE,
+-- with ML-DSA-65 or ML-DSA-87, a signature of the right length, and at most DER_CAP octets.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from native.List use drop-length, length-append, length-drop, take_of_length-le
+from std.List use append-nil, append_assoc
+from std.Option use none-ne-some, some-injective
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_der.specs.Der use bits0, len_octets, read_tlv, seq, small_tag, tlv
+from Rattle.pki_der.specs.Lemmas.Tlv use cond-none-some, le-append-l, le-append-r, length-tlv, read_tlv-exact, tlv-inner, read_tlv-tlv, read_tlv-tlv-nil
+from Rattle.pki_spec.specs.X509 use DER_CAP, OID_MLDSA65, OID_MLDSA87, alg_id, alg_of, encode_cert, same, sig_len
+from Rattle.pki_spec.specs.Envelope use env_alg, env_bits, env_first, env_outer, env_sig, envelope, is_nil
+
+-- ── The algorithm identifiers ───────────────────────────────────────────────────────────────
+
+pub alg_id-65 : alg_id 65 ≡ seq (tlv 6 OID_MLDSA65)
+alg_id-65 = refl
+
+pub alg_id-87 : alg_id 87 ≡ seq (tlv 6 OID_MLDSA87)
+alg_id-87 = refl
+
+pub alg_id-65-octets : alg_id 65 ≡ [ 48, 11, 6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 18 ]
+alg_id-65-octets = refl
+
+pub alg_id-87-octets : alg_id 87 ≡ [ 48, 11, 6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 19 ]
+alg_id-87-octets = refl
+
+pub alg_of-65 : alg_of (tlv 6 OID_MLDSA65) ≡ 65
+alg_of-65 = refl
+
+pub alg_of-87 : alg_of (tlv 6 OID_MLDSA87) ≡ 87
+alg_of-87 = refl
+
+pub same-eq : (c d : List ℕ) → same c d ≡ true → c ≡ d
+same-eq [] [] h = refl
+same-eq [] (_ ∷ _) h = absurd (grind only (h))
+same-eq (_ ∷ _) [] h = absurd (grind only (h))
+same-eq (x ∷ xs) (y ∷ ys) h =
+    let r = same-eq xs ys (grind only (h)) in
+    let q : x ≡ y = grind only (h) in
+    λ i. q i ∷ r i
+
+-- An identifier that `alg_of` names is that parameter set's.
+pub alg_of-exact : (c : List ℕ) → (alg_of c ≡ 0 → ⊥)
+    → ((alg_of c ≡ 65) × (c ≡ tlv 6 OID_MLDSA65)) ⊎ ((alg_of c ≡ 87) × (c ≡ tlv 6 OID_MLDSA87))
+alg_of-exact c nz = go (same c (tlv 6 OID_MLDSA65)) refl (same c (tlv 6 OID_MLDSA87)) refl
+  where
+    go : (b : Bool) → same c (tlv 6 OID_MLDSA65) ≡ b → (b' : Bool) → same c (tlv 6 OID_MLDSA87) ≡ b'
+        → ((alg_of c ≡ 65) × (c ≡ tlv 6 OID_MLDSA65)) ⊎ ((alg_of c ≡ 87) × (c ≡ tlv 6 OID_MLDSA87))
+    go true h _ _ = inl (grind (h), same-eq c (tlv 6 OID_MLDSA65) h)
+    go false h true h' = inr (grind (h, h'), same-eq c (tlv 6 OID_MLDSA87) h')
+    go false h false h' = absurd (nz (grind (h, h')))
+
+pub alg_id-alg_of : (c : List ℕ) → (alg_of c ≡ 0 → ⊥) → alg_id (alg_of c) ≡ seq c
+alg_id-alg_of c nz = elim (alg_of-exact c nz) [
+    inl k ↦ ap alg_id k.0 ∙ ap seq (sym k.1)
+  | inr k ↦ ap alg_id k.0 ∙ ap seq (sym k.1)
+  ]
+
+-- ── Completeness ────────────────────────────────────────────────────────────────────────────
+
+envelope-encode-with : (c s o : List ℕ) (a : ℕ) → alg_id a ≡ seq (tlv 6 o) → alg_of (tlv 6 o) ≡ a
+    → (a ≡ 0 → ⊥) → length c < 65536 → length s ≡ sig_len a
+    → length (encode_cert (tlv 48 c) a s) ≤ DER_CAP
+    → envelope (encode_cert (tlv 48 c) a s) ≡ Some (tlv 48 c, a, s)
+envelope-encode-with c s o a ai ao nz lc ls cap =
+    let rest = alg_id a ++ bits0 s in
+    let body = (tlv 48 c ++ alg_id a) ++ bits0 s in
+    let asc : body ≡ tlv 48 c ++ rest = append_assoc (tlv 48 c) (alg_id a) (bits0 s) in
+    let cap1 : length (tlv 48 body) ≤ 8192 = cap in
+    let f1 = tlv-inner 48 body in
+    let f4a = le-append-r (tlv 48 c) rest in
+    let f4b : length body ≡ length (tlv 48 c ++ rest) = ap length asc in
+    let f5 = le-append-l (alg_id a) (bits0 s) in
+    let f6 = le-append-r (alg_id a) (bits0 s) in
+    let f7 = tlv-inner 3 (0 ∷ s) in
+    let f8 = tlv-inner 48 (tlv 6 o) in
+    let f9 : length (alg_id a) ≡ length (seq (tlv 6 o)) = ap length ai in
+    let r0 : read_tlv (encode_cert (tlv 48 c) a s) ≡ Some (48, body, []) = read_tlv-tlv-nil 48 body refl (omega only (f1, cap1)) in
+    let r1 : read_tlv body ≡ Some (48, c, rest) = ap read_tlv asc ∙ read_tlv-tlv 48 c rest refl lc in
+    let r2 : read_tlv rest ≡ Some (48, tlv 6 o, bits0 s) =
+        ap (λ l. read_tlv (l ++ bits0 s)) ai ∙ read_tlv-tlv 48 (tlv 6 o) (bits0 s) refl (omega only (f1, cap1, f4a, f4b, f5, f8, f9)) in
+    let r3 : read_tlv (bits0 s) ≡ Some (3, 0 ∷ s, []) = read_tlv-tlv-nil 3 (0 ∷ s) refl (omega only (f1, cap1, f4a, f4b, f6, f7)) in
+    grind (r0, r1, r2, r3, ao, nz, ls, cap)
+
+-- The envelope theorem, completeness: every certificate or request that `encode_cert` writes
+-- around one SEQUENCE, with ML-DSA-65 or ML-DSA-87, a signature of the right length and at
+-- most DER_CAP octets, is read back as what was written.
+pub envelope-encode : (c s : List ℕ) (a : ℕ) → length c < 65536 → (a ≡ 65) ⊎ (a ≡ 87)
+    → length s ≡ sig_len a → length (encode_cert (tlv 48 c) a s) ≤ DER_CAP
+    → envelope (encode_cert (tlv 48 c) a s) ≡ Some (tlv 48 c, a, s)
+envelope-encode c s a lc ka ls cap = elim ka [
+    inl p ↦ envelope-encode-with c s OID_MLDSA65 a (ap alg_id p ∙ alg_id-65) (alg_of-65 ∙ sym p)
+        (λ z. absurd (omega only (p, z))) lc ls cap
+  | inr p ↦ envelope-encode-with c s OID_MLDSA87 a (ap alg_id p ∙ alg_id-87) (alg_of-87 ∙ sym p)
+        (λ z. absurd (omega only (p, z))) lc ls cap
+  ]
+
+-- ── Exactness ───────────────────────────────────────────────────────────────────────────────
+
+pub is_nil-true : (l : List ℕ) → is_nil l ≡ true → l ≡ []
+is_nil-true [] h = refl
+is_nil-true (_ ∷ _) h = absurd (grind only (h))
+
+pub env_bits-exact : (t : List ℕ) (a : ℕ) (w : List ℕ) (e : List ℕ × ℕ × List ℕ) → env_bits t a w ≡ Some e
+    → (w ≡ 0 ∷ e.2) × (e.0 ≡ t) × (e.1 ≡ a) × (length e.2 ≡ sig_len a)
+env_bits-exact t a [] e h = absurd (none-ne-some e h)
+env_bits-exact t a (u ∷ s) e h =
+    let k = cond-none-some (eqb u 0 && eqb (length s) (sig_len a)) (Some (t, a, s)) e h in
+    let q : (t, a, s) ≡ e = some-injective (t, a, s) e k.1 in
+    let u0 : u ≡ 0 = grind (k.0) in
+    let ls : length s ≡ sig_len a = grind (k.0) in
+    (λ i. u0 i ∷ ap (λ v. v.2) q i, sym (ap (λ v. v.0) q), sym (ap (λ v. v.1) q), ap (λ v. length v.2) (sym q) ∙ ls)
+
+pub env_sig-exact : (t : List ℕ) (a : ℕ) (o : Option (ℕ × List ℕ × List ℕ)) (e : List ℕ × ℕ × List ℕ)
+    → env_sig t a o ≡ Some e
+    → (o ≡ Some (3, 0 ∷ e.2, [])) × (e.0 ≡ t) × (e.1 ≡ a) × (length e.2 ≡ sig_len a)
+env_sig-exact t a None e h = absurd (none-ne-some e h)
+env_sig-exact t a (Some x) e h =
+    let k = cond-none-some (eqb x.0 3 && is_nil x.2) (env_bits t a x.1) e h in
+    let b = env_bits-exact t a x.1 e k.1 in
+    let x0 : x.0 ≡ 3 = grind (k.0) in
+    let x2 : x.2 ≡ [] = is_nil-true x.2 (grind (k.0)) in
+    (ap Some (λ i. (x0 i, b.0 i, x2 i)), b.1, b.2, b.3)
+
+pub env_alg-exact : (t : List ℕ) (o : Option (ℕ × List ℕ × List ℕ)) (e : List ℕ × ℕ × List ℕ)
+    → env_alg t o ≡ Some e
+    → (z : ℕ × List ℕ × List ℕ) × (o ≡ Some z) × (z.0 ≡ 48) × (alg_of z.1 ≡ 0 → ⊥)
+      × (env_sig t (alg_of z.1) (read_tlv z.2) ≡ Some e)
+env_alg-exact t None e h = absurd (none-ne-some e h)
+env_alg-exact t (Some z) e h =
+    let k = cond-none-some (eqb z.0 48 && not (eqb (alg_of z.1) 0)) (env_sig t (alg_of z.1) (read_tlv z.2)) e h in
+    (z, refl, grind (k.0), λ q. grind (k.0, q), k.1)
+
+pub env_first-exact : (o : Option (ℕ × List ℕ × List ℕ)) (e : List ℕ × ℕ × List ℕ) → env_first o ≡ Some e
+    → (y : ℕ × List ℕ × List ℕ) × (o ≡ Some y) × (y.0 ≡ 48) × (env_alg (tlv 48 y.1) (read_tlv y.2) ≡ Some e)
+env_first-exact None e h = absurd (none-ne-some e h)
+env_first-exact (Some y) e h =
+    let k = cond-none-some (eqb y.0 48) (env_alg (tlv 48 y.1) (read_tlv y.2)) e h in
+    (y, refl, grind (k.0), k.1)
+
+pub env_outer-exact : (o : Option (ℕ × List ℕ × List ℕ)) (e : List ℕ × ℕ × List ℕ) → env_outer o ≡ Some e
+    → (x : ℕ × List ℕ × List ℕ) × (o ≡ Some x) × (x.0 ≡ 48) × (x.2 ≡ []) × (env_first (read_tlv x.1) ≡ Some e)
+env_outer-exact None e h = absurd (none-ne-some e h)
+env_outer-exact (Some x) e h =
+    let k = cond-none-some (eqb x.0 48 && is_nil x.2) (env_first (read_tlv x.1)) e h in
+    (x, refl, grind (k.0), is_nil-true x.2 (grind (k.0)), k.1)
+
+-- What `envelope` reads, inside the outer SEQUENCE: the signed object, the identifier, and the
+-- BIT STRING, with nothing after them.
+pub envelope-body : (d : List ℕ) (e : List ℕ × ℕ × List ℕ) → envelope d ≡ Some e
+    → (read_tlv d ≡ Some (48, e.0 ++ (alg_id e.1 ++ bits0 e.2), []))
+      × ((alg_of-name : List ℕ) × (alg_of alg_of-name ≡ e.1) × (alg_of alg_of-name ≡ 0 → ⊥))
+      × (length e.2 ≡ sig_len e.1) × (length d ≤ DER_CAP)
+      × ((c : List ℕ) × (e.0 ≡ tlv 48 c) × (length c < 65536))
+envelope-body d e h =
+    let k = cond-none-some (leb (length d) DER_CAP) (env_outer (read_tlv d)) e h in
+    let O = env_outer-exact (read_tlv d) e k.1 in
+    let x = O.0 in
+    let X = read_tlv-exact d x O.1 in
+    let F = env_first-exact (read_tlv x.1) e O.4 in
+    let y = F.0 in
+    let Y = read_tlv-exact x.1 y F.1 in
+    let A = env_alg-exact (tlv 48 y.1) (read_tlv y.2) e F.3 in
+    let z = A.0 in
+    let Z = read_tlv-exact y.2 z A.1 in
+    let S = env_sig-exact (tlv 48 y.1) (alg_of z.1) (read_tlv z.2) e A.4 in
+    let W = read_tlv-exact z.2 (3, 0 ∷ e.2, []) S.0 in
+    let ai : alg_id e.1 ≡ tlv 48 z.1 = ap alg_id S.2 ∙ alg_id-alg_of z.1 A.3 in
+    let z2 : z.2 ≡ bits0 e.2 = W.2 ∙ append-nil (bits0 e.2) in
+    let y2 : y.2 ≡ alg_id e.1 ++ bits0 e.2 =
+        Z.2 ∙ ap (λ u. tlv u z.1 ++ z.2) A.2 ∙ ap (λ l. l ++ z.2) (sym ai) ∙ ap (λ l. alg_id e.1 ++ l) z2 in
+    let x1 : x.1 ≡ e.0 ++ (alg_id e.1 ++ bits0 e.2) =
+        Y.2 ∙ ap (λ u. tlv u y.1 ++ y.2) F.2 ∙ ap (λ l. l ++ y.2) (sym S.1) ∙ ap (λ l. e.0 ++ l) y2 in
+    let xe : x ≡ (48, e.0 ++ (alg_id e.1 ++ bits0 e.2), []) = λ i. (O.2 i, x1 i, O.3 i) in
+    ( O.1 ∙ ap Some xe
+    , (z.1, sym S.2, A.3)
+    , S.3 ∙ ap sig_len (sym S.2)
+    , grind (k.0)
+    , (y.1, S.1, Y.1) )
+
+-- The envelope theorem, exactness: what `envelope` accepts is, octet for octet, what
+-- `encode_cert` writes around one SEQUENCE TLV, with ML-DSA-65 or ML-DSA-87, a signature of the
+-- right length, and at most DER_CAP octets.
+pub envelope-exact : (d : List ℕ) (e : List ℕ × ℕ × List ℕ) → envelope d ≡ Some e
+    → (d ≡ encode_cert e.0 e.1 e.2) × ((e.1 ≡ 65) ⊎ (e.1 ≡ 87)) × (length e.2 ≡ sig_len e.1)
+      × (length d ≤ DER_CAP) × ((c : List ℕ) × (e.0 ≡ tlv 48 c) × (length c < 65536))
+envelope-exact d e h =
+    let B = envelope-body d e h in
+    let body = e.0 ++ (alg_id e.1 ++ bits0 e.2) in
+    let X = read_tlv-exact d (48, body, []) B.0 in
+    let de : d ≡ encode_cert e.0 e.1 e.2 =
+        X.2 ∙ append-nil (tlv 48 body) ∙ ap (tlv 48) (sym (append_assoc e.0 (alg_id e.1) (bits0 e.2))) in
+    let n = B.1 in
+    let ka : (e.1 ≡ 65) ⊎ (e.1 ≡ 87) = elim (alg_of-exact n.0 n.2) [
+        inl q ↦ inl (sym n.1 ∙ q.0)
+      | inr q ↦ inr (sym n.1 ∙ q.0)
+      ] in
+    (de, ka, B.2, B.3, B.4)
+
+-- ── Known answers: refusals ─────────────────────────────────────────────────────────────────
+
+-- An identifier with parameters present (05 00, NULL) is no ML-DSA identifier.
+pub kat-alg_of-params : alg_of [ 6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 18, 5, 0 ] ≡ 0
+kat-alg_of-params = refl
+
+-- The envelope part after the signed object: an identifier with parameters present is refused.
+pub kat-env_alg-params :
+    env_alg [] (read_tlv [ 48, 13, 6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 18, 5, 0, 3, 1, 0 ]) ≡ None
+kat-env_alg-params = refl
+
+-- A BIT STRING with a non-zero unused-bits octet is refused, whatever its length.
+pub kat-env_sig-unused : (t : List ℕ) → env_sig t 65 (read_tlv [ 3, 2, 1, 0 ]) ≡ None
+kat-env_sig-unused t = refl
+
+-- A whole small envelope: SEQUENCE { SEQUENCE {}, the ML-DSA-65 identifier with parameters
+-- present, BIT STRING 00 } is refused.
+pub kat-envelope-params :
+    envelope [ 48, 20, 48, 0, 48, 13, 6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 18, 5, 0, 3, 1, 0 ] ≡ None
+kat-envelope-params = refl
+
+-- And with an identifier the profile names but a BIT STRING whose unused-bits octet is 1.
+pub kat-envelope-unused :
+    envelope [ 48, 20, 48, 0, 48, 11, 6, 9, 96, 134, 72, 1, 101, 3, 4, 3, 18, 3, 3, 1, 0, 0 ] ≡ None
+kat-envelope-unused = refl
+
+-- A non-zero unused-bits octet is refused, whatever follows it.
+pub env_bits-unused : (t s : List ℕ) (a u : ℕ) → (u ≡ 0 → ⊥) → env_bits t a (u ∷ s) ≡ None
+env_bits-unused t s a u nz = go (eqb u 0) refl
+  where
+    go : (b : Bool) → eqb u 0 ≡ b → env_bits t a (u ∷ s) ≡ None
+    go true q = absurd (nz (grind (q)))
+    go false q = rw q refl
+
+pub kat-env_bits-unused-1 : (t s : List ℕ) → env_bits t 65 (1 ∷ s) ≡ None
+kat-env_bits-unused-1 t s = refl
+
+-- ── `same` ──────────────────────────────────────────────────────────────────────────────────
+
+pub same-length : (c d : List ℕ) → same c d ≡ true → length c ≡ length d
+same-length c d h = ap length (same-eq c d h)
+
+pub same-length-ne : (c d : List ℕ) → (length c ≡ length d → ⊥) → same c d ≡ false
+same-length-ne c d ne = go (same c d) refl
+  where
+    go : (b : Bool) → same c d ≡ b → same c d ≡ false
+    go true q = absurd (ne (same-length c d q))
+    go false q = q
+
+-- ── One step at a time, for the code that reads an envelope by index ────────────────────────
+
+pub env_sig-ok : (t : List ℕ) (a : ℕ) (r : List ℕ) → length r ≡ sig_len a
+    → env_sig t a (Some (3, 0 ∷ r, [])) ≡ Some (t, a, r)
+env_sig-ok t a r h = grind (h)
+
+pub is_nil-false : (l : List ℕ) → 0 < length l → is_nil l ≡ false
+is_nil-false [] h = absurd (omega only (h))
+is_nil-false (_ ∷ _) h = refl
+
+-- The outer SEQUENCE, read as the first TLV of the input.
+pub envelope-outer : (d : List ℕ) (x : ℕ × List ℕ × List ℕ) → length d ≤ DER_CAP → read_tlv d ≡ Some x
+    → envelope d ≡ cond (eqb x.0 48 && is_nil x.2) (env_first (read_tlv x.1)) None
+envelope-outer d x le h = go (leb (length d) DER_CAP) refl
+  where
+    go : (b : Bool) → leb (length d) DER_CAP ≡ b
+        → envelope d ≡ cond (eqb x.0 48 && is_nil x.2) (env_first (read_tlv x.1)) None
+    go true q = rw (q, h) refl
+    go false q = absurd (grind (q, le))
+
+pub envelope-none : (d : List ℕ) → read_tlv d ≡ None → envelope d ≡ None
+envelope-none d h = go (leb (length d) DER_CAP) refl
+  where
+    go : (b : Bool) → leb (length d) DER_CAP ≡ b → envelope d ≡ None
+    go true q = rw (q, h) refl
+    go false q = rw q refl
+
+-- An outer SEQUENCE that ends before the input does is refused.
+pub envelope-trailing : (d : List ℕ) (c : List ℕ) (e : ℕ) → length d ≤ DER_CAP → e < length d
+    → read_tlv d ≡ Some (48, c, drop e d) → envelope d ≡ None
+envelope-trailing d c e le lt h =
+    let nn : is_nil (drop e d) ≡ false = is_nil-false (drop e d) (omega only (lt, length-drop e d)) in
+    envelope-outer d (48, c, drop e d) le h ∙ rw nn refl
+
+-- An outer SEQUENCE that ends with the input: what follows is the signed object at index s.
+pub envelope-at : (d : List ℕ) (s e : ℕ) → length d ≤ DER_CAP → e ≡ length d → s ≤ e
+    → read_tlv d ≡ Some (48, take (e - s) (drop s d), drop e d)
+    → (read_tlv d ≡ Some (48, drop s d, [])) × (envelope d ≡ env_first (read_tlv (drop s d)))
+envelope-at d s e le en se h =
+    let tk : take (e - s) (drop s d) ≡ drop s d = take_of_length-le (drop s d) {i = e - s} (omega only (en, length-drop s d)) in
+    let dn : drop e d ≡ [] = ap (λ k. drop k d) en ∙ drop-length d in
+    let r : read_tlv d ≡ Some (48, drop s d, []) = h ∙ ap Some (λ i. (48, tk i, dn i)) in
+    (r, envelope-outer d (48, drop s d, []) le r)

@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from std.List use append-nil, append_assoc
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_dns.crate.needs use canonical-loop-i-preserved-goal
+from Rattle.pki_dns.crate.proofs.Support use
+    canonical-long, ends_hyphen-cons, hd, last_label-cons, split-dot, split-octet, tl
+from Rattle.pki_dns.specs.Dns use split
+
+pub mod Support
+
+pub ruleset default_tactic = (with_elements, append-nil, append_assoc, canonical-long)
+
+-- One octet more, read from the end: a `.` closes the first label, any other octet joins it.
+pub canonical-loop-i-preserved {𝓁} : canonical-loop-i-preserved-goal {𝓁}
+canonical-loop-i-preserved known =
+    let b : List ℕ = known.args.b.now in
+    let c : ℕ = known.element-b.value in
+    let r : List ℕ = drop known.loop-i.i b in
+    let next : known.i.result + 1 ≡ known.loop-i.i = omega in
+    let step : drop known.i.result b ≡ c ∷ r =
+        drop_next b known.i.result known.element-b.is ∙ ap (λ k. c ∷ drop k b) next in
+    elim known.if-c.branch [
+      inl way ↦
+        let d = split-dot c r (grind) in
+        grind (step, d.0, d.1, last_label-cons (hd (split r)) (tl (split r)))
+    | inr way ↦
+        let o = split-octet c r (grind) in
+        grind (step, o.0, o.1, ends_hyphen-cons c (hd (split r)))
+    ]

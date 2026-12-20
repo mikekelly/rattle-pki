@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.pki_dns.crate.given use canonical-given, lower-given
+from Rattle.pki_dns.specs.Dns use
+    XN, all_digits, all_labels_ok, all_ldh, ends_hyphen, last_label, lower as lower_octets, split,
+    starts_with
+from Rattle.pki_dns.crate.proofs.Support use hd, tl
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+
+-- What `canonical` keeps of the labels of drop i b, read so far from the end.
+abbrev pub canonical {𝓁} : canonical-given {𝓁, _}
+canonical = record {
+  loop-i = λ now.
+    (now.i ≤ length now.b.now) × (length now.b.now ≤ 253) ×
+    (now.i + now.n + now.count ≤ length now.b.now) ×
+    (now.n ≡ length (hd (split (drop now.i now.b.now)))) ×
+    (now.p1 ≡ starts_with [ 45 ] (hd (split (drop now.i now.b.now)))) ×
+    (now.p2 ≡ starts_with [ 45, 45 ] (hd (split (drop now.i now.b.now)))) ×
+    (now.p3 ≡ starts_with [ 110, 45, 45 ] (hd (split (drop now.i now.b.now)))) ×
+    (now.p4 ≡ starts_with XN (hd (split (drop now.i now.b.now)))) ×
+    (now.eh ≡ ends_hyphen (hd (split (drop now.i now.b.now)))) ×
+    (now.letters ≡ all_ldh (hd (split (drop now.i now.b.now)))) ×
+    (now.dig ≡ all_digits (hd (split (drop now.i now.b.now)))) ×
+    (now.rest_ok ≡ all_labels_ok (tl (split (drop now.i now.b.now)))) ×
+    (now.count ≡ length (tl (split (drop now.i now.b.now)))) ×
+    (now.last_dig ≡ all_digits (last_label (tl (split (drop now.i now.b.now)))));
+  loop-i-measure = λ now. now.i;
+}
+
+abbrev pub lower {𝓁} : lower-given {𝓁, _}
+lower = record {
+  loop-c = λ now. now.out ++ lower_octets now.c-iterator ≡ lower_octets now.b.now;
+}

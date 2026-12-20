@@ -1,0 +1,195 @@
+-- Known answers for the twin. Every expected value was computed independently in Python, by
+-- a direct reading of the profile's rules (str.split on ".", a regular expression for LDH),
+-- not from the twin.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], false, refl, true, ℕ, ◌∷◌, ◌≡◌
+from Rattle.pki_dns.specs.Dns use canonical, from_wire
+
+-- Accepted.
+
+-- cat.test
+pub canonical-cat : canonical [ 99, 97, 116, 46, 116, 101, 115, 116 ] ≡ true
+canonical-cat = refl
+
+pub from_wire-cat : from_wire [ 99, 97, 116, 46, 116, 101, 115, 116 ] ≡ Some [ 99, 97, 116, 46, 116, 101, 115, 116 ]
+from_wire-cat = refl
+
+-- example.test
+pub canonical-example : canonical [ 101, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116 ] ≡ true
+canonical-example = refl
+
+pub from_wire-example : from_wire [ 101, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116 ] ≡ Some [ 101, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116 ]
+from_wire-example = refl
+
+-- a.b
+pub canonical-a_b : canonical [ 97, 46, 98 ] ≡ true
+canonical-a_b = refl
+
+pub from_wire-a_b : from_wire [ 97, 46, 98 ] ≡ Some [ 97, 46, 98 ]
+from_wire-a_b = refl
+
+-- 68 octets
+pub canonical-label63 : canonical [ 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 116, 101, 115, 116 ] ≡ true
+canonical-label63 = refl
+
+pub from_wire-label63 : from_wire [ 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 116, 101, 115, 116 ] ≡ Some [ 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 116, 101, 115, 116 ]
+from_wire-label63 = refl
+
+-- 253 octets
+pub canonical-name253 : canonical [ 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98 ] ≡ true
+canonical-name253 = refl
+
+pub from_wire-name253 : from_wire [ 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98 ] ≡ Some [ 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98 ]
+from_wire-name253 = refl
+
+-- a-b.test
+pub canonical-hyphen_inside : canonical [ 97, 45, 98, 46, 116, 101, 115, 116 ] ≡ true
+canonical-hyphen_inside = refl
+
+pub from_wire-hyphen_inside : from_wire [ 97, 45, 98, 46, 116, 101, 115, 116 ] ≡ Some [ 97, 45, 98, 46, 116, 101, 115, 116 ]
+from_wire-hyphen_inside = refl
+
+-- 123.test
+pub canonical-digits_first : canonical [ 49, 50, 51, 46, 116, 101, 115, 116 ] ≡ true
+canonical-digits_first = refl
+
+pub from_wire-digits_first : from_wire [ 49, 50, 51, 46, 116, 101, 115, 116 ] ≡ Some [ 49, 50, 51, 46, 116, 101, 115, 116 ]
+from_wire-digits_first = refl
+
+-- axn--b.test
+pub canonical-xn_not_prefix : canonical [ 97, 120, 110, 45, 45, 98, 46, 116, 101, 115, 116 ] ≡ true
+canonical-xn_not_prefix = refl
+
+pub from_wire-xn_not_prefix : from_wire [ 97, 120, 110, 45, 45, 98, 46, 116, 101, 115, 116 ] ≡ Some [ 97, 120, 110, 45, 45, 98, 46, 116, 101, 115, 116 ]
+from_wire-xn_not_prefix = refl
+
+-- Refused.
+
+-- Example.test
+pub canonical-refuses-upper : canonical [ 69, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116 ] ≡ false
+canonical-refuses-upper = refl
+
+pub from_wire-upper : from_wire [ 69, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116 ] ≡ Some [ 101, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116 ]
+from_wire-upper = refl
+
+-- example.test.
+pub canonical-refuses-trailing_dot : canonical [ 101, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116, 46 ] ≡ false
+canonical-refuses-trailing_dot = refl
+
+pub from_wire-trailing_dot : from_wire [ 101, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116, 46 ] ≡ None
+from_wire-trailing_dot = refl
+
+-- *.example.test
+pub canonical-refuses-wildcard : canonical [ 42, 46, 101, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116 ] ≡ false
+canonical-refuses-wildcard = refl
+
+pub from_wire-wildcard : from_wire [ 42, 46, 101, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116 ] ≡ None
+from_wire-wildcard = refl
+
+-- -a.test
+pub canonical-refuses-leading_hyphen : canonical [ 45, 97, 46, 116, 101, 115, 116 ] ≡ false
+canonical-refuses-leading_hyphen = refl
+
+pub from_wire-leading_hyphen : from_wire [ 45, 97, 46, 116, 101, 115, 116 ] ≡ None
+from_wire-leading_hyphen = refl
+
+-- a-.test
+pub canonical-refuses-trailing_hyphen : canonical [ 97, 45, 46, 116, 101, 115, 116 ] ≡ false
+canonical-refuses-trailing_hyphen = refl
+
+pub from_wire-trailing_hyphen : from_wire [ 97, 45, 46, 116, 101, 115, 116 ] ≡ None
+from_wire-trailing_hyphen = refl
+
+-- xn--abc.test
+pub canonical-refuses-a_label : canonical [ 120, 110, 45, 45, 97, 98, 99, 46, 116, 101, 115, 116 ] ≡ false
+canonical-refuses-a_label = refl
+
+pub from_wire-a_label : from_wire [ 120, 110, 45, 45, 97, 98, 99, 46, 116, 101, 115, 116 ] ≡ None
+from_wire-a_label = refl
+
+-- example.123
+pub canonical-refuses-numeric_tld : canonical [ 101, 120, 97, 109, 112, 108, 101, 46, 49, 50, 51 ] ≡ false
+canonical-refuses-numeric_tld = refl
+
+pub from_wire-numeric_tld : from_wire [ 101, 120, 97, 109, 112, 108, 101, 46, 49, 50, 51 ] ≡ None
+from_wire-numeric_tld = refl
+
+-- example
+pub canonical-refuses-one_label : canonical [ 101, 120, 97, 109, 112, 108, 101 ] ≡ false
+canonical-refuses-one_label = refl
+
+pub from_wire-one_label : from_wire [ 101, 120, 97, 109, 112, 108, 101 ] ≡ None
+from_wire-one_label = refl
+
+-- a..test
+pub canonical-refuses-empty_label : canonical [ 97, 46, 46, 116, 101, 115, 116 ] ≡ false
+canonical-refuses-empty_label = refl
+
+pub from_wire-empty_label : from_wire [ 97, 46, 46, 116, 101, 115, 116 ] ≡ None
+from_wire-empty_label = refl
+
+-- .example.test
+pub canonical-refuses-leading_dot : canonical [ 46, 101, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116 ] ≡ false
+canonical-refuses-leading_dot = refl
+
+pub from_wire-leading_dot : from_wire [ 46, 101, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116 ] ≡ None
+from_wire-leading_dot = refl
+
+-- 69 octets
+pub canonical-refuses-label64 : canonical [ 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 116, 101, 115, 116 ] ≡ false
+canonical-refuses-label64 = refl
+
+pub from_wire-label64 : from_wire [ 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 116, 101, 115, 116 ] ≡ None
+from_wire-label64 = refl
+
+-- 254 octets
+pub canonical-refuses-name254 : canonical [ 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98 ] ≡ false
+canonical-refuses-name254 = refl
+
+pub from_wire-name254 : from_wire [ 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 46, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98 ] ≡ None
+from_wire-name254 = refl
+
+-- exa_mple.test
+pub canonical-refuses-underscore : canonical [ 101, 120, 97, 95, 109, 112, 108, 101, 46, 116, 101, 115, 116 ] ≡ false
+canonical-refuses-underscore = refl
+
+pub from_wire-underscore : from_wire [ 101, 120, 97, 95, 109, 112, 108, 101, 46, 116, 101, 115, 116 ] ≡ None
+from_wire-underscore = refl
+
+-- (empty)
+pub canonical-refuses-empty : canonical [] ≡ false
+canonical-refuses-empty = refl
+
+pub from_wire-empty : from_wire [] ≡ None
+from_wire-empty = refl
+
+-- a.test-
+pub canonical-refuses-tld_hyphen_end : canonical [ 97, 46, 116, 101, 115, 116, 45 ] ≡ false
+canonical-refuses-tld_hyphen_end = refl
+
+pub from_wire-tld_hyphen_end : from_wire [ 97, 46, 116, 101, 115, 116, 45 ] ≡ None
+from_wire-tld_hyphen_end = refl
+
+-- a b.test
+pub canonical-refuses-space : canonical [ 97, 32, 98, 46, 116, 101, 115, 116 ] ≡ false
+canonical-refuses-space = refl
+
+pub from_wire-space : from_wire [ 97, 32, 98, 46, 116, 101, 115, 116 ] ≡ None
+from_wire-space = refl
+
+-- CAT.TEST reads as cat.test
+pub from_wire-upper_all : from_wire [ 67, 65, 84, 46, 84, 69, 83, 84 ] ≡ Some [ 99, 97, 116, 46, 116, 101, 115, 116 ]
+from_wire-upper_all = refl
+
+-- ExAmPle.Test reads as example.test
+pub from_wire-upper_mixed : from_wire [ 69, 120, 65, 109, 80, 108, 101, 46, 84, 101, 115, 116 ] ≡ Some [ 101, 120, 97, 109, 112, 108, 101, 46, 116, 101, 115, 116 ]
+from_wire-upper_mixed = refl
+
+-- XN--abc.test lower-cases to an A-label, refused.
+pub from_wire-upper_xn : from_wire [ 88, 78, 45, 45, 97, 98, 99, 46, 116, 101, 115, 116 ] ≡ None
+from_wire-upper_xn = refl
+
+-- example.1E3 reads as example.1e3: its last label is not all digits.
+pub from_wire-upper_hex : from_wire [ 101, 120, 97, 109, 112, 108, 101, 46, 49, 69, 51 ] ≡ Some [ 101, 120, 97, 109, 112, 108, 101, 46, 49, 101, 51 ]
+from_wire-upper_hex = refl

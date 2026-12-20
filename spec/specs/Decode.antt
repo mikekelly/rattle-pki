@@ -1,0 +1,238 @@
+-- The exact X.509 decoder of the profile (docs/PLAN.md §4.3, finding 2): `decode_tbs` reads a
+-- candidate model out of a TBSCertificate TLV with `read_tag`, then accepts it only if
+-- (a) every field is well formed (`wf_tbs`, the table of §4.3 and the extension-value
+-- grammars) and (b) `encode_tbs` of the candidate is the input, octet for octet. (b) gives exact
+-- framing and minimal lengths; (a) gives field canonicality, which re-encoding alone cannot
+-- (an opaque field such as the serial would otherwise round-trip with any contents).
+-- `decode_cert` reads the signed envelope first (specs/Envelope.antt).
+--
+-- The reader is deliberately lenient: anything it skips or misreads makes (b) fail, so
+-- exactness holds by construction (`decode_tbs-exact` in lemmas/Decode.antt).
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take,
+    true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
+from native.List use get_or
+from Rattle.pki_der.specs.Der use read_tag, seq, tlv
+from Rattle.pki_time.specs.Time use T2050, parse_utc
+from Rattle.pki_spec.specs.X509 use
+    DER_CAP, Ext, NAME_EMPTY, OID_AKI, OID_BC, OID_CN, OID_EKU, OID_KU, OID_SAN, OID_SKI, Tbs,
+    alg_of, encode_tbs, mk_ext, name_cn, same
+from Rattle.pki_spec.specs.Envelope use envelope, is_nil
+
+-- ── Reading ─────────────────────────────────────────────────────────────────────────────────
+
+mod _ {A B : Type 0} where
+  -- The next step of a read, if the last one gave something.
+  abbrev pub bind : Option A → (A → Option B) → Option B
+  bind None _ = None
+  bind (Some a) f = f a
+
+-- Whether l begins with the octets p.
+abbrev pub starts_with : List ℕ → List ℕ → Bool
+starts_with [] _ = true
+starts_with (_ ∷ _) [] = false
+starts_with (p ∷ ps) (c ∷ cs) = eqb p c && starts_with ps cs
+
+-- `critical TRUE`, the only form DER allows (DEFAULT FALSE is never written, X.690 §11.5).
+abbrev pub CRITICAL : List ℕ
+CRITICAL = [ 1, 1, 255 ]
+
+-- An Extension's contents: extnID, critical if present, extnValue's octets.
+abbrev pub read_ext : List ℕ → Option Ext
+read_ext c =
+    bind (read_tag 6 c) (λ o.
+      let crit : Bool = starts_with CRITICAL o.1 in
+      bind (read_tag 4 (cond crit (drop 3 o.1) o.1)) (λ v. Some (mk_ext o.0 crit v.0)))
+
+-- The Extensions in s, one SEQUENCE after another, with fuel for the recursion (the length of
+-- s is enough: each takes at least two octets).
+abbrev pub read_exts : ℕ → List ℕ → Option (List Ext)
+read_exts zero _ = None
+read_exts (suc f) [] = Some []
+read_exts (suc f) (x ∷ xs) =
+    bind (read_tag 48 (x ∷ xs)) (λ c.
+      bind (read_ext c.0) (λ e. bind (read_exts f c.1) (λ es. Some (e ∷ es))))
+
+-- The contents of TLVs with tag t, one after another, with fuel.
+abbrev pub read_all : ℕ → ℕ → List ℕ → Option (List (List ℕ))
+read_all _ zero _ = None
+read_all _ (suc f) [] = Some []
+read_all t (suc f) (x ∷ xs) =
+    bind (read_tag t (x ∷ xs)) (λ c. bind (read_all t f c.1) (λ cs. Some (c.0 ∷ cs)))
+
+-- The candidate model of a TBSCertificate's contents (RFC 5280 §4.1).
+abbrev pub read_fields : List ℕ → Option Tbs
+read_fields c0 =
+    bind (read_tag 160 c0) (λ v.                   -- version: checked by re-encoding
+    bind (read_tag 2 v.1) (λ serial.
+    bind (read_tag 48 serial.1) (λ alg.
+    bind (read_tag 48 alg.1) (λ issuer.
+    bind (read_tag 48 issuer.1) (λ validity.
+    bind (read_tag 23 validity.0) (λ u1.
+    bind (read_tag 23 u1.1) (λ u2.
+    bind (parse_utc u1.0) (λ nb.
+    bind (parse_utc u2.0) (λ na.
+    bind (read_tag 48 validity.1) (λ subject.
+    bind (read_tag 48 subject.1) (λ spki.
+    bind (read_tag 48 spki.0) (λ kalg.
+    bind (read_tag 3 kalg.1) (λ bits.
+    bind (read_tag 163 spki.1) (λ e3.
+    bind (read_tag 48 e3.0) (λ es.
+    bind (read_exts (length es.0) es.0) (λ exts.
+      Some (record {
+        serial = serial.0; sig_alg = alg_of alg.0; issuer = seq issuer.0;
+        not_before = nb; not_after = na; subject = seq subject.0;
+        key_alg = alg_of kalg.0; key = drop 1 bits.0; exts = exts })))))))))))))))))
+
+-- ── Well-formedness (§4.3) ──────────────────────────────────────────────────────────────────
+
+-- Every octet is printable ASCII, 0x20–0x7E.
+abbrev pub printable : List ℕ → Bool
+printable [] = true
+printable (c ∷ cs) = leb 32 c && leb c 126 && printable cs
+
+-- A serial's INTEGER contents (RFC 5280 §4.1.2.2, X.690 §8.3.2): 1–20 octets, positive,
+-- minimal, not zero.
+abbrev pub serial_ok : List ℕ → Bool
+serial_ok [] = false
+serial_ok (x ∷ []) = leb 1 x && ltb x 128
+serial_ok (x ∷ y ∷ r) = leb (length r) 18 && ltb x 128 && not (eqb x 0 && ltb y 128)
+
+abbrev pub alg_ok : ℕ → Bool
+alg_ok a = eqb a 65 || eqb a 87
+
+-- The raw ML-DSA public key: 1,952 octets for ML-DSA-65, 2,592 for ML-DSA-87 (FIPS 204).
+abbrev pub key_ok : ℕ → List ℕ → Bool
+key_ok a k = (eqb a 65 && eqb (length k) 1952) || (eqb a 87 && eqb (length k) 2592)
+
+-- The commonName of a one-CN Name (whatever is there if n is no such Name).
+abbrev pub cn_of : List ℕ → List ℕ
+cn_of n =
+    let r : Option (List ℕ) =
+        bind (read_tag 48 n) (λ a. bind (read_tag 49 a.0) (λ b. bind (read_tag 48 b.0) (λ c.
+          bind (read_tag 6 c.0) (λ o. bind (read_tag 12 o.1) (λ cn. Some cn.0))))) in
+    elim r [ None ↦ [] | Some cn ↦ cn ]
+
+-- A Name of the profile: empty, or one commonName of 1–64 printable ASCII octets (D-X4).
+abbrev pub name_ok : List ℕ → Bool
+name_ok n =
+    same n NAME_EMPTY ||
+      (same n (name_cn (cn_of n)) && leb 1 (length (cn_of n)) && leb (length (cn_of n)) 64 &&
+        printable (cn_of n))
+
+-- An OBJECT IDENTIFIER's contents (X.690 §8.19): non-empty, the last octet ends a component,
+-- and no component begins with 0x80 (minimal base-128). `start` says a component begins here.
+abbrev pub oid_body_ok : Bool → List ℕ → Bool
+oid_body_ok start [] = start
+oid_body_ok start (x ∷ xs) = ltb x 256 && not (start && eqb x 128) && oid_body_ok (ltb x 128) xs
+
+abbrev pub oid_ok : List ℕ → Bool
+oid_ok o = not (is_nil o) && oid_body_ok true o
+
+abbrev pub all_oids_ok : List (List ℕ) → Bool
+all_oids_ok [] = true
+all_oids_ok (o ∷ os) = oid_ok o && all_oids_ok os
+
+-- A dNSName of a presented SAN: 1–253 printable ASCII octets, kept as received.
+abbrev pub all_dns_ok : List (List ℕ) → Bool
+all_dns_ok [] = true
+all_dns_ok (d ∷ ds) = leb 1 (length d) && leb (length d) 253 && printable d && all_dns_ok ds
+
+-- The TLVs with tag t of each, one after another.
+abbrev pub tlvs : ℕ → List (List ℕ) → List ℕ
+tlvs _ [] = []
+tlvs t (c ∷ cs) = tlv t c ++ tlvs t cs
+
+-- The contents of the SEQUENCE v, if v is one (else nothing).
+abbrev pub seq_body : List ℕ → List ℕ
+seq_body v = elim (read_tag 48 v) [ None ↦ [] | Some p ↦ p.0 ]
+
+-- basicConstraints: cA FALSE (empty), cA TRUE, or cA TRUE with pathLenConstraint n < 128.
+abbrev pub bc_ok : List ℕ → Bool
+bc_ok v =
+    same v (seq []) || same v (seq CRITICAL) ||
+      (ltb (get_or v 7 0) 128 && same v (seq (CRITICAL ++ tlv 2 [ get_or v 7 0 ])))
+
+-- keyUsage: a one-octet named-bit BIT STRING [u, b], u < 8 unused bits, which are zero, and
+-- bit u set (trailing zero bits removed, X.690 §11.2.2).
+abbrev pub ku_ok : List ℕ → Bool
+ku_ok v =
+    let u : ℕ = get_or v 2 0 in
+    let b : ℕ = get_or v 3 0 in
+    same v (tlv 3 [ u, b ]) && ltb u 8 && ltb b 256 && eqb (b % 2 ^ u) 0 && eqb (b / 2 ^ u % 2) 1
+
+-- extKeyUsage: a SEQUENCE of 1–8 well-formed OBJECT IDENTIFIERs.
+abbrev pub eku_ok : List ℕ → Bool
+eku_ok v =
+    elim (read_all 6 (length v) (seq_body v)) [
+      None ↦ false
+    | Some os ↦
+        leb 1 (length os) && leb (length os) 8 && all_oids_ok os && same v (seq (tlvs 6 os))
+    ]
+
+-- subjectAltName: a SEQUENCE of one or more GeneralNames, every one a dNSName ([2], 0x82) of
+-- 1–253 printable ASCII octets; any other GeneralName is refused.
+abbrev pub san_ok : List ℕ → Bool
+san_ok v =
+    elim (read_all 130 (length v) (seq_body v)) [
+      None ↦ false
+    | Some ds ↦ leb 1 (length ds) && all_dns_ok ds && same v (seq (tlvs 130 ds))
+    ]
+
+-- subjectKeyIdentifier: an OCTET STRING of 20 octets.
+abbrev pub ski_ok : List ℕ → Bool
+ski_ok v = eqb (length (drop 2 v)) 20 && same v (tlv 4 (drop 2 v))
+
+-- authorityKeyIdentifier: only keyIdentifier [0], 20 octets.
+abbrev pub aki_ok : List ℕ → Bool
+aki_ok v = eqb (length (drop 4 v)) 20 && same v (seq (tlv 128 (drop 4 v)))
+
+-- An extension's value meets its OID's grammar; an unknown OID meets none.
+abbrev pub ext_value_ok : List ℕ → List ℕ → Bool
+ext_value_ok o v =
+    cond (same o OID_BC) (bc_ok v)
+      (cond (same o OID_KU) (ku_ok v)
+        (cond (same o OID_EKU) (eku_ok v)
+          (cond (same o OID_SAN) (san_ok v)
+            (cond (same o OID_SKI) (ski_ok v)
+              (cond (same o OID_AKI) (aki_ok v) false)))))
+
+-- Whether some extension of es has the OID o.
+abbrev pub oid_in : List ℕ → List Ext → Bool
+oid_in _ [] = false
+oid_in o (e ∷ es) = same o e.oid || oid_in o es
+
+-- Each extension meets its grammar, and no two have the same OID.
+abbrev pub exts_ok : List Ext → Bool
+exts_ok [] = true
+exts_ok (e ∷ es) = ext_value_ok e.oid e.value && not (oid_in e.oid es) && exts_ok es
+
+abbrev pub some_exts : List Ext → Bool
+some_exts [] = false
+some_exts (_ ∷ _) = true
+
+-- `WfTbs`, as a test: the fields of §4.3's table, at least one extension (RFC 5280's
+-- SIZE (1..MAX)), and the whole TBS at most DER_CAP octets.
+abbrev pub wf_tbs : Tbs → Bool
+wf_tbs m =
+    serial_ok m.serial && alg_ok m.sig_alg && name_ok m.issuer && ltb m.not_before T2050 &&
+    ltb m.not_after T2050 && name_ok m.subject && key_ok m.key_alg m.key &&
+    some_exts m.exts && exts_ok m.exts && leb (length (encode_tbs m)) DER_CAP
+
+-- ── Decoding ────────────────────────────────────────────────────────────────────────────────
+
+-- The candidate m is accepted for b if it is well formed and writes as b.
+abbrev pub accept_tbs : List ℕ → Tbs → Option Tbs
+accept_tbs b m = cond (wf_tbs m && same (encode_tbs m) b) (Some m) None
+
+-- The model of the TBSCertificate TLV b, if b is exactly one of the profile.
+abbrev pub decode_tbs : List ℕ → Option Tbs
+decode_tbs b = bind (read_tag 48 b) (λ c. bind (read_fields c.0) (accept_tbs b))
+
+-- A certificate: the envelope, its TBS decoded, and the outer algorithm the TBS's own.
+abbrev pub decode_cert : List ℕ → Option (Tbs × ℕ × List ℕ)
+decode_cert d =
+    bind (envelope d) (λ e. bind (decode_tbs e.0) (λ m.
+      cond (eqb e.1 m.sig_alg) (Some (m, e.1, e.2)) None))

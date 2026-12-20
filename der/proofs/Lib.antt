@@ -3,9 +3,12 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
-from Rattle.pki_der.crate.needs use read_tlv-returns-clause-read-goal
-from Rattle.pki_der.specs.Lemmas.Tlv use read_tlv-at
+from Rattle.pki_der.crate.needs use read_tlv-returns-clause-found-goal, read_tlv-returns-clause-missing-goal, read_tlv-returns-clause-read-goal
+from Rattle.pki_der.specs.Lemmas.Tlv use read_tlv-at, span-found, span-none
 from Rattle.pki_der.specs.Span use span
+from Rattle.pki_der.specs.Der use read_tlv
+from RattleGenerated.Prelude use drop
+from std.Path use sym
 from std.List use append-nil, append_assoc
 from std.Path use ap, ◌∙◌
 
@@ -16,3 +19,11 @@ pub read_tlv-returns-clause-read {𝓁} : read_tlv-returns-clause-read-goal {�
 read_tlv-returns-clause-read known = λ x h.
     let v = read_tlv-at known.args.buf.now known.args.at x known.requires h in
     (known.tlv_span.ensures.value ∙ ap (span known.args.at) h, v.0, v.1, v.2)
+
+pub read_tlv-returns-clause-found {𝓁} : read_tlv-returns-clause-found-goal {𝓁}
+read_tlv-returns-clause-found known =
+    span-found known.args.buf.now known.args.at known.tlv_span.result known.requires known.tlv_span.ensures.value
+
+pub read_tlv-returns-clause-missing {𝓁} : read_tlv-returns-clause-missing-goal {𝓁}
+read_tlv-returns-clause-missing known = λ h.
+    span-none known.args.at (read_tlv (drop known.args.at known.args.buf.now)) (sym known.tlv_span.ensures.value ∙ h)
