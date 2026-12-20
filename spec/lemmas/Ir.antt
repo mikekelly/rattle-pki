@@ -21,7 +21,9 @@ from Rattle.pki_der.specs.Lemmas.Tlv use le-append-l, tlv-inner
 from Rattle.pki_dns.specs.Dns use canonical
 from RattleGenerated.Prelude use inl
 from std.Path use ap, ◌∙◌
-from Rattle.pki_der.specs.Der use bits0, len_octets, seq, set, tlv
+from Rattle.pki_der.specs.Der use be_octets, bits0, high_first, int_pos, len_octets, seq, set, tlv
+from native.Nat use pow-succ'
+from RattleGenerated.Prelude use eqb, ◌*◌, ◌/◌, ◌%◌
 from native.List use length-append
 
 -- (1) For every leaf model l, the root's TBS fails the extension-set check as an intermediate.
@@ -129,3 +131,41 @@ csr-max k dns sig c lk ld ls =
     let b : length (bits0 sig) ≤ 3314 = grind (tlv-le 3 (0 ∷ sig), ls) in
     grind (tlv-le 48 ((encode_cri k c dns ++ alg_id 65) ++ bits0 sig), length-append (encode_cri k c dns ++ alg_id 65) (bits0 sig),
            length-append (encode_cri k c dns) (alg_id 65), cri, alg_id-le 65, b)
+
+-- The serial's INTEGER contents fit eight octets (Astra conformance finding 16): below
+-- 128 · 256^f, the minimal big-endian octets and the sign octet together are at most f + 1.
+pub be-int-len : (f n : ℕ) → n < 128 * 256 ^ f
+    → length (be_octets (suc f) n) + cond (high_first (be_octets (suc f) n)) 1 0 ≤ suc f
+be-int-len zero n h = go (eqb n 0) refl
+  where
+    go : (b : Bool) → eqb n 0 ≡ b → length (be_octets 1 n) + cond (high_first (be_octets 1 n)) 1 0 ≤ 1
+    go true q = rw q (omega)
+    go false q = rw q (grind (h))
+be-int-len (suc g) n h =
+    let p : 256 ^ suc g ≡ 256 * 256 ^ g = pow-succ' 256 g in
+    go (eqb n 0) refl (be-int-len g (n / 256) (omega only (h, p)))
+  where
+    go : (b : Bool) → eqb n 0 ≡ b
+        → length (be_octets (suc g) (n / 256)) + cond (high_first (be_octets (suc g) (n / 256))) 1 0 ≤ suc g
+        → length (be_octets (suc (suc g)) n) + cond (high_first (be_octets (suc (suc g)) n)) 1 0 ≤ suc (suc g)
+    go true q ih = rw q (omega)
+    go false q ih = rw q (go2 (be_octets (suc g) (n / 256)) ih)
+      where
+        go2 : (x : List ℕ) → length x + cond (high_first x) 1 0 ≤ suc g
+            → length (x ++ [ n % 256 ]) + cond (high_first (x ++ [ n % 256 ])) 1 0 ≤ suc (suc g)
+        go2 [] ih2 = grind
+        go2 (y ∷ ys) ih2 = grind (ih2, length-append ys [ n % 256 ])
+
+pub int_pos-le8 : (n : ℕ) → n < 2 ^ 63 → length (int_pos n) ≤ 8
+int_pos-le8 n h =
+    let b = be-int-len 7 n (omega only (h)) in
+    go (high_first (be_octets 8 n)) refl b
+  where
+    go : (x : Bool) → high_first (be_octets 8 n) ≡ x
+        → length (be_octets 8 n) + cond (high_first (be_octets 8 n)) 1 0 ≤ 8 → length (int_pos n) ≤ 8
+    go true q b =
+        let b2 : length (be_octets 8 n) + 1 ≤ 8 = rw q at b in
+        rw q (omega only (b2))
+    go false q b =
+        let b2 : length (be_octets 8 n) + 0 ≤ 8 = rw q at b in
+        rw q (omega only (b2))
