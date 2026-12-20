@@ -1,0 +1,112 @@
+plant: B-R4 binding: issue_by_root signs on a mismatch and returns the signing error
+target: //pki:pki_api.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 1b15d58
+
+## Exact diff (reverted after the run)
+diff --git i/pki/src/lib.rt w/pki/src/lib.rt
+index 237b33f..ddb376f 100644
+--- i/pki/src/lib.rt
++++ w/pki/src/lib.rt
+@@ -208,13 +208,15 @@ pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, i
+     }
+ {
+     let kp: [u8; 2592] = k.public_key().to_bytes();
+-    if p.role() > 1u8 || !same_bytes(p.issuer_public(), &kp) {
+-        return Err(IssueRefusal::Binding);
+-    }
+-    prove! { (p.5 ≡ k.now) × ((p.4 ≡ 0) ⊎ (p.4 ≡ 1)) };
++    let mismatched: bool = p.role() > 1u8 || !same_bytes(p.issuer_public(), &kp);
+     let at: usize = log.len();
+     match sig::sign_tbs_root(log, k, p.tbs(), rnd) {
+-        Ok(signature) => Ok(assemble(log, p, &signature, at, &k.public_key(), issuer)),
++        Ok(signature) => {
++            if mismatched {
++                unreachable!();
++            }
++            Ok(assemble(log, p, &signature, at, &k.public_key(), issuer))
++        }
+         Err(e) => Err(IssueRefusal::Signing(e)),
+     }
+ }
+
+## Refusal diagnostic
+
+error: `issue_by_root` has goals that its tactic doesn't prove
+   --> pki/src/lib.rt:178:1
+    |
+178 | pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, issuer: u64, rnd: Rnd32) -> Result<IssuedCertificate, IssueRefusal>
+    | ^
+      this-call : ThisCall
+      args : { log : MutValue sig-CryptoLog-Value; k : RefValue keys-RootKey-Value; p : issue-PreparedCertificate-Value; issuer : ℕ; rnd : keys-Rnd32-Value; }
+      requires : ⟦same_issuer : p.1 ≡ issuer⟧ where p = args.p, issuer = args.issuer
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { issuer : args.issuer < (2 ^ 64); }
+      public_key : { result : keys-Public87-Value; ensures : { value : ⟦result ≡ self.now⟧ where self = args.k, result = public_key.result; }; }
+      to_bytes-kp : { result : List ℕ; ensures : { value : ⟦result ≡ self.now⟧ where self = { now = public_key.result; }, result = to_bytes-kp.result; }; range-length : length to_bytes-kp.result ≡ 2592; range-items : EachItem ℕ (λ item. item < (2 ^ 8)) to_bytes-kp.result; }
+      drop-value : ⟦dropped self⟧ where self = public_key.result
+      role : { result : ℕ; ensures : { value : ⟦result ≡ self.now.4⟧ where self = { now = args.p; }, result = role.result; }; range : role.result < (2 ^ 8); }
+      after-if-role-gt1 : { mismatched : Bool; branch :
+      | inl way
+        after-if-role-gt1-2 : { branch :
+        | inl way
+          if-role-gt1 : { is : 1 < role.result; }
+        | inr way
+          if-role-gt1 : { is : role.result ≤ 1; }
+          issuer_public : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now.5⟧ where self = { now = args.p; }, result = issuer_public.result; }; range-length; range-items; }
+          same_bytes : { result : Bool; ensures : { value : ⟦(result ≡ true) ↔ (a.now ≡ b.now)⟧ where a = issuer_public.result, b = { now = to_bytes-kp.result; }, result = same_bytes.result; }; }
+          if-not-same_bytes : { is : same_bytes.result ≡ false; }
+        }
+        mismatched-is : after-if-role-gt1.mismatched ≡ true
+      | inr way
+        if-role-gt1 : { is : role.result ≤ 1; }
+        issuer_public : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now.5⟧ where self = { now = args.p; }, result = issuer_public.result; }; range-length; range-items; }
+        same_bytes : { result : Bool; ensures : { value : ⟦(result ≡ true) ↔ (a.now ≡ b.now)⟧ where a = issuer_public.result, b = { now = to_bytes-kp.result; }, result = same_bytes.result; }; }
+        if-not-same_bytes : { is : same_bytes.result ≡ true; }
+        mismatched-is : after-if-role-gt1.mismatched ≡ false
+      }
+      len-at : { result : ℕ; ensures : { value : ⟦result ≡ length self.now.entries⟧ where self = { now = args.log.old; }, result = len-at.result; }; range : len-at.result < (address_space target); }
+      tbs : { result : slice-RefSlice-Value ℕ; ensures : ⟦value : result.now ≡ self.now.0; size : length result.now ≤ 3543; bound : ((self.now.4 ≡ 0) × (self.now.5 ≡ self.now.3) × ((run : List ℕ) × (t0 : ℕ) × (result.now ≡ x.encode_tbs (x.root_model run self.now.2 t0 self.now.3)) × (dec.wf_tbs (x.root_model run self.now.2 t0 self.now.3) ≡ true))) ⊎ ((self.now.4 ≡ 1) × ((i : x.IssuerInfo) × (run : List ℕ) × (now : ℕ) × (i.key_id ≡ x.ski self.now.5) × (result.now ≡ x.encode_tbs (x.int_model i run self.now.2 now self.now.3)) × (dec.wf_tbs (x.int_model i run self.now.2 now self.now.3) ≡ true))) ⊎ ((self.now.4 ≡ 2) × ((i : x.IssuerInfo) × (nb : ℕ) × (na : ℕ) × (dns : List ℕ) × (i.key_id ≡ x.ski self.now.5) × (result.now ≡ x.encode_tbs (x.leaf_model i self.now.2 nb na self.now.3 dns)) × (dec.wf_tbs (x.leaf_model i self.now.2 nb na self.now.3 dns) ≡ true)))⟧ where self = { now = args.p; }, result = tbs.result; range-length; range-items; }
+      borrow-sign_tbs_root : { new : sig-CryptoLog-Value; }
+      sign_tbs_root : { result : result-Result-Value keys-Sig87-Value SignError-Value; ensures : ⟦id : log.new.id ≡ log.old.id; signed : (s : List ℕ) → result ≡ Ok s → (length log.old.entries < types.LOG_LIMIT) × (log.new.entries ≡ log.old.entries ++ [ specs.sig.entry types.Sign types.CertIssue k.now (specs.msg.tbs tbs.now) s true ]); full : (result ≡ Err types.LogFull) ↔ (types.LOG_LIMIT ≤ length log.old.entries); kept : result ≡ Err types.LogFull → log.new.entries ≡ log.old.entries; failed : (e : types.SignError) → result ≡ Err e → e ≢ types.LogFull → log.new.entries ≡ log.old.entries ++ [ specs.sig.entry types.Sign types.CertIssue k.now (specs.msg.tbs tbs.now) [] false ]⟧ where log = { old = args.log.old; new = borrow-sign_tbs_root.new; }, k = args.k, tbs = tbs.result, result = sign_tbs_root.result; }
+      in-Ok : { field-0 : keys-Sig87-Value; is : sign_tbs_root.result ≡ result-Result-make-Ok keys-Sig87-Value SignError-Value in-Ok.field-0; }
+      if-mismatched : { is : after-if-role-gt1.mismatched ≡ false; }
+      public_key-in-Ok : { result : keys-Public87-Value; ensures : { value : ⟦result ≡ self.now⟧ where self = args.k, result = public_key-in-Ok.result; }; }
+      -- no longer known: in-Ok, if-mismatched, public_key-in-Ok
+      match-sign_tbs_root : { value : result-Result-Value IssuedCertificate-Value IssueRefusal-Value; p-is_full : Bool; branch :
+      | inl way
+        in-Ok : { field-0 : keys-Sig87-Value; is : sign_tbs_root.result ≡ result-Result-make-Ok keys-Sig87-Value SignError-Value in-Ok.field-0; }
+        if-mismatched : { is : after-if-role-gt1.mismatched ≡ false; }
+        public_key-in-Ok : { result : keys-Public87-Value; ensures : { value : ⟦result ≡ self.now⟧ where self = args.k, result = public_key-in-Ok.result; }; }
+        assemble : { result : IssuedCertificate-Value; ensures : { value : ⟦result ≡ (x.encode_cert p.0 87 sig.now, p, sig.now, sig_entry)⟧ where p = args.p, sig = { now = in-Ok.field-0; }, sig_entry = len-at.result, result = assemble.result; }; }
+        drop-value-2 : ⟦dropped self⟧ where self = public_key-in-Ok.result
+        drop-signature : ⟦dropped self⟧ where self = in-Ok.field-0
+        value-is : match-sign_tbs_root.value ≡ result-Result-make-Ok IssuedCertificate-Value IssueRefusal-Value assemble.result
+        p-is_full-is : match-sign_tbs_root.p-is_full ≡ false
+      | inr way
+        in-Err : { field-0 : SignError-Value; is : sign_tbs_root.result ≡ result-Result-make-Err keys-Sig87-Value SignError-Value in-Err.field-0; }
+        value-is : match-sign_tbs_root.value ≡ result-Result-make-Err IssuedCertificate-Value IssueRefusal-Value (IssueRefusal-make-Signing in-Err.field-0)
+        p-is_full-is : match-sign_tbs_root.p-is_full ≡ true
+      }
+      if-p : { branch :
+      | inl way
+        if-p : { is : match-sign_tbs_root.p-is_full ≡ true; }
+        drop-p : ⟦dropped self⟧ where self = args.p
+      | inr way
+        if-p : { is : match-sign_tbs_root.p-is_full ≡ false; }
+      }
+      end-log : args.log.new ≡ borrow-sign_tbs_root.new
+    goal returns-clause-mismatch, line 221 : ⟦(result ≡ Err types.IssueRefusal.Binding) ↔ (((p.5 ≡ k.now) × ((p.4 ≡ 0) ⊎ (p.4 ≡ 1))) → ⊥)⟧ where k = args.k, p = args.p, result = match-sign_tbs_root.value
+    goal returns-clause-signing_bound, line 221 : ⟦(e : st.SignError) → result ≡ Err (types.IssueRefusal.Signing e) → (p.5 ≡ k.now) × ((p.4 ≡ 0) ⊎ (p.4 ≡ 1))⟧ where k = args.k, p = args.p, result = match-sign_tbs_root.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_api.crate.needs use issue_by_root-returns-clause-mismatch-goal
+      pub issue_by_root-returns-clause-mismatch {𝓁} : issue_by_root-returns-clause-mismatch-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      issue_by_root-returns-clause-mismatch known = grind_qf
+
+found 1 error

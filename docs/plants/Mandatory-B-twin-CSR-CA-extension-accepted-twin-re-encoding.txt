@@ -1,0 +1,37 @@
+plant: Mandatory B twin: CSR CA extension accepted (twin re-encoding check dropped)
+target: //spec:pki_spec.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 4f8c976
+
+## Exact diff (reverted after the run)
+diff --git i/spec/specs/Csr.antt w/spec/specs/Csr.antt
+index b3fc6c9..99ecb22 100644
+--- i/spec/specs/Csr.antt
++++ w/spec/specs/Csr.antt
+@@ -85,7 +85,7 @@ fields_of c =
+ 
+ -- The CertificationRequestInfo of the profile, as (key, criticality, dNSName).
+ abbrev pub decode_cri : List ℕ → Option (List ℕ × Bool × List ℕ)
+-decode_cri c = obind (fields_of c) (λ f. cond (eqb (length f.0) 1952 && same (encode_cri f.0 f.1 f.2) c) (Some f) None)
++decode_cri c = obind (fields_of c) (λ f. cond (eqb (length f.0) 1952) (Some f) None)
+ 
+ -- A CSR of the profile, from its envelope: the CRI, the signature, the key, the criticality and
+ -- the name, which must be canonical as received (no case folding for CSRs).
+
+## Refusal diagnostic
+
+error: as printed, the two types differ only where one has `eqb (length (obind-some (fields_of c) (λ x. cond {A = Option (List ℕ × Bool × List ℕ)} (eqb (…[440 bytes]…(eqb (length {A = ℕ} x.0) 1952) (Some x) None) y h).0.2) c`
+  --> spec/lemmas/Csr.antt:32:98
+   |
+32 |     let k = cond-none-some (eqb (length f.0) 1952 && same (encode_cri f.0 f.1 f.2) c) (Some f) y r.2 in
+   |                                                                                                  ^^^
+      (expected), right after `cond (`, and the other has `eqb (length (obind-some (fields_of c) (λ x. cond {A = Option (List ℕ × Bool × List ℕ)} (eqb (length {A = ℕ} x.0) 1952) (Some x) None) y h).0.0) 1952`
+      (found)
+      what the two types compute to is not shown, because one could not be computed (expected: computing it took more than 200000 steps)
+      `obind-some` does not unfold here: if the body needs it, name it on an `unfolding` line under this declaration's signature (in a `mutual` block: first inside the block; a definition unfolds by itself only if it is marked `abbrev` and unfolds nothing itself; a line can name it in its own module and those below it, and everywhere if it is marked `unfoldable`)
+      expected type `cond (eqb (length (obind-some (fields_of c) (λ x. cond {A = Option (List ℕ × Bool × List ℕ)} (eqb (length {A = ℕ} x.0) 1952) (Some x) None) y h).0.0) 1952 && same (encode_cri (obind-some (fields_of c) (λ x. cond {A = Option (List ℕ × Bool × List ℕ)} (eqb (length {A = ℕ} x.0) 1952) (Some x) None) y h).0.0 (obind-some (fields_of c) (λ x. cond {A = Option (List
+        ℕ × Bool × List ℕ)} (eqb (length {A = ℕ} x.0) 1952) (Some x) None) y h).0.1 (obind-some (fields_of c) (λ x. cond {A = Option (List ℕ × Bool × List ℕ)} (eqb (length {A = ℕ} x.0) 1952) (Some x) None) y h).0.2) c) (Some (obind-some (fields_of c) (λ x. cond {A = Option (List ℕ × Bool × List ℕ)} (eqb (length {A = ℕ} x.0) 1952) (Some x) None) y h).0) None ≡ Some y`
+      but this has type `cond (eqb (length (obind-some (fields_of c) (λ x. cond {A = Option (List ℕ × Bool × List ℕ)} (eqb (length {A = ℕ} x.0) 1952) (Some x) None) y h).0.0) 1952) (Some (obind-some (fields_of c) (λ x. cond {A = Option (List ℕ × Bool × List ℕ)} (eqb (length {A = ℕ} x.0) 1952) (Some x) None) y h).0) None ≡ Some y`
+      compared part by part, the two types first differ at a computation that waits for `obind-some`, which does not unfold here
+
+found 1 error

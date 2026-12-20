@@ -1,0 +1,46 @@
+plant: Mandatory B: signed span start + 1
+target: //span:pki_span.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 1b15d58
+
+## Exact diff (reverted after the run)
+diff --git i/span/src/lib.rt w/span/src/lib.rt
+index 6f00606..9a821bb 100644
+--- i/span/src/lib.rt
++++ w/span/src/lib.rt
+@@ -161,7 +161,7 @@ fn split_core(der: &[u8]) -> Option<(usize, usize, u8, usize)>
+             }
+             match first_at(der, s) {
+                 None => None,
+-                Some((b, a, c)) => Some((s, b, a, c)),
++                Some((b, a, c)) => Some((s + 1usize, b, a, c)),
+             }
+         }
+     }
+
+## Refusal diagnostic
+
+error: as printed, the two types first differ where one has `lift_split known.args.der.now (option-Option-make-Some {𝓁} (TupleOf (cons ℕ (cons ℕ (cons ℕ…[96 bytes]….in-Some-first_at.field-0.1, w2.in-Some-first_at.field-0.2))`
+   --> span/proofs/Steps.antt:107:17
+    |
+107 |               ∙ sym (ap (lift_first f.1 d) w2.in-Some-first_at.is) ∙ v ∙ sym E.1
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (expected), at the start, and the other has `lift_first way.in-Some.field-0.1 known.args.der.now (option-Option-make-Some {𝓁} (TupleOf (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0}))))) w2.in-Some-first_at.field-0)`
+      (found)
+      the slip may lie here, or in `ap (lift_split d) (way.value-is ∙ w2.value-is)`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      expected type `lift_split known.args.der.now (option-Option-make-Some {𝓁} (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0})))))) (way.in-Some.field-0.1 + 1, w2.in-Some-first_at.field-0.0, w2.in-Some-first_at.field-0.1, w2.in-Some-first_at.field-0.2)) ≡ ?1 this_target known way w2`
+      but this has type `lift_first way.in-Some.field-0.1 known.args.der.now (option-Option-make-Some {𝓁} (TupleOf (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0}))))) w2.in-Some-first_at.field-0) ≡ envelope known.args.der.now`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 106:20)
+      (to paste this, add: from Rattle.core.contracts use option-Option-make-Some; from RattleGenerated.Logic use cons, nil; from RattleGenerated.Logic.Types.Values use TupleOf)
+
+error: computed as far as they go, the two types differ only where one has `(way.in-Some.field-0.1, w2.in-Some-first_at.field-0.0, w2.in-Some-first_at.field-0.1, w2.in-Some-first_at.field-0.2)`
+   --> span/proofs/Steps.antt:127:60
+    |
+127 |             let q = some-injective (f.1, g.0, g.1, g.2) p (sym (way.value-is ∙ w2.value-is) ∙ hp) in
+    |                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (expected) and the other has `(way.in-Some.field-0.1 + 1, w2.in-Some-first_at.field-0.0, w2.in-Some-first_at.field-0.1, w2.in-Some-first_at.field-0.2)` (found)
+      expected type `std.Path.Path (Option (ℕ × ℕ × ℕ × ℕ)) (Some (way.in-Some.field-0.1, w2.in-Some-first_at.field-0.0, w2.in-Some-first_at.field-0.1, w2.in-Some-first_at.field-0.2)) (Some p)`
+      but this has type `Some (way.in-Some.field-0.1 + 1, w2.in-Some-first_at.field-0.0, w2.in-Some-first_at.field-0.1, w2.in-Some-first_at.field-0.2) ≡ Some p`
+      one side (found) is shown computed, as a hole's goal is
+
+found 2 errors

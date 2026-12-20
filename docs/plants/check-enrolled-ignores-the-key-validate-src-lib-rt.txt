@@ -1,0 +1,28 @@
+plant: check_enrolled ignores the key (validate/src/lib.rt)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: INCONCLUSIVE (exit 1)
+commit: 4f8c976
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..88e049e 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -329,5 +329,5 @@ pub fn check_enrolled(p: &ValidatedPeer, expected_der: &[u8], expected_public: &
+ {
+     let k = p.leaf_public.to_bytes();
+     let e = expected_public.to_bytes();
+-    same(&p.leaf_der, expected_der) && same(&k, &e)
++    same(&p.leaf_der, expected_der)
+ }
+
+## Refusal diagnostic
+
+error: record `Rattle.pki_validate.crate.needs.check_enrolled-known-1` has no field `after-if-same`
+   --> validate/proofs/Lib.antt:346:15
+    |
+346 |     elim known.after-if-same.branch [
+    |               ^^^^^^^^^^^^^^
+      the fields that can be named here are `before`, `same`, `this-call`, `args`, `target`, `target-width`, `wide_words`, `ranges`, `fields_of-p`, `ranges-fields_of-p`, `invariant_of-p`, `to_bytes-k`, `to_bytes-e`, `deref`
+
+found 1 error

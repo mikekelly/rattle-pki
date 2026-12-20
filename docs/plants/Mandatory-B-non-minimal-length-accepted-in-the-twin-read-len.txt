@@ -1,0 +1,32 @@
+plant: Mandatory B: non-minimal length accepted in the twin read_len1
+target: //der:pki_der.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 4f8c976
+
+## Exact diff (reverted after the run)
+diff --git i/der/specs/Der.antt w/der/specs/Der.antt
+index ea95cc1..647e2c6 100644
+--- i/der/specs/Der.antt
++++ w/der/specs/Der.antt
+@@ -56,7 +56,7 @@ bits0 b = tlv 3 (0 ∷ b)
+ -- The second octet of a 0x81 length: it must be at least 128, or the short form was due.
+ abbrev pub read_len1 : List ℕ → Option (ℕ × List ℕ)
+ read_len1 [] = None
+-read_len1 (x ∷ r) = cond (leb 128 x && ltb x 256) (Some (x, r)) None
++read_len1 (x ∷ r) = cond (leb 127 x && ltb x 256) (Some (x, r)) None
+ 
+ -- The two octets of a 0x82 length: the first must not be 0, or one octet was due.
+ abbrev pub read_len2 : List ℕ → Option (ℕ × List ℕ)
+
+## Refusal diagnostic
+
+error: computed as far as they go, the two types differ only where one has `128` (expected) and the other has `127` (found)
+   --> der/lemmas/Tlv.antt:100:69
+    |
+100 |     let k = cond-none-some (leb 128 x && ltb x 256) (Some (x, r)) p h in
+    |                                                                     ^
+      as printed, the two types differ only where one has `cond {A = Option (ℕ × List ℕ)} (leb 128 x && ltb x 256) (Some (x, r)) None`
+      (expected), at the start, and the other has `read_len1 (x ∷ r)` (found)
+      expected type `cond {A = Option (ℕ × List ℕ)} (leb 128 x && ltb x 256) (Some (x, r)) None ≡ Some p`, but this has type `read_len1 (x ∷ r) ≡ Some p`
+
+found 1 error

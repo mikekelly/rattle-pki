@@ -1,0 +1,31 @@
+plant: Mandatory crypto consumer: validate_server accepts without the leaf's ok entry
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: INCONCLUSIVE (exit 1)
+commit: 4f8c976
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..b2b5e17 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -174,7 +174,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+     let ik = public87(&facts.int_key);
+     let s1 = sig87(&leaf_der[facts.leaf_sig_start..]);
+     let ok1 = sig::verify_tbs(log, &ik, &leaf_der[facts.leaf_tbs_start..facts.leaf_tbs_end], &s1);
+-    if !ok1 {
++    if false && !ok1 {
+         return Err(ValidationError::BadSignature);
+     }
+     let mut h = [0u8; 48];
+
+## Refusal diagnostic
+
+error: record `Rattle.pki_validate.crate.needs.validate_server-known-38` has no field `if-not-ok1` (did you mean `if-not-ok0`?)
+   --> validate/proofs/Lib.antt:259:108
+    |
+259 |         ∙ append_assoc old [ e0 a c true ] _ ∙ ap (λ x. old ++ (e0 a c true ∷ [ x ])) (E1 ∙ ap (e1 c) known.if-not-ok1.is) in
+    |                                                                                                            ^^^^^^^^^^^
+      the fields that can be named here are `if-not-ok0`, `if-n-ge256`, `if-len-ge256`, `if-len-ne2`, `index-4`, `index-3`, `index-2`, `index`, `in-Ok`, `invariant_of-anchor`, `before`, `drop-facts-leaf_key`, `drop-facts-int_key`, `at-overflow_add-result`, `drop-s1`, `drop-ik`, `drop-s0`, `at-public65-requires`, `public65`, `copy-3`, `copy-2`, `deref-4`, `deref-3`, `borrow-sha384`, `sha384`,
+        `ranges-returned-h`, `copy`, `not-then`, `at-index-4-requires`, `verify_tbs-ok1`, `at-sig87-s1-requires`, `sig87-s1`, `at-index-3-requires`, `at-public87-ik-requires`, `public87-ik`, `deref-2`, `len-2`, `at-index-2-requires`, `borrow-verify_tbs`, `verify_tbs-ok0`, and 27 more
+
+found 1 error

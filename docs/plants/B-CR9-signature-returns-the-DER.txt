@@ -1,0 +1,48 @@
+plant: B-CR9: signature() returns the DER
+target: //pki:pki_api.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 4f8c976
+
+## Exact diff (reverted after the run)
+diff --git i/pki/src/lib.rt w/pki/src/lib.rt
+index 237b33f..5bbdef5 100644
+--- i/pki/src/lib.rt
++++ w/pki/src/lib.rt
+@@ -67,7 +67,7 @@ impl IssuedCertificate {
+         ensures { result.now ≡ self.now.2 }
+         ensures assembled { (self.now.0 ≡ x.encode_cert self.now.1.0 87 result.now) × (length result.now ≡ 4627) }
+     {
+-        self.signature.as_slice()
++        self.der.as_slice()
+     }
+ 
+     /// The index of the issuer's signing entry.
+
+## Refusal diagnostic
+
+error: `impl-IssuedCertificate-signature` has goals that its tactic doesn't prove
+  --> pki/src/lib.rt:66:5
+   |
+66 |     pub fn signature(&self) -> &[u8]
+   |     ^
+      this-call : ThisCall
+      args : { self : RefValue IssuedCertificate-Value; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      fields_of-self : { der : vec-Vec-Value ℕ alloc-Global-Value; prepared : issue-PreparedCertificate-Value; signature : vec-Vec-Value ℕ alloc-Global-Value; sig_entry : ℕ; is : args.self.now ≡ IssuedCertificate-make-IssuedCertificate fields_of-self.der fields_of-self.prepared fields_of-self.signature fields_of-self.sig_entry; }
+      ranges-fields_of-self : { self-der-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-self.der; self-signature-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-self.signature; self-sig_entry : fields_of-self.sig_entry < (address_space target); }
+      invariant_of-self : IssuedCertificate-invariant-IssuedCertificate-as-written fields_of-self.der fields_of-self.prepared fields_of-self.signature fields_of-self.sig_entry
+      as_slice : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now⟧ where self = { now = fields_of-self.der; }, result = as_slice.result; }; range-length : (2 * (length as_slice.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) as_slice.result.now; }
+    goal returns, line 70 : ⟦result.now ≡ self.now.2⟧ where self = args.self, result = as_slice.result
+    goal returns-clause-assembled, line 70 : ⟦(self.now.0 ≡ x.encode_cert self.now.1.0 87 result.now) × (length result.now ≡ 4627)⟧ where self = args.self, result = as_slice.result
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_api.crate.needs use impl-IssuedCertificate-signature-returns-goal
+      pub impl-IssuedCertificate-signature-returns {𝓁} : impl-IssuedCertificate-signature-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      impl-IssuedCertificate-signature-returns known = grind_qf
+
+found 1 error

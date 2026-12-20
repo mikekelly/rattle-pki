@@ -1,0 +1,35 @@
+plant: B-R4 control: the same issue_by_root plant against the old contracts (ef67e27 pki/src/lib.rt)
+target: //pki:pki_api.dev (tools/b run), exit 0
+verdict: NOT-CAUGHT
+commit: 1b15d58 working tree, with pki/src/lib.rt checked out from ef67e27 (blob c1e1bc3: the contracts before B-R4)
+
+## Exact diff (reverted after the run)
+diff --git i/pki/src/lib.rt w/pki/src/lib.rt
+index c1e1bc3..8c36c8c 100644
+--- i/pki/src/lib.rt
++++ w/pki/src/lib.rt
+@@ -199,13 +199,15 @@ pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, i
+     }
+ {
+     let kp: [u8; 2592] = k.public_key().to_bytes();
+-    if p.role() > 1u8 || !same_bytes(p.issuer_public(), &kp) {
+-        return Err(IssueRefusal::Binding);
+-    }
+-    prove! { (p.5 ≡ k.now) × ((p.4 ≡ 0) ⊎ (p.4 ≡ 1)) };
++    let mismatched: bool = p.role() > 1u8 || !same_bytes(p.issuer_public(), &kp);
+     let at: usize = log.len();
+     match sig::sign_tbs_root(log, k, p.tbs(), rnd) {
+-        Ok(signature) => Ok(assemble(log, p, &signature, at, &k.public_key(), issuer)),
++        Ok(signature) => {
++            if mismatched {
++                unreachable!();
++            }
++            Ok(assemble(log, p, &signature, at, &k.public_key(), issuer))
++        }
+         Err(e) => Err(IssueRefusal::Signing(e)),
+     }
+ }
+
+## Refusal diagnostic
+
+pki_api passes its trial. Only a build checks the rest, and gives a verdict.

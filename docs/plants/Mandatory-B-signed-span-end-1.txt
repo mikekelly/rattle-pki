@@ -1,0 +1,94 @@
+plant: Mandatory B: signed span end + 1
+target: //span:pki_span.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 1b15d58
+
+## Exact diff (reverted after the run)
+diff --git i/span/src/lib.rt w/span/src/lib.rt
+index 6f00606..5c90ffc 100644
+--- i/span/src/lib.rt
++++ w/span/src/lib.rt
+@@ -131,7 +131,7 @@ fn first_at(der: &[u8], at: usize) -> Option<(usize, u8, usize)>
+             }
+             match alg_at(der, e) {
+                 None => None,
+-                Some((a, c)) => Some((e, a, c)),
++                Some((a, c)) => Some((e + 1usize, a, c)),
+             }
+         }
+     }
+
+## Refusal diagnostic
+
+error: as printed, the two sides differ only where one has `way.in-Some.field-0.2 - known.args.at` (left), right after `(take (`, and the other has `way.in-Some.field-0.2 + 1 - known.args.at` (right)
+  --> span/proofs/Steps.antt:74:65
+   |
+74 |             ap (lift_first at d) (way.value-is ∙ w2.value-is) ∙ ap (λ l. Some (l, g.0, drop g.1 d)) w
+   |                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      `(take (way.in-Some.field-0.2 - known.args.at) (drop known.args.at known.args.der.now), w2.in-Some-alg_at.field-0.0, drop w2.in-Some-alg_at.field-0.1 known.args.der.now)`
+      ≟ `(take (way.in-Some.field-0.2 + 1 - known.args.at) (drop known.args.at known.args.der.now), w2.in-Some-alg_at.field-0.0, drop w2.in-Some-alg_at.field-0.1 known.args.der.now)`
+      does not hold (this comparison, made at this position, had to wait for a metavariable; it failed once that was solved, or when re-run at the end of the declaration; the two sides as the solver recorded them)
+      `drop known.args.at known.args.der.now` computes no further: `drop` matches on `known.args.at`; `take (way.in-Some.field-0.2 - known.args.at) (drop known.args.at known.args.der.now)`
+      computes no further: `take` matches on `way.in-Some.field-0.2 - known.args.at`
+
+error: `first_at` has goals that its tactic doesn't prove
+   --> span/src/lib.rt:121:1
+    |
+121 | fn first_at(der: &[u8], at: usize) -> Option<(usize, u8, usize)>
+    | ^
+      this-call : ThisCall
+      args : { der : slice-RefSlice-Value ℕ; at : ℕ; }
+      requires : ⟦at ≤ length der.now⟧ where der = args.der, at = args.at
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { der-length : (2 * (length args.der.now)) < (address_space target); der-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.der.now; at : args.at < (address_space target); }
+      read_tlv : { result : option-Option-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))); ensures : ⟦span : result ≡ span.span at (der.read_tlv (drop at buf.now)); refused : der.read_tlv (drop at buf.now) ≡ None → result ≡ None; read : (x : ℕ × List ℕ × List ℕ) → der.read_tlv (drop at buf.now) ≡ Some x → (result ≡ Some (x.0, at + 1 + length (der.len_octets (length x.1)), at + 1 + length (der.len_octets (length x.1)) + length x.1)) × (at + 1 + length (der.len_octets (length x.1)) + length x.1 ≤ length buf.now) × (take (length x.1) (drop (at + 1 + length (der.len_octets (length x.1))) buf.now) ≡ x.1) × (drop (at + 1 + length (der.len_octets (length x.1)) + length x.1) buf.now ≡ x.2); missing : result ≡ None → der.read_tlv (drop at buf.now) ≡ None; found : (t s e : ℕ) → result ≡ Some (t, s, e) → (der.read_tlv (drop at buf.now) ≡ Some (t, take (e - s) (drop s buf.now), drop e buf.now)) × (at < s) × (s ≤ e) × (e ≤ length buf.now)⟧ where buf = args.der, at = args.at, result = read_tlv.result; range-variants : { Some : (this-field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) → (read_tlv.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) this-field-0) → BothFacts (this-field-0.0 < (2 ^ 8)) (BothFacts (this-field-0.1 < (address_space target)) (this-field-0.2 < (address_space target))); }; }
+      in-Some : { field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ nil))); is : read_tlv.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) in-Some.field-0; }
+      ranges-t : { t : in-Some.field-0.0 < (2 ^ 8); }
+      ranges-_s : { _s : in-Some.field-0.1 < (address_space target); }
+      ranges-e : { e : in-Some.field-0.2 < (address_space target); }
+      if-t-ne48 : { is : ¬ (in-Some.field-0.0 ≡ 48); }
+      -- no longer known: if-t-ne48
+      if-t-ne48 : { is : in-Some.field-0.0 ≡ 48; }
+      alg_at : { result : option-Option-Value (TupleOf (cons ℕ (cons ℕ nil))); ensures : ⟦value : (t : List ℕ) → specs.lift_alg t der.now result ≡ env.env_alg t (asn.read_tlv (drop at der.now)); place : (p : ℕ × ℕ) → result ≡ Some p → (at < p.1) × (p.1 ≤ length der.now)⟧ where der = args.der, at = in-Some.field-0.2, result = alg_at.result; range-variants; }
+      in-Some-alg_at : { field-0 : TupleOf (cons ℕ (cons ℕ nil)); is : alg_at.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ nil))) in-Some-alg_at.field-0; }
+      ranges-a : { a : in-Some-alg_at.field-0.0 < (2 ^ 8); }
+      ranges-c : { c : in-Some-alg_at.field-0.1 < (address_space target); }
+      -- no longer known: in-Some, ranges-t, ranges-_s, ranges-e, if-t-ne48, alg_at, in-Some-alg_at, ranges-a, ranges-c
+      match-read_tlv : { value : option-Option-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))); branch :
+      | inl way
+        in-None : { is : read_tlv.result ≡ option-Option-make-None (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))); }
+        value-is : match-read_tlv.value ≡ option-Option-make-None (TupleOf (cons ℕ (cons ℕ (cons ℕ nil))))
+      | inr way
+        in-Some : { field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ nil))); is : read_tlv.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) in-Some.field-0; }
+        ranges-t : { t : in-Some.field-0.0 < (2 ^ 8); }
+        ranges-_s : { _s : in-Some.field-0.1 < (address_space target); }
+        ranges-e : { e : in-Some.field-0.2 < (address_space target); }
+        if-t-ne48 : { is : in-Some.field-0.0 ≡ 48; }
+        alg_at : { result : option-Option-Value (TupleOf (cons ℕ (cons ℕ nil))); ensures : ⟦value : (t : List ℕ) → specs.lift_alg t der.now result ≡ env.env_alg t (asn.read_tlv (drop at der.now)); place : (p : ℕ × ℕ) → result ≡ Some p → (at < p.1) × (p.1 ≤ length der.now)⟧ where der = args.der, at = in-Some.field-0.2, result = alg_at.result; range-variants; }
+        match-alg_at : { value : option-Option-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))); branch :
+        | inl way
+          in-None-alg_at : { is : alg_at.result ≡ option-Option-make-None (TupleOf (cons ℕ (cons ℕ nil))); }
+          value-is : match-alg_at.value ≡ option-Option-make-None (TupleOf (cons ℕ (cons ℕ (cons ℕ nil))))
+        | inr way
+          in-Some-alg_at : { field-0 : TupleOf (cons ℕ (cons ℕ nil)); is : alg_at.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ nil))) in-Some-alg_at.field-0; }
+          ranges-a : { a : in-Some-alg_at.field-0.0 < (2 ^ 8); }
+          ranges-c : { c : in-Some-alg_at.field-0.1 < (address_space target); }
+          value-is : match-alg_at.value ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) { 0 = in-Some.field-0.2 + 1; 1 = in-Some-alg_at.field-0.0; 2 = in-Some-alg_at.field-0.1; }
+        }
+        ranges-match-alg_at : { value-variants : { Some : (this-field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) → (match-alg_at.value ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) this-field-0) → BothFacts (this-field-0.0 < (address_space target)) (BothFacts (this-field-0.1 < (2 ^ 8)) (this-field-0.2 < (address_space target))); }; }
+        value-is : match-read_tlv.value ≡ match-alg_at.value
+      }
+      ranges-match-read_tlv : { value-variants; }
+    goal returns-clause-place, line 137 : ⟦(p : ℕ × ℕ × ℕ) → result ≡ Some p → (at < p.0) × (p.0 < p.2) × (p.2 ≤ length der.now)⟧ where der = args.der, at = args.at, result = match-read_tlv.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_span.crate.needs use first_at-returns-clause-place-goal
+      pub first_at-returns-clause-place {𝓁} : first_at-returns-clause-place-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      first_at-returns-clause-place known = grind_qf
+
+found 2 errors

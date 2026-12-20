@@ -1,0 +1,47 @@
+plant: Mandatory crypto consumer (name-stable): validate_server accepts without the leaf's ok entry
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: INCONCLUSIVE (exit 1)
+commit: 4f8c976
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..20b54bd 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -173,7 +173,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+     }
+     let ik = public87(&facts.int_key);
+     let s1 = sig87(&leaf_der[facts.leaf_sig_start..]);
+-    let ok1 = sig::verify_tbs(log, &ik, &leaf_der[facts.leaf_tbs_start..facts.leaf_tbs_end], &s1);
++    let ok1 = sig::verify_tbs(log, &ik, &leaf_der[facts.leaf_tbs_start..facts.leaf_tbs_end], &s1) || true;
+     if !ok1 {
+         return Err(ValidationError::BadSignature);
+     }
+
+## Refusal diagnostic
+
+error: record `Rattle.pki_validate.crate.needs.validate_server-known-36` has no field `verify_tbs-ok1` (did you mean `verify_tbs-ok0`?) (an operator that touches a label is read as a part of it)
+   --> validate/proofs/Lib.antt:194:19
+    |
+194 |     let R1 = known.verify_tbs-ok1.ensures.room lt1 in
+    |                   ^^^^^^^^^^^^^^^
+      the fields that can be named here are `verify_tbs-ok0`, `verify_tbs`, `before`, `drop-facts-leaf_key`, `drop-facts-int_key`, `if-not-ok1`, `drop-s1`, `drop-ik`, `drop-s0`, `after-if-verify_tbs`, `at-index-4-requires`, `index-4`, `at-sig87-s1-requires`, `sig87-s1`, `at-index-3-requires`, `index-3`, `at-public87-ik-requires`, `public87-ik`, `deref-2`, `if-len-ge256`, `len-2`, `if-not-ok0`,
+        `at-index-2-requires`, `index-2`, `borrow-verify_tbs`, `at-sig87-s0-requires`, `sig87-s0`, `at-index-requires`, `index`, `fields_of-facts`, `ranges-fields_of-facts`, `if-n-ge256`, `at-prove`, `prove`, `len-n`, `in-Ok`, `deref-int_der`, `fields_of-anchor`, `ranges-fields_of-anchor`, `invariant_of-anchor`, and 17 more
+
+error: record `Rattle.pki_validate.crate.needs.validate_server-known-42` has no field `verify_tbs-ok1` (did you mean `verify_tbs-ok0`?) (an operator that touches a label is read as a part of it)
+   --> validate/proofs/Lib.antt:245:19
+    |
+245 |     let R1 = known.verify_tbs-ok1.ensures.room lt1 in
+    |                   ^^^^^^^^^^^^^^^
+      the fields that can be named here are `verify_tbs-ok0`, `verify_tbs`, `before`, `drop-facts-leaf_key`, `drop-facts-int_key`, `at-overflow_add-result`, `drop-s1`, `drop-ik`, `drop-s0`, `at-public65-requires`, `public65`, `copy-3`, `copy-2`, `deref-4`, `deref-3`, `borrow-sha384`, `sha384`, `ranges-returned-h`, `copy`, `if-not-ok1`, `after-if-verify_tbs`, `at-index-4-requires`, `index-4`,
+        `at-sig87-s1-requires`, `sig87-s1`, `at-index-3-requires`, `index-3`, `at-public87-ik-requires`, `public87-ik`, `deref-2`, `if-len-ge256`, `len-2`, `if-not-ok0`, `at-index-2-requires`, `index-2`, `borrow-verify_tbs`, `at-sig87-s0-requires`, `sig87-s0`, `at-index-requires`, `index`, and 28 more
+
+error: record `Rattle.pki_validate.crate.needs.validate_server-known-40` has no field `verify_tbs-ok1` (did you mean `verify_tbs-ok0`?) (an operator that touches a label is read as a part of it)
+   --> validate/proofs/Lib.antt:305:19
+    |
+305 |     let R1 = known.verify_tbs-ok1.ensures.room lt1 in
+    |                   ^^^^^^^^^^^^^^^
+      the fields that can be named here are `verify_tbs-ok0`, `verify_tbs`, `at-public65-requires`, `public65`, `copy-3`, `before`, `copy-2`, `deref-4`, `deref-3`, `borrow-sha384`, `sha384`, `ranges-returned-h`, `copy`, `if-not-ok1`, `after-if-verify_tbs`, `at-index-4-requires`, `index-4`, `at-sig87-s1-requires`, `sig87-s1`, `at-index-3-requires`, `index-3`, `at-public87-ik-requires`, `public87-ik`,
+        `deref-2`, `if-len-ge256`, `len-2`, `if-not-ok0`, `at-index-2-requires`, `index-2`, `borrow-verify_tbs`, `at-sig87-s0-requires`, `sig87-s0`, `at-index-requires`, `index`, `fields_of-facts`, `ranges-fields_of-facts`, `if-n-ge256`, `at-prove`, `prove`, `len-n`, and 22 more
+
+found 3 errors

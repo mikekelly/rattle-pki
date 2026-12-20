@@ -1,0 +1,45 @@
+plant: Mandatory crypto consumer: assemble cites index 0 (an entry from before the operation)
+target: //pki:pki_api.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 4f8c976
+
+## Exact diff (reverted after the run)
+diff --git i/pki/src/lib.rt w/pki/src/lib.rt
+index 237b33f..1491bc4 100644
+--- i/pki/src/lib.rt
++++ w/pki/src/lib.rt
+@@ -214,7 +214,7 @@ pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, i
+     prove! { (p.5 ≡ k.now) × ((p.4 ≡ 0) ⊎ (p.4 ≡ 1)) };
+     let at: usize = log.len();
+     match sig::sign_tbs_root(log, k, p.tbs(), rnd) {
+-        Ok(signature) => Ok(assemble(log, p, &signature, at, &k.public_key(), issuer)),
++        Ok(signature) => Ok(assemble(log, p, &signature, 0usize, &k.public_key(), issuer)),
+         Err(e) => Err(IssueRefusal::Signing(e)),
+     }
+ }
+
+## Refusal diagnostic
+
+error: as printed, the two types first differ where one has `0` (expected), right after `… ; message = known.args.p.0; signature = known.in-Ok.field-0; ok = true} ∷ [])`
+  --> pki/proofs/Lib.antt:47:81
+   |
+47 |     rw (logged, known.public_key-in-Ok.ensures.value, known.tbs.ensures.value) (logged-last _ _ _ known.len-at.ensures.value)
+   |                                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      and the other has `known.len-at.result` (found)
+      expected type `get_elem? (known.args.log.old.entries ++ record {op = Sign; purpose = CertIssue; public = known.args.k.now; message = known.args.p.0; signature = known.in-Ok.field-0; ok = true} ∷ []) 0 ≡ Some record {op = Sign; purpose = CertIssue; public = known.args.k.now; message = tbs known.args.p.0; signature = known.in-Ok.field-0; ok = true}`
+      but this has type `get_elem? (known.args.log.old.entries ++ record {op = Sign; purpose = CertIssue; public = known.args.k.now; message = known.args.p.0; signature = known.in-Ok.field-0; ok = true} ∷ []) known.len-at.result ≡ Some record {op = Sign; purpose = CertIssue; public = known.args.k.now; message = known.args.p.0; signature = known.in-Ok.field-0; ok = true}`
+      the `_` at 47:93 and 47:97 were given their values when the text at 47:99–47:125 was checked; the `_` at 47:95 was given its value when the text at 47:81–47:125 was checked
+      (to paste this, add: from Rattle.rattle_http_shared.specs.Msg use tbs; from Rattle.rattle_http_shared.types use CertIssue, Sign)
+
+error: list the missing equation with its arguments, or rewrite by `rw` or `simp`; list the hypothesis that the call needs, or take `only` out
+  --> pki/proofs/Lib.antt:61:10
+   |
+61 |          cc only (h, way.value-is, way.assemble.ensures.value, known.len-at.ensures.value),
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      under `only` the hypotheses are just those that the goal binds: `cc`: the equations do not join `c` to `(encode_cert known.args.p.0 87 way.in-Ok.field-0, known.args.p, way.in-Ok.field-0, length known.args.log.old.entries)`
+      by congruence, computation and the laws of constructors; 5 equation(s) were taken: `h`, `way.value-is`, `way.assemble.ensures.value`, `known.len-at.ensures.value`, `c ≡ way.assemble.result` (since a constructor is injective and `RattleGenerated.Prelude.Ok c ≡ RattleGenerated.Prelude.Ok way.assemble.result`
+      holds). `cc` uses each equation as it stands. It looks for what a listed entry leaves open, and for no other instance of a lemma (`rw` and `simp` do). After an equation has been used it computes again only where a part has been joined to a constructor's application, a numeral, a record value or, if it is applied, a λ. Where two applications of constructors have been joined it takes the
+        constructor for injective, or the two for apart
+      (to paste this, add: from Rattle.pki_spec.specs.X509 use encode_cert)
+
+found 2 errors

@@ -12,7 +12,8 @@ surrogate executable experiment is counted here (the executable is checked by th
   `tools/plant.sh` in the disposable worktree `../rattle-pki-fix`, which no other build read.
   Each has a file in `docs/plants/` with the plant's exact diff against the committed source and
   the trial's refusal diagnostic. The mandatory plants of every earlier round were re-run this
-  way at the B-R4 revision, so each has a record.
+  way at the B-R4 revision, so each has a record. Five of those runs are inconclusive, and their
+  properties are shown only in the twin (see that section).
 - **Session-1 history** (every other table): the outcome as observed then, in prose. The exact
   replacement and the diagnostic were not retained, except for the rows that name
   `tools/plant.sh`, whose verdict lines are quoted. Those plants were made in the `rattle-pki`
@@ -145,3 +146,56 @@ fails (the code no longer equals the twin) or a twin lemma or KAT fails.
 | code `refused_kind` returns 1 for an unsupported algorithm | wrong refusal kind | `decode/src/lib.rt` | caught by proof |
 | code `anchor_of` stores the subject as SPKI | anchor SPKI no longer the key's | `validate/src/lib.rt` | caught by proof (`TrustAnchor` invariant) |
 | code `validate_server` hashes `anchor.subject` | wrong anchor fingerprint in `peer_ok` | `validate/src/lib.rt` | caught by proof (`peer_ok`, `PeerOk`) |
+
+## B-R4: reproducible records
+
+Made on 20 Dec, 22:56–23:22 UTC, by `tools/plant.sh` in the disposable worktree
+`../rattle-pki-fix` at `1b15d58`, which no other build read. Each row's file holds the exact
+diff and the trial's diagnostic. **Counts: 27 records. 21 were caught by proof, and 5 were
+inconclusive (never counted as caught). One control was NOT-CAUGHT, as intended.**
+
+- **The binding plants** (B-R4 finding 1) remove the `Binding` refusal: they sign on a mismatch
+  and return the wrapper's error, or panic on success. The open goals are exactly the new
+  `mismatch` and `signing_bound` clauses. **The control** applies the same plant to
+  `ef67e27`'s contracts, and its trial passes: that is the gap the finding names, now closed.
+- **Five inconclusive.** "The intermediate's signature under the anchor key skipped",
+  "validate_server accepts without the leaf's ok entry", their name-stable variants (the call
+  kept, its result or'ed with `true`), and the first "check_enrolled ignores the key" patch.
+  Each breaks a hand proof's reference to a named fact (`verify_tbs-ok0`, `if-not-ok1`,
+  `after-if-same`) before the intended goal is reached. They do **not** demonstrate the property
+  in code, and are not counted as caught. The same properties are demonstrated in the twin:
+  "Framed Ok without the anchor-signature entry e0" and "Framed Ok with a failed e1" are both
+  caught by proof. A name-stable "check_enrolled ignores the key" (the key compared with itself)
+  is caught by proof.
+- **Not re-run in this round:** the session-1 rows that are not mandatory (above). They remain
+  prose history.
+
+| Plant | Trial | Verdict | Record (exact diff, diagnostic) | First refusal line |
+|---|---|---|---|---|
+| B-CR9: signature() returns the DER | `//pki:pki_api.dev` | caught-by-proof | `docs/plants/B-CR9-signature-returns-the-DER.txt` | error: `impl-IssuedCertificate-signature` has goals that its tactic doesn't prove |
+| B-R4 binding: issue_by_intermediate signs on a mismatch and returns the signing error | `//pki:pki_api.dev` | caught-by-proof | `docs/plants/B-R4-binding-issue-by-intermediate-signs-on-a-mismatch-and-r.txt` | error: `issue_by_intermediate` has goals that its tactic doesn't prove |
+| B-R4 binding: issue_by_root signs on a mismatch and returns the signing error | `//pki:pki_api.dev` | caught-by-proof | `docs/plants/B-R4-binding-issue-by-root-signs-on-a-mismatch-and-returns-t.txt` | error: `issue_by_root` has goals that its tactic doesn't prove |
+| B-R4 control: the same issue_by_root plant against the old contracts (ef67e27 pki/src/lib.rt) | `//pki:pki_api.dev` | NOT-CAUGHT | `docs/plants/B-R4-control-the-same-issue-by-root-plant-against-the-old-co.txt` |  |
+| Mandatory B: CSR CA extension accepted (re-encoding check dropped in decode_cri) | `//csr:pki_csr.dev` | caught-by-proof | `docs/plants/Mandatory-B-CSR-CA-extension-accepted-re-encoding-check-drop.txt` | error: `decode_cri` has goals that its tactic doesn't prove |
+| Mandatory B: SAN compared as a prefix of the expected name | `//decode:pki_decode.dev` | caught-by-proof | `docs/plants/Mandatory-B-SAN-compared-as-a-prefix-of-the-expected-name.txt` | error: list a hypothesis at its arguments, write the step by hand, or call `grind` — `grind_qf` finds no proof, but the goal may hold |
+| Mandatory B (name-stable): the anchor signature's verdict ignored (e0 recorded, its result skipped) | `//validate:pki_validate.dev` | INCONCLUSIVE (exit 1) | `docs/plants/Mandatory-B-name-stable-the-anchor-signature-s-verdict-ignor.txt` | error: record `Rattle.pki_validate.crate.needs.validate_server-known-23` has no field `verify_tbs-ok0` (an operator that touches a label is read as a  |
+| Mandatory B: non-minimal length 0x81 0x7f accepted by the reader | `//der:pki_der.dev` | caught-by-proof | `docs/plants/Mandatory-B-non-minimal-length-0x81-0x7f-accepted-by-the-rea.txt` | error: `read_len_at` has goals that its tactic doesn't prove |
+| Mandatory B: non-minimal length accepted in the twin read_len1 | `//der:pki_der.dev` | caught-by-proof | `docs/plants/Mandatory-B-non-minimal-length-accepted-in-the-twin-read-len.txt` | error: computed as far as they go, the two types differ only where one has `128` (expected) and the other has `127` (found) |
+| Mandatory B: signed span end + 1 | `//span:pki_span.dev` | caught-by-proof | `docs/plants/Mandatory-B-signed-span-end-1.txt` | error: as printed, the two sides differ only where one has `way.in-Some.field-0.2 - known.args.at` (left), right after `(take (`, and the other has `w |
+| Mandatory B: signed span start + 1 | `//span:pki_span.dev` | caught-by-proof | `docs/plants/Mandatory-B-signed-span-start-1.txt` | error: as printed, the two types first differ where one has `lift_split known.args.der.now (option-Option-make-Some {𝓁} (TupleOf (cons ℕ (cons ℕ (cons |
+| Mandatory B: the intermediate's signature under the anchor key skipped | `//validate:pki_validate.dev` | INCONCLUSIVE (exit 1) | `docs/plants/Mandatory-B-the-intermediate-s-signature-under-the-anchor-ke.txt` | error: record `Rattle.pki_validate.crate.needs.validate_server-known-17` has no field `verify_tbs-ok0` |
+| Mandatory B twin: CSR CA extension accepted (twin re-encoding check dropped) | `//spec:pki_spec.dev` | caught-by-proof | `docs/plants/Mandatory-B-twin-CSR-CA-extension-accepted-twin-re-encoding.txt` | error: as printed, the two types differ only where one has `eqb (length (obind-some (fields_of c) (λ x. cond {A = Option (List ℕ × Bool × List ℕ)} (eq |
+| Mandatory B twin: Framed Ok without the anchor-signature entry e0 | `//validate:pki_validate.dev` | caught-by-proof | `docs/plants/Mandatory-B-twin-Framed-Ok-without-the-anchor-signature-entr.txt` | error: as printed, the two types differ only where one has `e1 known.args.chain.now true ∷ []` (expected), right after `known.args.log.new.entries ≡ k |
+| Mandatory crypto consumer: assemble cites index 0 (an entry from before the operation) | `//pki:pki_api.dev` | caught-by-proof | `docs/plants/Mandatory-crypto-consumer-assemble-cites-index-0-an-entry-fr.txt` | error: as printed, the two types first differ where one has `0` (expected), right after `… ; message = known.args.p.0; signature = known.in-Ok.field-0 |
+| Mandatory crypto consumer: e1 under a different key (the anchor key) | `//validate:pki_validate.dev` | caught-by-proof | `docs/plants/Mandatory-crypto-consumer-e1-under-a-different-key-the-ancho.txt` | error: as printed, the two types differ only where one has `entry Verify CertIssue known.fields_of-anchor.key (tbs known.index-4.result.now) known.sig |
+| Mandatory crypto consumer (name-stable): validate_server accepts without the leaf's ok entry | `//validate:pki_validate.dev` | INCONCLUSIVE (exit 1) | `docs/plants/Mandatory-crypto-consumer-name-stable-validate-server-accept.txt` | error: record `Rattle.pki_validate.crate.needs.validate_server-known-36` has no field `verify_tbs-ok1` (did you mean `verify_tbs-ok0`?) (an operator t |
+| Mandatory crypto consumer: an entry from before the operation (the peer cites index 0) | `//validate:pki_validate.dev` | caught-by-proof | `docs/plants/Mandatory-crypto-consumer-peer-cites-index-0-an-entry-from-before.txt` | error: as printed, the two sides first differ where one has `known.len-n.result, known.len-n.result + 1` (left), right after `(` |
+| Mandatory crypto consumer: the CSR signed over the CRI without its first octet | `//pki:pki_api.dev` | caught-by-proof | `docs/plants/Mandatory-crypto-consumer-the-CSR-signed-over-the-CRI-withou.txt` | error: list the missing equation with its arguments, or rewrite by `rw` or `simp`; list the hypothesis that the call needs, or take `only` out |
+| Mandatory crypto consumer: the leaf signed over the TBS without its first octet | `//pki:pki_api.dev` | caught-by-proof | `docs/plants/Mandatory-crypto-consumer-the-leaf-signed-over-the-TBS-witho.txt` | error: `rw`: no occurrence of the path's left endpoint in the goal. The path's other endpoint does occur in the goal: `← known.tbs.ensures.value` in t |
+| Mandatory crypto consumer twin: Framed Ok with a failed e1 | `//validate:pki_validate.dev` | caught-by-proof | `docs/plants/Mandatory-crypto-consumer-twin-Framed-Ok-with-a-failed-e1.txt` | error: as printed, the two types differ only where one has `false` (expected), right after `… e0 known.args.anchor.now known.args.chain.now true ∷ e1  |
+| Mandatory crypto consumer: validate_server accepts without the leaf's ok entry | `//validate:pki_validate.dev` | INCONCLUSIVE (exit 1) | `docs/plants/Mandatory-crypto-consumer-validate-server-accepts-without-th.txt` | error: record `Rattle.pki_validate.crate.needs.validate_server-known-38` has no field `if-not-ok1` (did you mean `if-not-ok0`?) |
+| Mandatory crypto consumer: verify_csr accepts without its ok entry | `//csr:pki_csr.dev` | caught-by-proof | `docs/plants/Mandatory-crypto-consumer-verify-csr-accepts-without-its-ok.txt` | error: `record {in-Ok : record {field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0}))))); is : Equal {𝓁} (result-Result-Value (TupleOf |
+| Mandatory crypto consumer: verify_csr's entry over a different message (CRI span a + 1) | `//csr:pki_csr.dev` | caught-by-proof | `docs/plants/Mandatory-crypto-consumer-verify-csr-s-entry-over-a-differen.txt` | error: as printed, the two types first differ where one has `(way.in-Ok.field-0.0 + 1)` (expected), right after `take (way.in-Ok.field-0.1 -`, and the |
+| check_enrolled ignores the key (name-stable: compares the key with itself) | `//validate:pki_validate.dev` | caught-by-proof | `docs/plants/check-enrolled-ignores-the-key-name-stable-compares-the-key.txt` | error: computed as far as they go, the two types differ only where one has `known.to_bytes-e.result` (expected) and the other has `known.to_bytes-k.re |
+| check_enrolled ignores the key (validate/src/lib.rt) | `//validate:pki_validate.dev` | INCONCLUSIVE (exit 1) | `docs/plants/check-enrolled-ignores-the-key-validate-src-lib-rt.txt` | error: record `Rattle.pki_validate.crate.needs.check_enrolled-known-1` has no field `after-if-same` |
+| twin: a full log after e0 framed as BadSignature (W0-D2-1) | `//validate:pki_validate.dev` | caught-by-proof | `docs/plants/twin-a-full-log-after-e0-framed-as-BadSignature-W0-D2-1.txt` | error: computed as far as they go, the two types differ only where one has `BadSignature` (expected) and the other has `LogFull` (found) |

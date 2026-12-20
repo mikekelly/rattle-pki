@@ -1,0 +1,40 @@
+plant: Mandatory B: SAN compared as a prefix of the expected name
+target: //decode:pki_decode.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 4f8c976
+
+## Exact diff (reverted after the run)
+diff --git i/decode/src/lib.rt w/decode/src/lib.rt
+index a258f0d..af2a513 100644
+--- i/decode/src/lib.rt
++++ w/decode/src/lib.rt
+@@ -1075,7 +1075,7 @@ fn check_name(l: &TbsOut, expected: &[u8]) -> bool
+         None => false,
+         Some(d) => match pki_dns::from_wire(&d) {
+             None => false,
+-            Some(n) => same(&n, expected),
++            Some(n) => n.len() <= expected.len() && same(&n, &expected[..n.len()]),
+         },
+     }
+ }
+
+## Refusal diagnostic
+
+error: list a hypothesis at its arguments, write the step by hand, or call `grind` — `grind_qf` finds no proof, but the goal may hold
+   --> decode/proofs/Lib.antt:140:28
+    |
+140 | check_name-returns known = grind_qf
+    |                            ^^^^^^^^
+      it decides only first-order, simply typed facts and goals, and leaves a slow value far down in a list unread. Outside that: `Target`,
+        `vec-impl-Drop-for-Vec-T-A-drop-ensures-as-written ℕ alloc-Global-Value (ops-impl-Drop-for-T-members {𝓁, 𝓁} ℕ) (alloc-impl-Allocator-for-Global-members {𝓁}) (ops-impl-Drop-for-T-members {𝓁, 𝓁} alloc-Global-Value) record {} known.this-call known.value_of.result record {}`
+      `record {in-Some : record {field-0 : vec-Vec-Value ℕ alloc-Global-Value; is : Equal {𝓁} (option-Option-Value (vec-Vec-Value ℕ alloc-Global-Value)) known.san_one.result (option-Option-make-Some {𝓁} (vec-Vec-Value ℕ alloc-Global-Value) field-0)}; ranges-value-field-0 : record {d-facts : vec-Vec-facts {𝓁} ℕ alloc-Global-Value known.target (λ item. item < 2 ^ 8) (λ item. NoFact
+        {𝓁…`
+      and more: 19. By the other facts alone, the goal fails, where it asks for `check_name-ensures-as-written {𝓁} record {} known.this-call known.args.l known.args.expected known.match-san_one.value`
+      at `name_ok_for known.args.l.now known.args.expected.now` = `false`, `known.match-san_one.value` = `true`, `find_ext OID_SAN known.args.l.now.exts` = `None`, `value_of OID_SAN known.args.l.now.exts` = `[]`, `san_one (value_of OID_SAN known.args.l.now.exts)` = `Some x.in-Some.field-0`, `known.deref-2.result.now` = `[]`, `known.target.pointer_size` = `bits64`, `word_bytes known.target` = `8`,
+        `256 ^ word_bytes known.target` = `18446744073709551616`, `2 ^ usize_bits` = `18446744073709551616`, `known.value_of.result` = `[]`, `known.san_one.result` = `Some x.in-Some.field-0`, and 16 more terms
+      these don't unfold here, and an `unfolding` line may name them: `san_one`, `RattleSpecs.ThisTarget.usize_bits`
+      (to paste this, add: from Rattle.alloc.contracts use alloc-impl-Allocator-for-Global-members, vec-Vec-facts, vec-impl-Drop-for-Vec-T-A-drop-ensures-as-written; from Rattle.alloc.crate.declarations use alloc-Global-Value, vec-Vec-Value; from Rattle.core.contracts use ops-impl-Drop-for-T-members, option-Option-make-Some; from Rattle.core.crate.declarations use option-Option-Value; from
+        Rattle.pki_decode.crate.contracts use check_name-ensures-as-written; from Rattle.pki_spec.specs.Path use find_ext, value_of; from Rattle.pki_spec.specs.X509 use OID_SAN; from RattleGenerated.Prelude use usize_bits, ◌<◌, ◌^◌; from RattleLanguage.Target use Target, bits64, word_bytes; from RattleTyping.Proofs.Citations use Equal; from RattleTyping.Rules.StatedFacts use NoFact; from
+        std.List use [])
+
+found 1 error

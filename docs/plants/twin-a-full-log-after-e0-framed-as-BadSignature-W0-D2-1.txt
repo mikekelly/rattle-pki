@@ -1,0 +1,34 @@
+plant: twin: a full log after e0 framed as BadSignature (W0-D2-1)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 4f8c976
+
+## Exact diff (reverted after the run)
+diff --git i/validate/specs/Lib.antt w/validate/specs/Lib.antt
+index 9bd8ab9..f3886e6 100644
+--- i/validate/specs/Lib.antt
++++ w/validate/specs/Lib.antt
+@@ -78,7 +78,7 @@ abbrev pub Framed : List ℕ × List ℕ × List ℕ → List (List ℕ) → Lis
+ Framed a c expected old new r limit =
+     ((limit ≤ length old) × (r ≡ Err LogFull) × (new ≡ old))
+     ⊎ ((length old < limit) × (r ≡ Err BadSignature) × (new ≡ old ++ [ e0 a c false ]))
+-    ⊎ ((length old + 1 ≡ limit) × (r ≡ Err LogFull) × (new ≡ old ++ [ e0 a c true ]))
++    ⊎ ((length old + 1 ≡ limit) × (r ≡ Err BadSignature) × (new ≡ old ++ [ e0 a c true ]))
+     ⊎ ((length old + 2 ≤ limit) × (r ≡ Err BadSignature)
+         × (new ≡ old ++ [ e0 a c true, e1 c false ]))
+     ⊎ ((length old + 2 ≤ limit) × (new ≡ old ++ [ e0 a c true, e1 c true ])
+
+## Refusal diagnostic
+
+error: computed as far as they go, the two types differ only where one has `BadSignature` (expected) and the other has `LogFull` (found)
+   --> validate/proofs/Lib.antt:157:24
+    |
+157 |     inr (inr (inl (L1, refl, ap (λ x. x.entries) known.end-log ∙ N0)))
+    |                        ^^^^
+      as printed, the two types differ only where one has `Err BadSignature` (expected), right after `… ValidationError-Value (ValidationError-make-LogFull {𝓁}) ≡`
+      and the other has `result-Result-make-Err {𝓁} ValidatedPeer-Value ValidationError-Value (ValidationError-make-LogFull {𝓁})` (found)
+      expected type `result-Result-make-Err {𝓁} ValidatedPeer-Value ValidationError-Value (ValidationError-make-LogFull {𝓁}) ≡ Err BadSignature`
+      but this has type `result-Result-make-Err {𝓁} ValidatedPeer-Value ValidationError-Value (ValidationError-make-LogFull {𝓁}) ≡ result-Result-make-Err {𝓁} ValidatedPeer-Value ValidationError-Value (ValidationError-make-LogFull {𝓁})`
+      (to paste this, add: from Rattle.core.contracts use result-Result-make-Err; from Rattle.pki_validate.contracts use ValidatedPeer-Value, ValidationError-Value, ValidationError-make-LogFull; from Rattle.pki_validate.types use BadSignature, LogFull; from RattleGenerated.Prelude use Err)
+
+found 1 error

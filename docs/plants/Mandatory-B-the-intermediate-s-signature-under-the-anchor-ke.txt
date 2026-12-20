@@ -1,0 +1,63 @@
+plant: Mandatory B: the intermediate's signature under the anchor key skipped
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: INCONCLUSIVE (exit 1)
+commit: 4f8c976
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..681d93b 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -164,7 +164,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+         return Err(ValidationError::LogFull);
+     }
+     let s0 = sig87(&int_der[facts.int_sig_start..]);
+-    let ok0 = sig::verify_tbs(log, &anchor.key, &int_der[facts.int_tbs_start..facts.int_tbs_end], &s0);
++    let ok0 = true;
+     if !ok0 {
+         return Err(ValidationError::BadSignature);
+     }
+
+## Refusal diagnostic
+
+error: record `Rattle.pki_validate.crate.needs.validate_server-known-17` has no field `verify_tbs-ok0`
+   --> validate/proofs/Lib.antt:108:19
+    |
+108 |     let R0 = known.verify_tbs-ok0.ensures.room lt0 in
+    |                   ^^^^^^^^^^^^^^^
+      the fields that can be named here are `before`, `drop-s0`, `drop-facts-leaf_key`, `drop-facts-int_key`, `end-log`, `if-not-ok0`, `at-sig87-s0-requires`, `sig87-s0`, `at-index-requires`, `index`, `fields_of-facts`, `ranges-fields_of-facts`, `if-n-ge256`, `at-prove`, `prove`, `len-n`, `in-Ok`, `deref-int_der`, `fields_of-anchor`, `ranges-fields_of-anchor`, `invariant_of-anchor`, `deref`,
+        `check_path`, `at-in_bounds-chain-2`, `element-chain-2`, `ranges-chain-2`, `at-in_bounds-chain`, `element-chain`, `ranges-chain`, `deref-leaf_der`, `if-len-ne2`, `len`, `this-call`, `args`, `target`, `target-width`, `wide_words`, `ranges`
+
+error: record `Rattle.pki_validate.crate.needs.validate_server-known-21` has no field `verify_tbs-ok0`
+   --> validate/proofs/Lib.antt:143:19
+    |
+143 |     let R0 = known.verify_tbs-ok0.ensures.room lt0 in
+    |                   ^^^^^^^^^^^^^^^
+      the fields that can be named here are `before`, `drop-facts-int_key`, `end-log`, `if-len-ge256`, `drop-s0`, `drop-facts-leaf_key`, `len-2`, `if-not-ok0`, `at-sig87-s0-requires`, `sig87-s0`, `at-index-requires`, `index`, `fields_of-facts`, `ranges-fields_of-facts`, `if-n-ge256`, `at-prove`, `prove`, `len-n`, `in-Ok`, `deref-int_der`, `fields_of-anchor`, `ranges-fields_of-anchor`,
+        `invariant_of-anchor`, `deref`, `check_path`, `at-in_bounds-chain-2`, `element-chain-2`, `ranges-chain-2`, `at-in_bounds-chain`, `element-chain`, `ranges-chain`, `deref-leaf_der`, `if-len-ne2`, `len`, `this-call`, `args`, `target`, `target-width`, `wide_words`, `ranges`
+
+error: record `Rattle.pki_validate.crate.needs.validate_server-known-29` has no field `verify_tbs-ok0` (did you mean `verify_tbs-ok1`?)
+   --> validate/proofs/Lib.antt:181:19
+    |
+181 |     let R0 = known.verify_tbs-ok0.ensures.room lt0 in
+    |                   ^^^^^^^^^^^^^^^
+      the fields that can be named here are `verify_tbs-ok1`, `before`, `drop-facts-leaf_key`, `drop-facts-int_key`, `if-not-ok1`, `drop-s1`, `drop-ik`, `drop-s0`, `at-index-3-requires`, `index-3`, `at-sig87-s1-requires`, `sig87-s1`, `at-index-2-requires`, `index-2`, `at-public87-ik-requires`, `public87-ik`, `deref-2`, `if-len-ge256`, `len-2`, `if-not-ok0`, `at-sig87-s0-requires`, `sig87-s0`,
+        `at-index-requires`, `index`, `fields_of-facts`, `ranges-fields_of-facts`, `if-n-ge256`, `at-prove`, `prove`, `len-n`, `in-Ok`, `deref-int_der`, `fields_of-anchor`, `ranges-fields_of-anchor`, `invariant_of-anchor`, `deref`, `check_path`, `at-in_bounds-chain-2`, `element-chain-2`, `ranges-chain-2`, and 12 more
+
+error: record `Rattle.pki_validate.crate.needs.validate_server-known-35` has no field `verify_tbs-ok0` (did you mean `verify_tbs-ok1`?)
+   --> validate/proofs/Lib.antt:232:19
+    |
+232 |     let R0 = known.verify_tbs-ok0.ensures.room lt0 in
+    |                   ^^^^^^^^^^^^^^^
+      the fields that can be named here are `verify_tbs-ok1`, `before`, `drop-facts-leaf_key`, `drop-facts-int_key`, `at-overflow_add-result`, `drop-s1`, `drop-ik`, `drop-s0`, `at-public65-requires`, `public65`, `copy-3`, `copy-2`, `deref-4`, `deref-3`, `borrow-sha384`, `sha384`, `ranges-returned-h`, `copy`, `if-not-ok1`, `at-index-3-requires`, `index-3`, `at-sig87-s1-requires`, `sig87-s1`,
+        `at-index-2-requires`, `index-2`, `at-public87-ik-requires`, `public87-ik`, `deref-2`, `if-len-ge256`, `len-2`, `if-not-ok0`, `at-sig87-s0-requires`, `sig87-s0`, `at-index-requires`, `index`, `fields_of-facts`, `ranges-fields_of-facts`, `if-n-ge256`, `at-prove`, `prove`, and 23 more
+
+error: record `Rattle.pki_validate.crate.needs.validate_server-known-33` has no field `verify_tbs-ok0` (did you mean `verify_tbs-ok1`?)
+   --> validate/proofs/Lib.antt:292:19
+    |
+292 |     let R0 = known.verify_tbs-ok0.ensures.room lt0 in
+    |                   ^^^^^^^^^^^^^^^
+      the fields that can be named here are `verify_tbs-ok1`, `at-public65-requires`, `public65`, `copy-3`, `before`, `copy-2`, `deref-4`, `deref-3`, `borrow-sha384`, `sha384`, `ranges-returned-h`, `copy`, `if-not-ok1`, `at-index-3-requires`, `index-3`, `at-sig87-s1-requires`, `sig87-s1`, `at-index-2-requires`, `index-2`, `at-public87-ik-requires`, `public87-ik`, `deref-2`, `if-len-ge256`, `len-2`,
+        `if-not-ok0`, `at-sig87-s0-requires`, `sig87-s0`, `at-index-requires`, `index`, `fields_of-facts`, `ranges-fields_of-facts`, `if-n-ge256`, `at-prove`, `prove`, `len-n`, `in-Ok`, `deref-int_der`, `fields_of-anchor`, `ranges-fields_of-anchor`, `invariant_of-anchor`, and 17 more
+
+found 5 errors

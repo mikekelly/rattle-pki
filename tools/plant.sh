@@ -36,7 +36,7 @@ else
 fi
 records="${PLANT_RECORDS:-docs/plants}"
 mkdir -p "$records"
-slug=$(echo "$name" | tr -c 'A-Za-z0-9' '-' | tr -s '-' | cut -c1-60 | sed 's/-$//')
+slug=$(echo "$name" | tr -c 'A-Za-z0-9' '-' | tr -s '-' | cut -c1-90 | sed 's/-$//')
 {
   echo "plant: $name"
   echo "target: $target.dev (tools/b run), exit $code"
@@ -47,6 +47,6 @@ slug=$(echo "$name" | tr -c 'A-Za-z0-9' '-' | tr -s '-' | cut -c1-60 | sed 's/-$
   echo "$diff"
   echo
   echo "## Refusal diagnostic"
-  echo "$out" | grep -v '^\(INFO\|Loading\|Analyzing\|\[\|Computing\|WARNING: Build options\)' | grep -A12 -E '^error' | head -160
+  echo "$out" | grep -vE '^(INFO:|Loading|Analyzing|Computing|\[[0-9,]+ / |WARNING: Build options|Target |  bazel-bin)' | head -600
 } > "$records/$slug.txt"
 echo "$verdict | $name | $file | $first"

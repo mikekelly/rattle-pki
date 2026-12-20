@@ -1,0 +1,33 @@
+plant: Mandatory B twin: Framed Ok without the anchor-signature entry e0
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 4f8c976
+
+## Exact diff (reverted after the run)
+diff --git i/validate/specs/Lib.antt w/validate/specs/Lib.antt
+index 9bd8ab9..63f9b21 100644
+--- i/validate/specs/Lib.antt
++++ w/validate/specs/Lib.antt
+@@ -81,7 +81,7 @@ Framed a c expected old new r limit =
+     ⊎ ((length old + 1 ≡ limit) × (r ≡ Err LogFull) × (new ≡ old ++ [ e0 a c true ]))
+     ⊎ ((length old + 2 ≤ limit) × (r ≡ Err BadSignature)
+         × (new ≡ old ++ [ e0 a c true, e1 c false ]))
+-    ⊎ ((length old + 2 ≤ limit) × (new ≡ old ++ [ e0 a c true, e1 c true ])
++    ⊎ ((length old + 2 ≤ limit) × (new ≡ old ++ [ e1 c true ])
+         × (p : Peer) × (r ≡ Ok p) × peer_ok a c expected (length old) p)
+ 
+ -- What validate_server knows once the path profile passed, with f check_path's facts.
+
+## Refusal diagnostic
+
+error: as printed, the two types differ only where one has `e1 known.args.chain.now true ∷ []` (expected), right after `known.args.log.new.entries ≡ known.args.log.old.entries ++`
+   --> validate/proofs/Lib.antt:260:29
+    |
+260 |     inr (inr (inr (inr (L2, NE, _, refl,
+    |                             ^^
+      and the other has `e0 known.args.anchor.now known.args.chain.now true ∷ e1 known.args.chain.now true ∷ []` (found)
+      what the two types compute to is not shown, because neither could be computed (expected: computing it took more than 200000 steps; found: computing it took more than 200000 steps)
+      expected type `known.args.log.new.entries ≡ known.args.log.old.entries ++ e1 known.args.chain.now true ∷ []`
+      but this has type `known.args.log.new.entries ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now true ∷ e1 known.args.chain.now true ∷ []`
+
+found 1 error
