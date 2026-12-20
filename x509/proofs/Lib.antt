@@ -1,10 +1,14 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Rattle.pki_x509.crate.needs use tbs_of-push_tlv-requires-goal
+from Rattle.pki_x509.crate.needs use issue-prepare_intermediate-returns-clause-ok-goal, issue-prepare_leaf_tbs-returns-clause-ok-goal
+from Rattle.pki_x509.crate.needs use tbs_of-push_tlv-requires-goal, tbs_of-returns-clause-size-goal, ski-returns-goal
 from Rattle.pki_x509.crate.proofs.Lengths use len-tbs_head, len-tbs_tail
+from Rattle.pki_spec.specs.X509 use ski
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
-from std.List use append-nil, append_assoc
+from std.List use append-nil, append_assoc, ◌++◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 from native.List use length-append
 from Rattle.pki_x509.crate.proofs.Lengths use len-alg, len-int_pos, len-spki, len-tlv, len-utc, len-validity
 
@@ -20,3 +24,33 @@ tbs_of-push_tlv-requires known =
     let h = len-tbs_head known.args.serial known.args.issuer.now in
     let t = len-tbs_tail known.args.nb known.args.na known.args.subject.now known.args.key_alg known.args.key.now known.args.exts.now known.requires.alg known.requires.key_length known.requires.exts_length in
     grind (h, t, length-append)
+
+-- The TBS's length: its contents and a header of at most four octets.
+pub tbs_of-returns-clause-size {𝓁} : tbs_of-returns-clause-size-goal {𝓁}
+tbs_of-returns-clause-size known =
+    let h = len-tbs_head known.args.serial known.args.issuer.now in
+    let t = len-tbs_tail known.args.nb known.args.na known.args.subject.now known.args.key_alg known.args.key.now known.args.exts.now known.requires.alg known.requires.key_length known.requires.exts_length in
+    grind (h, t, length-append, len-tlv)
+
+-- The key identifier: the first 20 of the 48 octets that sha384 wrote.
+pub ski-returns {𝓁} : ski-returns-goal {𝓁}
+unfolding ski
+ski-returns known =
+    let ex = known.extend_from_slice.ensures.value in
+    let c = equal_clones _ _ ex.1 in
+    rw (ex.2, known.new-id.ensures.value, c, known.split_at.ensures.front, known.sha384.ensures.value) refl
+
+
+pub issue-prepare_intermediate-returns-clause-ok {𝓁} : issue-prepare_intermediate-returns-clause-ok-goal {𝓁}
+issue-prepare_intermediate-returns-clause-ok known = λ p h.
+    let ex = known.extend_from_slice.ensures.value in
+    let c = equal_clones _ _ ex.1 in
+    let pub_key = ex.2 ∙ ap (λ l. l ++ ex.0) known.new-public.ensures.value ∙ c in
+    cc only (h, known.name.ensures.value, known.key_id.ensures.value, known.not_before-rnb.ensures.value, known.not_after-rna.ensures.value, known.int_tbs-tbs.ensures.value, known.fields_of-value.is, pub_key)
+
+pub issue-prepare_leaf_tbs-returns-clause-ok {𝓁} : issue-prepare_leaf_tbs-returns-clause-ok-goal {𝓁}
+issue-prepare_leaf_tbs-returns-clause-ok known = λ p h.
+    let ex = known.extend_from_slice.ensures.value in
+    let c = equal_clones _ _ ex.1 in
+    let pub_key = ex.2 ∙ ap (λ l. l ++ ex.0) known.new-public.ensures.value ∙ c in
+    cc only (h, known.name.ensures.value, known.key_id.ensures.value, known.not_before-inb.ensures.value, known.not_after-ina.ensures.value, known.leaf_tbs-tbs.ensures.value, known.fields_of-value.is, pub_key)

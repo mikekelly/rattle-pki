@@ -85,7 +85,9 @@ spki a k = seq (alg_id a ++ bits0 k)
 
 -- The key identifier of a key (RFC 7093 §2, method 2): the leftmost 160 bits of the SHA-384 of
 -- the subjectPublicKey BIT STRING's value without its unused-bits octet, i.e. of the raw key.
-abbrev pub ski : List ℕ → List ℕ
+-- `unfoldable`, not `abbrev`: the SHA-384 twin is large, and tactics should treat a key
+-- identifier as a value unless a proof opens it.
+unfoldable pub ski : List ℕ → List ℕ
 ski k = take 20 (sha384 k)
 
 -- ── Extensions ──────────────────────────────────────────────────────────────────────────────
