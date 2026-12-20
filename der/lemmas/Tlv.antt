@@ -1,0 +1,148 @@
+-- The DER twin's lemmas (docs/PLAN.md §4.1): the reader `read_tlv` and the writer `tlv` are
+-- inverse on single-octet tags and contents shorter than 65,536 octets (round trip and
+-- exactness), with the offsets that span contracts need, and known-answer tests.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set,
+    length-append, take_left, drop_left, take-append-drop, length-take_of_le, length-drop
+from std.List use Perm, append-nil, append_assoc, map, reverse
+from std.Option use none-ne-some, some-injective
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_der.specs.Der use
+    be_octets, high_first, int_pos, len_octets, read_body, read_len, read_len1, read_len2, read_tlv,
+    small_tag, tlv
+
+-- ── Known answers ───────────────────────────────────────────────────────────────────────────
+
+pub kat-len-127 : len_octets 127 ≡ [ 127 ]
+kat-len-127 = refl
+
+pub kat-len-128 : len_octets 128 ≡ [ 129, 128 ]
+kat-len-128 = refl
+
+pub kat-len-255 : len_octets 255 ≡ [ 129, 255 ]
+kat-len-255 = refl
+
+pub kat-len-256 : len_octets 256 ≡ [ 130, 1, 0 ]
+kat-len-256 = refl
+
+pub kat-len-65535 : len_octets 65535 ≡ [ 130, 255, 255 ]
+kat-len-65535 = refl
+
+pub kat-read-len-nonminimal-1 : read_len [ 129, 5 ] ≡ None
+kat-read-len-nonminimal-1 = refl
+
+pub kat-read-len-nonminimal-2 : read_len [ 130, 0, 200 ] ≡ None
+kat-read-len-nonminimal-2 = refl
+
+pub kat-read-len-indefinite : read_len [ 128 ] ≡ None
+kat-read-len-indefinite = refl
+
+pub kat-read-len-three : read_len [ 131, 0, 1, 0 ] ≡ None
+kat-read-len-three = refl
+
+pub kat-int-127 : int_pos 127 ≡ [ 127 ]
+kat-int-127 = refl
+
+pub kat-int-128 : int_pos 128 ≡ [ 0, 128 ]
+kat-int-128 = refl
+
+pub kat-int-255 : int_pos 255 ≡ [ 0, 255 ]
+kat-int-255 = refl
+
+pub kat-int-256 : int_pos 256 ≡ [ 1, 0 ]
+kat-int-256 = refl
+
+pub kat-int-32768 : int_pos 32768 ≡ [ 0, 128, 0 ]
+kat-int-32768 = refl
+
+pub kat-read-tlv-high-tag : read_tlv [ 31, 0 ] ≡ None
+kat-read-tlv-high-tag = refl
+
+-- ── Round trip ──────────────────────────────────────────────────────────────────────────────
+
+pub read_len-len_octets : (n : ℕ) (s : List ℕ) → n < 65536 → read_len (len_octets n ++ s) ≡ Some (n, s)
+read_len-len_octets n s lt = grind
+
+pub read_body-some : (t : ℕ) (c r : List ℕ) → read_body t (Some (length c, c ++ r)) ≡ Some (t, c, r)
+read_body-some t c r = grind (length-append c r, take_left c r, drop_left c r)
+
+pub read_tlv-tlv : (t : ℕ) (c r : List ℕ) → small_tag t ≡ true → length c < 65536
+    → read_tlv (tlv t c ++ r) ≡ Some (t, c, r)
+read_tlv-tlv t c r st lc =
+    let a : tlv t c ++ r ≡ t ∷ (len_octets (length c) ++ (c ++ r)) = ap (λ l. t ∷ l) (append_assoc (len_octets (length c)) c r) in
+    let e : read_len (len_octets (length c) ++ (c ++ r)) ≡ Some (length c, c ++ r) = read_len-len_octets (length c) (c ++ r) lc in
+    grind (a, e, st, read_body-some t c r)
+
+-- ── Lengths ─────────────────────────────────────────────────────────────────────────────────
+
+pub length-len_octets : (n : ℕ) → n < 65536
+    → length (len_octets n) ≡ cond (ltb n 128) 1 (cond (ltb n 256) 2 3)
+length-len_octets n lt = grind
+
+-- ── Exactness ───────────────────────────────────────────────────────────────────────────────
+
+pub cond-none-some : {A : Type 0} (b : Bool) (u : Option A) (x : A) → cond b u None ≡ Some x
+    → (b ≡ true) × (u ≡ Some x)
+cond-none-some true u x h = (refl, h)
+cond-none-some false u x h = absurd (none-ne-some x h)
+
+pub read_len1-exact : (r : List ℕ) (p : ℕ × List ℕ) → read_len1 r ≡ Some p
+    → (128 ≤ p.0) × (p.0 < 256) × (r ≡ p.0 ∷ p.1)
+read_len1-exact [] p h = absurd (none-ne-some p h)
+read_len1-exact (x ∷ r) p h =
+    let k = cond-none-some (leb 128 x && ltb x 256) (Some (x, r)) p h in
+    let q : (x, r) ≡ p = some-injective (x, r) p k.1 in
+    grind (k.0, ap (λ v. v.0) q, ap (λ v. v.1) q)
+
+pub read_len2-exact : (r : List ℕ) (p : ℕ × List ℕ) → read_len2 r ≡ Some p
+    → (256 ≤ p.0) × (p.0 < 65536) × (r ≡ p.0 / 256 ∷ (p.0 % 256 ∷ p.1))
+read_len2-exact [] p h = absurd (none-ne-some p h)
+read_len2-exact (x ∷ []) p h = absurd (none-ne-some p h)
+read_len2-exact (x ∷ (y ∷ r)) p h =
+    let k = cond-none-some (leb 1 x && ltb x 256 && ltb y 256) (Some (x * 256 + y, r)) p h in
+    let q : (x * 256 + y, r) ≡ p = some-injective (x * 256 + y, r) p k.1 in
+    grind (k.0, ap (λ v. v.0) q, ap (λ v. v.1) q)
+
+pub read_len-exact : (s : List ℕ) (p : ℕ × List ℕ) → read_len s ≡ Some p
+    → (p.0 < 65536) × (s ≡ len_octets p.0 ++ p.1)
+read_len-exact [] p h = absurd (none-ne-some p h)
+read_len-exact (b ∷ r) p h = grind (read_len1-exact r p, read_len2-exact r p, some-injective (b, r) p)
+
+pub read_body-exact : (t : ℕ) (o : Option (ℕ × List ℕ)) (x : ℕ × List ℕ × List ℕ) → read_body t o ≡ Some x
+    → (p : ℕ × List ℕ) × (o ≡ Some p) × (x.0 ≡ t) × (length x.1 ≡ p.0) × (x.1 ++ x.2 ≡ p.1)
+read_body-exact t None x h = absurd (none-ne-some x h)
+read_body-exact t (Some p) x h =
+    let k = cond-none-some (leb p.0 (length p.1)) (Some (t, take p.0 p.1, drop p.0 p.1)) x h in
+    let q : (t, take p.0 p.1, drop p.0 p.1) ≡ x = some-injective (t, take p.0 p.1, drop p.0 p.1) x k.1 in
+    let l : length (take p.0 p.1) ≡ p.0 = length-take_of_le p.0 p.1 (grind (k.0)) in
+    (p, refl, sym (ap (λ v. v.0) q), ap (λ v. length v.1) (sym q) ∙ l,
+      ap (λ v. v.1 ++ v.2) (sym q) ∙ take-append-drop p.0 p.1)
+
+-- What `read_tlv` accepts is exactly a TLV of a single-octet tag and a length below 65,536,
+-- followed by the rest.
+pub read_tlv-exact : (s : List ℕ) (x : ℕ × List ℕ × List ℕ) → read_tlv s ≡ Some x
+    → (small_tag x.0 ≡ true) × (length x.1 < 65536) × (s ≡ tlv x.0 x.1 ++ x.2)
+read_tlv-exact [] x h = absurd (none-ne-some x h)
+read_tlv-exact (t ∷ r) x h =
+    let k = cond-none-some (small_tag t) (read_body t (read_len r)) x h in
+    let b = read_body-exact t (read_len r) x k.1 in
+    let p = b.0 in
+    let lp = read_len-exact r p b.1 in
+    let e : r ≡ len_octets (length x.1) ++ (x.1 ++ x.2) =
+        lp.1 ∙ ap (λ n. len_octets n ++ p.1) (sym b.3) ∙ ap (λ l. len_octets (length x.1) ++ l) (sym b.4) in
+    let f : t ∷ r ≡ tlv x.0 x.1 ++ x.2 =
+        ap (λ l. t ∷ l) (e ∙ sym (append_assoc (len_octets (length x.1)) x.1 x.2)) ∙ ap (λ u. u ∷ ((len_octets (length x.1) ++ x.1) ++ x.2)) (sym b.2) in
+    (ap small_tag b.2 ∙ k.0, grind (lp.0, b.3), f)
+
+-- The offsets of a read TLV: one tag octet, the length octets, the contents, the rest.
+pub read_tlv-length : (s : List ℕ) (x : ℕ × List ℕ × List ℕ) → read_tlv s ≡ Some x
+    → length s ≡ 1 + length (len_octets (length x.1)) + length x.1 + length x.2
+read_tlv-length s x h =
+    let e = read_tlv-exact s x h in
+    grind (e.2, length-append (len_octets (length x.1) ++ x.1) x.2, length-append (len_octets (length x.1)) x.1)
