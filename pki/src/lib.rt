@@ -39,7 +39,7 @@ pub struct IssuedCertificate {
 }
 
 impl Model for IssuedCertificate {
-    ghost Value = { List ℕ × (List ℕ × ℕ × ℕ × List ℕ) × List ℕ × ℕ };
+    ghost Value = { List ℕ × (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) × List ℕ × ℕ };
     ghost IssuedCertificate = { λ der prepared signature sig_entry. (der, prepared, signature, sig_entry) };
 }
 
@@ -137,55 +137,108 @@ pub fn build_csr(log: &mut CryptoLog, k: &TlsLeafKey, dns: &[u8], rnd: Rnd32) ->
     }
 }
 
+/// Why `issue_by_root` or `issue_by_intermediate` issued nothing.
+#[derive(Clone, Copy, Drop)]
+pub enum IssueRefusal {
+    /// The preparation is not for this signing key: its issuer's public key is not the key's, or
+    /// its role is not one this key signs (the root: its self-certificate and intermediates; the
+    /// intermediate: leaves). Nothing was signed or recorded.
+    Binding,
+    /// The signing wrapper refused: its entry (or, for `LogFull`, none) is in the log.
+    Signing(SignError),
+}
+
+/// Whether two octet strings are equal.
+fn same_bytes(a: &[u8], b: &[u8]) -> bool
+    ensures { (result ≡ true) ↔ (a.now ≡ b.now) }
+{
+    a == b
+}
+
 /// The root key's signature of the prepared TBS `p` through `sign_tbs_root`, and the certificate
 /// assembled from it (the root's self-certificate and the intermediate; I2 `bootstrap`, B's half
-/// of it). The log gains exactly the one Sign entry, whose index the certificate records.
+/// of it). Refused with `Binding` unless `p` is the root's self-certificate or an intermediate
+/// prepared under this key (its issuer key is `k`'s public key). The log gains exactly the one
+/// Sign entry, whose index the certificate records.
 #[partial]
-pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, issuer: u64, rnd: Rnd32) -> Result<IssuedCertificate, SignError>
+pub fn issue_by_root(log: &mut CryptoLog, k: &RootKey, p: PreparedCertificate, issuer: u64, rnd: Rnd32) -> Result<IssuedCertificate, IssueRefusal>
     requires same_issuer { p.1 ≡ issuer }
     ensures id { log.new.id ≡ log.old.id }
     ensures issued {
-        (c : List ℕ × (List ℕ × ℕ × ℕ × List ℕ) × List ℕ × ℕ) → result ≡ Ok c →
+        (c : List ℕ × (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) × List ℕ × ℕ) → result ≡ Ok c →
         (t : List ℕ) × (c ≡ (x.encode_cert p.0 87 t, p, t, length log.old.entries))
         × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) t true ])
     }
-    ensures full { (result ≡ Err st.LogFull) ↔ (st.LOG_LIMIT ≤ length log.old.entries) }
-    ensures kept { result ≡ Err st.LogFull → log.new.entries ≡ log.old.entries }
+    ensures binds {
+        (c : List ℕ × (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) × List ℕ × ℕ) → result ≡ Ok c → (p.5 ≡ k.now) × ((p.4 ≡ 0) ⊎ (p.4 ≡ 1))
+    }
+    ensures binding {
+        result ≡ Err types.IssueRefusal.Binding
+        → (log.new.entries ≡ log.old.entries) × ((p.5 ≡ k.now) → ((p.4 ≡ 0) ⊎ (p.4 ≡ 1)) → ⊥)
+    }
+    ensures bound { p.5 ≡ k.now → ((p.4 ≡ 0) ⊎ (p.4 ≡ 1)) → result ≡ Err types.IssueRefusal.Binding → ⊥ }
+    ensures full {
+        p.5 ≡ k.now → ((p.4 ≡ 0) ⊎ (p.4 ≡ 1))
+        → ((result ≡ Err (types.IssueRefusal.Signing st.LogFull)) ↔ (st.LOG_LIMIT ≤ length log.old.entries))
+    }
+    ensures kept { result ≡ Err (types.IssueRefusal.Signing st.LogFull) → log.new.entries ≡ log.old.entries }
     ensures failed {
-        (e : st.SignError) → result ≡ Err e → e ≢ st.LogFull
+        (e : st.SignError) → result ≡ Err (types.IssueRefusal.Signing e) → e ≢ st.LogFull
         → log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) [] false ]
     }
 {
+    let kp: [u8; 2592] = k.public_key().to_bytes();
+    if p.role() > 1u8 || !same_bytes(p.issuer_public(), &kp) {
+        return Err(IssueRefusal::Binding);
+    }
+    prove! { (p.5 ≡ k.now) × ((p.4 ≡ 0) ⊎ (p.4 ≡ 1)) };
     let at: usize = log.len();
     match sig::sign_tbs_root(log, k, p.tbs(), rnd) {
         Ok(signature) => Ok(assemble(log, p, &signature, at, &k.public_key(), issuer)),
-        Err(e) => Err(e),
+        Err(e) => Err(IssueRefusal::Signing(e)),
     }
 }
 
 /// The intermediate key's signature of the prepared leaf TBS `p` through
 /// `sign_tbs_intermediate`, and the certificate assembled from it (the bootstrap leaf, and every
-/// ACME leaf: what F's signer does with a `SignAuthorization`). The log gains exactly the one
-/// Sign entry, whose index the certificate records.
+/// ACME leaf: what F's signer does with a `SignAuthorization`). Refused with `Binding` unless `p`
+/// is a leaf prepared under this key. The log gains exactly the one Sign entry, whose index the
+/// certificate records.
 #[partial]
-pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: PreparedCertificate, issuer: u64, rnd: Rnd32) -> Result<IssuedCertificate, SignError>
+pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: PreparedCertificate, issuer: u64, rnd: Rnd32) -> Result<IssuedCertificate, IssueRefusal>
     requires same_issuer { p.1 ≡ issuer }
     ensures id { log.new.id ≡ log.old.id }
     ensures issued {
-        (c : List ℕ × (List ℕ × ℕ × ℕ × List ℕ) × List ℕ × ℕ) → result ≡ Ok c →
+        (c : List ℕ × (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) × List ℕ × ℕ) → result ≡ Ok c →
         (t : List ℕ) × (c ≡ (x.encode_cert p.0 87 t, p, t, length log.old.entries))
         × (log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) t true ])
     }
-    ensures full { (result ≡ Err st.LogFull) ↔ (st.LOG_LIMIT ≤ length log.old.entries) }
-    ensures kept { result ≡ Err st.LogFull → log.new.entries ≡ log.old.entries }
+    ensures binds {
+        (c : List ℕ × (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) × List ℕ × ℕ) → result ≡ Ok c → (p.5 ≡ k.now) × (p.4 ≡ 2)
+    }
+    ensures binding {
+        result ≡ Err types.IssueRefusal.Binding
+        → (log.new.entries ≡ log.old.entries) × ((p.5 ≡ k.now) → (p.4 ≡ 2) → ⊥)
+    }
+    ensures bound { p.5 ≡ k.now → (p.4 ≡ 2) → result ≡ Err types.IssueRefusal.Binding → ⊥ }
+    ensures full {
+        p.5 ≡ k.now → (p.4 ≡ 2)
+        → ((result ≡ Err (types.IssueRefusal.Signing st.LogFull)) ↔ (st.LOG_LIMIT ≤ length log.old.entries))
+    }
+    ensures kept { result ≡ Err (types.IssueRefusal.Signing st.LogFull) → log.new.entries ≡ log.old.entries }
     ensures failed {
-        (e : st.SignError) → result ≡ Err e → e ≢ st.LogFull
+        (e : st.SignError) → result ≡ Err (types.IssueRefusal.Signing e) → e ≢ st.LogFull
         → log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) [] false ]
     }
 {
+    let kp: [u8; 2592] = k.public_key().to_bytes();
+    if p.role() != 2u8 || !same_bytes(p.issuer_public(), &kp) {
+        return Err(IssueRefusal::Binding);
+    }
+    prove! { (p.5 ≡ k.now) × (p.4 ≡ 2) };
     let at: usize = log.len();
     match sig::sign_tbs_intermediate(log, k, p.tbs(), rnd) {
         Ok(signature) => Ok(assemble(log, p, &signature, at, &k.public_key(), issuer)),
-        Err(e) => Err(e),
+        Err(e) => Err(IssueRefusal::Signing(e)),
     }
 }

@@ -177,29 +177,59 @@ impl SerialCounter {
     }
 }
 
-/// A TBSCertificate ready to sign: its octets, its issuer's id, its serial and its subject's
-/// public key.
+/// A TBSCertificate ready to sign: its octets, its issuer's id, its serial, its subject's public
+/// key, its role (0: the root's self-certificate, 1: an intermediate, 2: a leaf) and its issuer's
+/// public key. Its invariant is the role-model equation it was prepared by (Astra r2 findings 1
+/// and 2): the TBS is the encoding of the role's model of these serial and keys, well formed,
+/// with the issuer's key identifier (the AKI) the identifier of `issuer_public`, and, for the
+/// root, `issuer_public` its own key.
 #[derive(Drop)]
 pub struct PreparedCertificate {
     tbs: Vec<u8>,
     issuer: u64,
     serial: u64,
     subject_public: Vec<u8>,
+    role: u8,
+    issuer_public: Vec<u8>,
     ghost small: { length tbs ≤ 3543 },
-    ghost approved: { (m : x.Tbs) × (dec.wf_tbs m ≡ true) × (tbs ≡ x.encode_tbs m) },
+    ghost bound: {
+        ((role ≡ 0) × (issuer_public ≡ subject_public)
+            × ((run : List ℕ) × (t0 : ℕ) × (tbs ≡ x.encode_tbs (x.root_model run serial t0 subject_public))
+               × (dec.wf_tbs (x.root_model run serial t0 subject_public) ≡ true)))
+        ⊎ ((role ≡ 1)
+            × ((i : x.IssuerInfo) × (run : List ℕ) × (now : ℕ) × (i.key_id ≡ x.ski issuer_public)
+               × (tbs ≡ x.encode_tbs (x.int_model i run serial now subject_public))
+               × (dec.wf_tbs (x.int_model i run serial now subject_public) ≡ true)))
+        ⊎ ((role ≡ 2)
+            × ((i : x.IssuerInfo) × (nb : ℕ) × (na : ℕ) × (dns : List ℕ) × (i.key_id ≡ x.ski issuer_public)
+               × (tbs ≡ x.encode_tbs (x.leaf_model i serial nb na subject_public dns))
+               × (dec.wf_tbs (x.leaf_model i serial nb na subject_public dns) ≡ true)))
+    },
 }
 
 impl Model for PreparedCertificate {
-    ghost Value = { List ℕ × ℕ × ℕ × List ℕ };
-    ghost PreparedCertificate = { λ tbs issuer serial subject_public. (tbs, issuer, serial, subject_public) };
+    ghost Value = { List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ };
+    ghost PreparedCertificate = { λ tbs issuer serial subject_public role issuer_public. (tbs, issuer, serial, subject_public, role, issuer_public) };
 }
 
 impl PreparedCertificate {
-    /// The TBSCertificate's octets.
+    /// The TBSCertificate's octets, and the role-model equation that they satisfy.
     pub fn tbs(&self) -> &[u8]
         ensures { result.now ≡ self.now.0 }
         ensures size { length result.now ≤ 3543 }
-        ensures approved { (m : x.Tbs) × (dec.wf_tbs m ≡ true) × (result.now ≡ x.encode_tbs m) }
+        ensures bound {
+            ((self.now.4 ≡ 0) × (self.now.5 ≡ self.now.3)
+            × ((run : List ℕ) × (t0 : ℕ) × (result.now ≡ x.encode_tbs (x.root_model run self.now.2 t0 self.now.3))
+               × (dec.wf_tbs (x.root_model run self.now.2 t0 self.now.3) ≡ true)))
+        ⊎ ((self.now.4 ≡ 1)
+            × ((i : x.IssuerInfo) × (run : List ℕ) × (now : ℕ) × (i.key_id ≡ x.ski self.now.5)
+               × (result.now ≡ x.encode_tbs (x.int_model i run self.now.2 now self.now.3))
+               × (dec.wf_tbs (x.int_model i run self.now.2 now self.now.3) ≡ true)))
+        ⊎ ((self.now.4 ≡ 2)
+            × ((i : x.IssuerInfo) × (nb : ℕ) × (na : ℕ) × (dns : List ℕ) × (i.key_id ≡ x.ski self.now.5)
+               × (result.now ≡ x.encode_tbs (x.leaf_model i self.now.2 nb na self.now.3 dns))
+               × (dec.wf_tbs (x.leaf_model i self.now.2 nb na self.now.3 dns) ≡ true)))
+        }
     {
         self.tbs.as_slice()
     }
@@ -217,9 +247,24 @@ impl PreparedCertificate {
     {
         self.serial
     }
+
+    /// The role: 0 the root's self-certificate, 1 an intermediate, 2 a leaf.
+    pub fn role(&self) -> u8
+        ensures { result ≡ self.now.4 }
+    {
+        self.role
+    }
+
+    /// The issuer's public key.
+    pub fn issuer_public(&self) -> &[u8]
+        ensures { result.now ≡ self.now.5 }
+    {
+        self.issuer_public.as_slice()
+    }
 }
 
-/// What an issuer contributes to what it issues: its id, Name, key identifier and validity.
+/// What an issuer contributes to what it issues: its id, Name, key identifier, validity, public
+/// key (whose identifier the key identifier is) and role.
 #[derive(Drop)]
 pub struct IssuerInfo {
     id: u64,
@@ -227,15 +272,33 @@ pub struct IssuerInfo {
     key_id: Vec<u8>,
     not_before: u64,
     not_after: u64,
+    public: Vec<u8>,
+    role: u8,
     ghost sizes: { (length name < 64) × (length key_id ≡ 20) × (not_before < time.T2050) × (not_after < time.T2050) × (dec.issuer_ok name ≡ true) },
+    ghost keyed: { (key_id ≡ x.ski public) × (length public ≡ 2592) },
 }
 
 impl Model for IssuerInfo {
-    ghost Value = { ℕ × List ℕ × List ℕ × ℕ × ℕ };
-    ghost IssuerInfo = { λ id name key_id not_before not_after. (id, name, key_id, not_before, not_after) };
+    ghost Value = { ℕ × List ℕ × List ℕ × ℕ × ℕ × List ℕ × ℕ };
+    ghost IssuerInfo = { λ id name key_id not_before not_after public role. (id, name, key_id, not_before, not_after, public, role) };
 }
 
 impl IssuerInfo {
+    /// The issuer's public key, whose identifier is its key identifier.
+    pub fn public(&self) -> &[u8]
+        ensures { result.now ≡ self.now.5 }
+        ensures keyed { (self.now.2 ≡ x.ski result.now) × (length result.now ≡ 2592) }
+    {
+        self.public.as_slice()
+    }
+
+    /// The issuer's role: 0 the root, 1 an intermediate.
+    pub fn role(&self) -> u8
+        ensures { result ≡ self.now.6 }
+    {
+        self.role
+    }
+
     /// The issuer's id.
     pub fn id(&self) -> u64
         ensures { result ≡ self.now.0 }
@@ -283,11 +346,11 @@ impl IssuerInfo {
 /// `Serial` exactly when the token's value is not 1 (the root is serial 1 of its own counter).
 pub fn prepare_root(run: &[u8; 16], serial: SerialAlloc, t0: u64, key: &[u8; 2592]) -> Result<PreparedCertificate, IssueError>
     ensures ok {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
-        (p ≡ (x.encode_tbs (x.root_model run.now serial.1 t0 key.now), serial.0, serial.1, key.now))
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (p ≡ (x.encode_tbs (x.root_model run.now serial.1 t0 key.now), serial.0, serial.1, key.now, 0, key.now))
         × (length p.0 ≤ 3543) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (serial.1 ≡ 1)
     }
-    ensures wf { (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p → dec.wf_tbs (x.root_model run.now serial.1 t0 key.now) ≡ true }
+    ensures wf { (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → dec.wf_tbs (x.root_model run.now serial.1 t0 key.now) ≡ true }
     ensures refused {
         (e : types.issue-IssueError) → result ≡ Err e →
         ((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400)))
@@ -309,7 +372,9 @@ pub fn prepare_root(run: &[u8; 16], serial: SerialAlloc, t0: u64, key: &[u8; 259
     let tbs: Vec<u8> = crate::root_tbs(run, value, t0, key);
     let mut public: Vec<u8> = Vec::new();
     public.extend_from_slice(key);
-    Ok(PreparedCertificate { tbs: tbs, issuer: issuer, serial: value, subject_public: public })
+    let mut own: Vec<u8> = Vec::new();
+    own.extend_from_slice(key);
+    Ok(PreparedCertificate { tbs: tbs, issuer: issuer, serial: value, subject_public: public, role: 0u8, issuer_public: own })
 }
 
 /// The root as an issuer: `id`, its Name, its key identifier and its validity
@@ -318,9 +383,11 @@ pub fn root_info(id: u64, run: &[u8; 16], t0: u64, key: &[u8; 2592]) -> IssuerIn
     requires hex { specs.run_ok run.now ≡ true }
     requires early { 60 ≤ t0 }
     requires late { t0 + 86400 < time.T2050 }
-    ensures { result ≡ (id, x.root_name run.now, x.ski key.now, t0 - 60, t0 + 86400) }
+    ensures { result ≡ (id, x.root_name run.now, x.ski key.now, t0 - 60, t0 + 86400, key.now, 0) }
 {
-    IssuerInfo { id: id, name: crate::root_name(run), key_id: crate::ski(key), not_before: t0 - 60u64, not_after: t0 + 86400u64 }
+    let mut public: Vec<u8> = Vec::new();
+    public.extend_from_slice(key);
+    IssuerInfo { id: id, name: crate::root_name(run), key_id: crate::ski(key), not_before: t0 - 60u64, not_after: t0 + 86400u64, public: public, role: 0u8 }
 }
 
 /// The intermediate as an issuer: `id`, its Name, its key identifier and the validity that
@@ -329,11 +396,13 @@ pub fn int_info(id: u64, run: &[u8; 16], root: &IssuerInfo, now: u64, key: &[u8;
     requires hex { specs.run_ok run.now ≡ true }
     requires early { 60 ≤ now }
     requires now_range { now < time.T2050 }
-    ensures { result ≡ (id, x.int_name run.now, x.ski key.now, max (now - 60) root.now.3, min (now + 86400) root.now.4) }
+    ensures { result ≡ (id, x.int_name run.now, x.ski key.now, max (now - 60) root.now.3, min (now + 86400) root.now.4, key.now, 1) }
 {
     let nb: u64 = crate::larger(now - 60u64, root.not_before);
     let na: u64 = crate::smaller(now + 86400u64, root.not_after);
-    IssuerInfo { id: id, name: crate::int_name(run), key_id: crate::ski(key), not_before: nb, not_after: na }
+    let mut public: Vec<u8> = Vec::new();
+    public.extend_from_slice(key);
+    IssuerInfo { id: id, name: crate::int_name(run), key_id: crate::ski(key), not_before: nb, not_after: na, public: public, role: 1u8 }
 }
 
 /// The intermediate's TBSCertificate under `root`, for the run-id `run`, the token `serial` from
@@ -344,16 +413,16 @@ pub fn int_info(id: u64, run: &[u8; 16], root: &IssuerInfo, now: u64, key: &[u8;
 /// notAfter)] is empty.
 pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAlloc, now: u64, key: &[u8; 2592]) -> Result<PreparedCertificate, IssueError>
     ensures ok {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
-        p ≡ (x.encode_tbs (x.int_model (x.info root.now.1 root.now.2 root.now.3 root.now.4) run.now serial.1 now key.now), serial.0, serial.1, key.now)
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        p ≡ (x.encode_tbs (x.int_model (x.info root.now.1 root.now.2 root.now.3 root.now.4) run.now serial.1 now key.now), serial.0, serial.1, key.now, 1, root.now.5)
     }
     ensures wf {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
         dec.wf_tbs (x.int_model (x.info root.now.1 root.now.2 root.now.3 root.now.4) run.now serial.1 now key.now) ≡ true
     }
-    ensures ok_size { (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543 }
+    ensures ok_size { (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543 }
     ensures ok_when {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
         (serial.0 ≡ root.now.0) × (specs.run_ok run.now ≡ true) × (60 ≤ now) × (now < time.T2050) × (max (now - 60) root.now.3 < min (now + 86400) root.now.4)
     }
     ensures kinds { (e : types.issue-IssueError) → result ≡ Err e → (e ≡ types.issue-IssueError.WrongIssuer) ⊎ (e ≡ types.issue-IssueError.RunId) ⊎ (e ≡ types.issue-IssueError.Validity) }
@@ -385,7 +454,9 @@ pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAll
     let tbs: Vec<u8> = crate::int_tbs(root.name(), root.key_id(), rnb, rna, run, value, now, key);
     let mut public: Vec<u8> = Vec::new();
     public.extend_from_slice(key);
-    Ok(PreparedCertificate { tbs: tbs, issuer: issuer, serial: value, subject_public: public })
+    let mut up: Vec<u8> = Vec::new();
+    up.extend_from_slice(root.public());
+    Ok(PreparedCertificate { tbs: tbs, issuer: issuer, serial: value, subject_public: public, role: 1u8, issuer_public: up })
 }
 
 /// A leaf's TBSCertificate under the intermediate `issuer` (I2's `prepare_leaf` before the gate,
@@ -398,16 +469,16 @@ pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAll
 pub fn prepare_leaf_tbs(issuer: &IssuerInfo, serial: SerialAlloc, now: u64, key: &[u8; 1952], dns: &[u8]) -> Result<PreparedCertificate, IssueError>
     requires dns_length { length dns.now ≤ 253 }
     ensures ok {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
-        p ≡ (x.encode_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now) (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) key.now dns.now), serial.0, serial.1, key.now)
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        p ≡ (x.encode_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now) (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) key.now dns.now), serial.0, serial.1, key.now, 2, issuer.now.5)
     }
     ensures wf {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
         dec.wf_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now) (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) key.now dns.now) ≡ true
     }
-    ensures ok_size { (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543 }
+    ensures ok_size { (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543 }
     ensures ok_when {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
         (serial.0 ≡ issuer.now.0) × (dn.canonical dns.now ≡ true) × (60 ≤ now) × (now < time.T2050) × (now - 60 < min (now + 86400) issuer.now.4)
     }
     ensures kinds { (e : types.issue-IssueError) → result ≡ Err e → (e ≡ types.issue-IssueError.WrongIssuer) ⊎ (e ≡ types.issue-IssueError.Name) ⊎ (e ≡ types.issue-IssueError.Validity) }
@@ -437,7 +508,9 @@ pub fn prepare_leaf_tbs(issuer: &IssuerInfo, serial: SerialAlloc, now: u64, key:
     let tbs: Vec<u8> = crate::leaf_tbs(issuer.name(), issuer.key_id(), inb, ina, value, now, key, dns);
     let mut public: Vec<u8> = Vec::new();
     public.extend_from_slice(key);
-    Ok(PreparedCertificate { tbs: tbs, issuer: owner, serial: value, subject_public: public })
+    let mut up: Vec<u8> = Vec::new();
+    up.extend_from_slice(issuer.public());
+    Ok(PreparedCertificate { tbs: tbs, issuer: owner, serial: value, subject_public: public, role: 2u8, issuer_public: up })
 }
 
 /// What `bootstrap_prepare` makes: the three TBSCertificates to sign (root, intermediate,
@@ -456,8 +529,8 @@ pub struct Bootstrap {
 
 impl Model for Bootstrap {
     ghost Value = {
-        (List ℕ × ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ)
-        × (ℕ × List ℕ × List ℕ × ℕ × ℕ) × (ℕ × List ℕ × List ℕ × ℕ × ℕ) × (ℕ × ℕ)
+        (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ)
+        × (ℕ × List ℕ × List ℕ × ℕ × ℕ × List ℕ × ℕ) × (ℕ × List ℕ × List ℕ × ℕ × ℕ × List ℕ × ℕ) × (ℕ × ℕ)
     };
     ghost Bootstrap = { λ root intermediate leaf root_info int_info int_counter. (root, intermediate, leaf, root_info, int_info, int_counter) };
 }
@@ -481,17 +554,17 @@ impl Bootstrap {
 /// cannot give two more issuers; on every refusal `ids` is unchanged.
 pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key: &[u8; 2592], int_key: &[u8; 2592], boot_key: &[u8; 1952]) -> Result<Bootstrap, IssueError>
     ensures ok {
-        (b : (List ℕ × ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ)
-            × (ℕ × List ℕ × List ℕ × ℕ × ℕ) × (ℕ × List ℕ × List ℕ × ℕ × ℕ) × (ℕ × ℕ))
+        (b : (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) × (List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ)
+            × (ℕ × List ℕ × List ℕ × ℕ × ℕ × List ℕ × ℕ) × (ℕ × List ℕ × List ℕ × ℕ × ℕ × List ℕ × ℕ) × (ℕ × ℕ))
         → result ≡ Ok b →
         (ids.new ≡ ids.old + 2)
-        × (b.0 ≡ (x.encode_tbs (x.root_model run.now 1 t0 root_key.now), ids.old, 1, root_key.now))
-        × (b.1 ≡ (x.encode_tbs (x.int_model (x.info (x.root_name run.now) (x.ski root_key.now) (t0 - 60) (t0 + 86400)) run.now 2 t0 int_key.now), ids.old, 2, int_key.now))
+        × (b.0 ≡ (x.encode_tbs (x.root_model run.now 1 t0 root_key.now), ids.old, 1, root_key.now, 0, root_key.now))
+        × (b.1 ≡ (x.encode_tbs (x.int_model (x.info (x.root_name run.now) (x.ski root_key.now) (t0 - 60) (t0 + 86400)) run.now 2 t0 int_key.now), ids.old, 2, int_key.now, 1, root_key.now))
         × (b.2 ≡ (x.encode_tbs (x.leaf_model (x.info (x.int_name run.now) (x.ski int_key.now) (t0 - 60) (t0 + 86400)) 1 (x.leaf_nb t0)
                     (x.leaf_na (x.info (x.int_name run.now) (x.ski int_key.now) (t0 - 60) (t0 + 86400)) t0) boot_key.now [ 99, 97, 116, 46, 116, 101, 115, 116 ]),
-                  ids.old + 1, 1, boot_key.now))
-        × (b.3 ≡ (ids.old, x.root_name run.now, x.ski root_key.now, t0 - 60, t0 + 86400))
-        × (b.4 ≡ (ids.old + 1, x.int_name run.now, x.ski int_key.now, t0 - 60, t0 + 86400))
+                  ids.old + 1, 1, boot_key.now, 2, int_key.now))
+        × (b.3 ≡ (ids.old, x.root_name run.now, x.ski root_key.now, t0 - 60, t0 + 86400, root_key.now, 0))
+        × (b.4 ≡ (ids.old + 1, x.int_name run.now, x.ski int_key.now, t0 - 60, t0 + 86400, int_key.now, 1))
         × (b.5 ≡ (ids.old + 1, 2))
     }
     ensures refused {
@@ -541,7 +614,7 @@ pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key:
         Ok(p) => p,
     };
     let iinfo: IssuerInfo = int_info(iid, run, &rinfo, t0, int_key);
-    prove! { iinfo ≡ (iid, x.int_name run.now, x.ski int_key.now, t0 - 60, t0 + 86400) };
+    prove! { iinfo ≡ (iid, x.int_name run.now, x.ski int_key.now, t0 - 60, t0 + 86400, int_key.now, 1) };
     let l1: SerialAlloc = match ic.take() {
         None => return Err(IssueError::Ids),
         Some(a) => a,
@@ -551,14 +624,14 @@ pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key:
         Err(e) => return Err(e),
         Ok(p) => p,
     };
-    prove! { root ≡ (x.encode_tbs (x.root_model run.now 1 t0 root_key.now), rid, 1, root_key.now) };
-    prove! { intermediate ≡ (x.encode_tbs (x.int_model (x.info (x.root_name run.now) (x.ski root_key.now) (t0 - 60) (t0 + 86400)) run.now 2 t0 int_key.now), rid, 2, int_key.now) };
-    prove! { rinfo ≡ (rid, x.root_name run.now, x.ski root_key.now, t0 - 60, t0 + 86400) };
+    prove! { root ≡ (x.encode_tbs (x.root_model run.now 1 t0 root_key.now), rid, 1, root_key.now, 0, root_key.now) };
+    prove! { intermediate ≡ (x.encode_tbs (x.int_model (x.info (x.root_name run.now) (x.ski root_key.now) (t0 - 60) (t0 + 86400)) run.now 2 t0 int_key.now), rid, 2, int_key.now, 1, root_key.now) };
+    prove! { rinfo ≡ (rid, x.root_name run.now, x.ski root_key.now, t0 - 60, t0 + 86400, root_key.now, 0) };
     prove! { ic ≡ (iid, 2) };
     prove! {
         leaf ≡ (x.encode_tbs (x.leaf_model (x.info (x.int_name run.now) (x.ski int_key.now) (t0 - 60) (t0 + 86400)) 1 (x.leaf_nb t0)
                     (x.leaf_na (x.info (x.int_name run.now) (x.ski int_key.now) (t0 - 60) (t0 + 86400)) t0) boot_key.now [ 99, 97, 116, 46, 116, 101, 115, 116 ]),
-                iid, 1, boot_key.now)
+                iid, 1, boot_key.now, 2, int_key.now)
     };
     Ok(Bootstrap { root: root, intermediate: intermediate, leaf: leaf, root_info: rinfo, int_info: iinfo, int_counter: ic })
 }

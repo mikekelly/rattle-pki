@@ -34,28 +34,28 @@ fn key_array(b: &[u8]) -> [u8; 1952]
 #[total]
 pub fn prepare_leaf(csr: &VerifiedCsr, issuer: &IssuerInfo, serial: SerialAlloc, now: u64, _profile: &ApprovedLeafProfile) -> Result<PreparedCertificate, IssueError>
     ensures ok {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
         p ≡ (x.encode_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now)
                 (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) csr.now.1 csr.now.2),
-             serial.0, serial.1, csr.now.1)
+             serial.0, serial.1, csr.now.1, 2, issuer.now.5)
     }
     ensures ok_when {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
         (serial.0 ≡ issuer.now.0) × (60 ≤ now) × (now < time.T2050) × (now - 60 < min (now + 86400) issuer.now.4)
     }
     ensures wf {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
         dec.wf_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now)
             (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) csr.now.1 csr.now.2) ≡ true
     }
     ensures no_ca {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
         p.0 ≡ x.tbs_of (der.int_pos serial.1) 87 issuer.now.1 (x.leaf_nb now)
                 (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) x.NAME_EMPTY 65 csr.now.1
                 (x.leaf_exts csr.now.2 issuer.now.2)
     }
     ensures cert {
-        (p : List ℕ × ℕ × ℕ × List ℕ) → result ≡ Ok p → (s : List ℕ) → length s ≡ 4627 → length (x.encode_cert p.0 87 s) ≤ 8192
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → (s : List ℕ) → length s ≡ 4627 → length (x.encode_cert p.0 87 s) ≤ 8192
     }
     ensures kinds { (e : xt.issue-IssueError) → result ≡ Err e → (e ≡ xt.issue-IssueError.WrongIssuer) ⊎ (e ≡ xt.issue-IssueError.Validity) }
     ensures wrong { result ≡ Err xt.issue-IssueError.WrongIssuer → serial.0 ≢ issuer.now.0 }
