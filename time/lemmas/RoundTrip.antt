@@ -1,0 +1,63 @@
+-- The round trip: parse_utc reads back every time that utc writes before 2050.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_time.specs.Time use
+    T2050, accept, at, civil, days, digits, fields_ok, month_days, pair, parse_utc, same, seconds, two,
+    utc, year_of
+from Rattle.pki_time.specs.Lemmas.Exact use same-itself
+from Rattle.pki_time.specs.Lemmas.Dates use civil-days
+
+-- parse_utc, once its fields are known and its test passes.
+pub parse-pieces : (b : List ℕ) (y m d h mi s : ℕ)
+    → year_of (pair b 0) ≡ y → pair b 2 ≡ m → pair b 4 ≡ d → pair b 6 ≡ h → pair b 8 ≡ mi
+    → pair b 10 ≡ s
+    → (eqb (length b) 13 && digits b && eqb (at b 12) 90 && fields_ok y m d h mi s) ≡ true
+    → parse_utc b ≡ accept b (seconds y m d h mi s)
+parse-pieces b y m d h mi s ey em ed eh emi es ok = grind
+
+-- The octets of fields in range read back as those fields.
+pub read_back : (y m d h mi s : ℕ) → 1970 ≤ y → y ≤ 2049 → 1 ≤ m → m ≤ 12 → 1 ≤ d
+    → d ≤ month_days y m → h < 24 → mi < 60 → s < 60
+    → parse_utc (two (y % 100) ++ two m ++ two d ++ two h ++ two mi ++ two s ++ [ 90 ])
+      ≡ accept (two (y % 100) ++ two m ++ two d ++ two h ++ two mi ++ two s ++ [ 90 ])
+          (seconds y m d h mi s)
+read_back y m d h mi s y0 y1 m0 m1 d0 d1 hb mib sb =
+    let b : List ℕ = two (y % 100) ++ two m ++ two d ++ two h ++ two mi ++ two s ++ [ 90 ] in
+    let ey : year_of (pair b 0) ≡ y = grind in
+    let em : pair b 2 ≡ m = omega in
+    let ed : pair b 4 ≡ d = omega in
+    let eh : pair b 6 ≡ h = omega in
+    let emi : pair b 8 ≡ mi = omega in
+    let es : pair b 10 ≡ s = omega in
+    let ok : (eqb (length b) 13 && digits b && eqb (at b 12) 90 && fields_ok y m d h mi s) ≡ true =
+        grind in
+    parse-pieces b y m d h mi s ey em ed eh emi es ok
+
+-- A time of day split into hours, minutes and seconds, after its day, is the time again.
+pub split_time : (t dd : ℕ) → dd ≡ t / 86400
+    → dd * 86400 + t % 86400 / 3600 * 3600 + t % 86400 % 3600 / 60 * 60 + t % 86400 % 60 ≡ t
+split_time t dd e = omega
+
+-- accept takes a time before 2050 for what it writes.
+pub accept-same : (f : ℕ → List ℕ) (t : ℕ) → t < T2050
+    → cond (ltb t T2050 && same (f t) (f t)) (Some t) None ≡ Some t
+accept-same f t h = grind (same-itself (f t))
+
+pub accept-self : (t : ℕ) → t < T2050 → accept (utc t) t ≡ Some t
+accept-self t h = accept-same utc t h
+
+pub round_trip : (t : ℕ) → t < T2050 → parse_utc (utc t) ≡ Some t
+round_trip t h =
+    let z : ℕ = t / 86400 in
+    let s : ℕ = t % 86400 in
+    let f = civil-days z (omega) in
+    let read = read_back (civil z).0 (civil z).1 (civil z).2 (s / 3600) (s % 3600 / 60) (s % 60)
+        f.0 f.1 f.2 f.3 f.4 f.5 (omega) (omega) (omega) in
+    let back : seconds (civil z).0 (civil z).1 (civil z).2 (s / 3600) (s % 3600 / 60) (s % 60) ≡ t =
+        split_time t (days (civil z).0 (civil z).1 (civil z).2) f.6 in
+    read ∙ ap (accept (utc t)) back ∙ accept-self t h

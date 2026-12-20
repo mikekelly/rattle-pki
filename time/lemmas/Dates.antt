@@ -1,0 +1,54 @@
+-- The calendar on the profile's days, by computation: every day z < 29,220 (1970-01-01 to
+-- 2049-12-31) has a date from 1970 to 2049 that names a real day, and days_from_civil of that
+-- date is z again.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.pki_time.specs.Time use civil, days, month_days
+
+-- What is checked of each day.
+abbrev pub date_ok : ℕ → Bool
+date_ok z =
+    let c : ℕ × ℕ × ℕ = civil z in
+    leb 1970 c.0 && leb c.0 2049 && leb 1 c.1 && leb c.1 12 && leb 1 c.2 &&
+    leb c.2 (month_days c.0 c.1) && eqb (days c.0 c.1 c.2) z
+
+-- f holds at k, k + 1, …, k + n - 1.
+abbrev pub all_from : ℕ → ℕ → (ℕ → Bool) → Bool
+all_from _ zero _ = true
+all_from k (suc n) f = f k && all_from (suc k) n f
+
+-- Every one of the 29,220 days, by computation.
+pub every_day : all_from 0 29220 date_ok ≡ true
+every_day = refl
+
+pub all_from-at : (f : ℕ → Bool) (n k j : ℕ) → all_from k n f ≡ true → k ≤ j → j < k + n → f j ≡ true
+all_from-at f zero k j h lo hi = absurd (omega)
+all_from-at f (suc n) k j h lo hi =
+    let cases : (j ≡ k) ⊎ (suc k ≤ j) = omega in
+    elim cases [
+      inl e ↦ grind
+    | inr gt ↦ all_from-at f n (suc k) j (grind) gt (omega)
+    ]
+
+pub date-ok : (z : ℕ) → z < 29220 → date_ok z ≡ true
+date-ok z h = all_from-at date_ok 29220 0 z every_day (omega) (omega)
+
+-- What the test says, for any values.
+pub date-facts : (y m d md dd z : ℕ)
+    → (leb 1970 y && leb y 2049 && leb 1 m && leb m 12 && leb 1 d && leb d md && eqb dd z) ≡ true
+    → (1970 ≤ y) × (y ≤ 2049) × (1 ≤ m) × (m ≤ 12) × (1 ≤ d) × (d ≤ md) × (dd ≡ z)
+date-facts y m d md dd z h = grind
+
+-- The calendar on the profile's days.
+pub civil-days : (z : ℕ) → z < 29220
+    → (1970 ≤ (civil z).0) × ((civil z).0 ≤ 2049) × (1 ≤ (civil z).1) × ((civil z).1 ≤ 12)
+      × (1 ≤ (civil z).2) × ((civil z).2 ≤ month_days (civil z).0 (civil z).1)
+      × (days (civil z).0 (civil z).1 (civil z).2 ≡ z)
+civil-days z h =
+    date-facts (civil z).0 (civil z).1 (civil z).2 (month_days (civil z).0 (civil z).1)
+      (days (civil z).0 (civil z).1 (civil z).2) z (date-ok z h)
