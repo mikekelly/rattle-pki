@@ -31,6 +31,7 @@ answer that no longer type-checks because the claim is false). None was caught b
 | **Mandatory (crypto consumer)** an entry for a different message: the CSR signed over a CRI off by one | `pki/src/lib.rt` `build_csr` | proof |
 | the entry after the signing one cited (index + 1) | `pki/src/lib.rt` `issue_by_root` | proof |
 | `check_enrolled` ignores the key | `pki/src/lib.rt` | proof |
+| B-CR9 `IssuedCertificate::signature` returns the DER instead of the signature | `pki/src/lib.rt` | proof (`returns`, `assembled`) |
 
 | **Mandatory (B)** a CSR CA extension accepted (re-encoding compared by length only) | `csr/src/lib.rt` `decode_cri` | proof |
 | name compared as a prefix | `csr/src/lib.rt` `check_csr` | proof |

@@ -59,6 +59,17 @@ impl IssuedCertificate {
         &self.prepared
     }
 
+    /// The issuer's signature: the octets of the certificate's signatureValue (B-CR9). The DER
+    /// is the Certificate of the prepared TBS and exactly these octets. That they are the
+    /// signature of the `ok` Sign entry at `sig_entry` is what `issue_by_root` and
+    /// `issue_by_intermediate` state (their `issued` clause names this third component).
+    pub fn signature(&self) -> &[u8]
+        ensures { result.now ≡ self.now.2 }
+        ensures assembled { (self.now.0 ≡ x.encode_cert self.now.1.0 87 result.now) × (length result.now ≡ 4627) }
+    {
+        self.signature.as_slice()
+    }
+
     /// The index of the issuer's signing entry.
     pub fn sig_entry(&self) -> usize
         ensures { result ≡ self.now.3 }
