@@ -26,8 +26,9 @@ are in [REPRODUCING.md](REPRODUCING.md).
   round: the 253-octet-name chain and its 5,617-octet CSR through the driver (`i1_chain` +4), and
   both SAN directions with canonical names (`validate` +9).
 - **Planted bugs.** `tools/replant.py` re-ran every plant of `docs/PROOFS.md` in a disposable
-  copy at `922d24d` (one added plant at `99e0e84`): 110 plants, 106 caught by proof, 2 by the
-  checker (the linearity rows, as intended), and 2 inconclusive plain removals, each with a name-stable version caught by
+  copy at `922d24d` (three plants re-run or added later, the last at `b802a37`): 111 plants, 106
+  caught by proof, 2 by the checker (the linearity rows, as intended), and 3 inconclusive plain
+  removals, each with a name-stable version caught by
   proof (`docs/PROOFS.md`, "Roadmap round").
 - **Pins.** Below.
 

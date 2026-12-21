@@ -31,8 +31,10 @@ history of how each plant was first measured, and keep their own wording.
 Made on 21 Dec, 12:03–12:11 UTC, by `tools/replant.py` in a disposable clone at `922d24d` (the
 code of the roadmap round's contracts, with `serial8`, `assemble`'s `bound` and the round-trip
 lemmas), which no other build read, with the shared disk cache; the plant on `assemble`'s `bound` was added
-and run the same way at `99e0e84`. **110 plants: 106 caught by proof, 2 caught by the checker (the
-two linearity rows, as recorded in session 1), and 2 inconclusive.** No plant passed its trial.
+and run the same way at `99e0e84`, and the two trailing-octets plants at `b802a37`, after
+`tools/plant.sh` stopped counting a refusal at a removed goal's name as a catch. **111 plants: 106
+caught by proof, 2 caught by the checker (the two linearity rows, as recorded in session 1), and
+3 inconclusive.** No plant passed its trial.
 
 - **The five B-R4 plants that were inconclusive are now conclusive** (`R5 …` rows). Each B-R4
   version removed or rewrote the very step whose fact a hand proof names, so the trial stopped at
@@ -44,11 +46,12 @@ two linearity rows, as recorded in session 1), and 2 inconclusive.** No plant pa
   `e0 a c true` (or `e1 c true`) and meets the shadowed value, or needs the entry in the log and
   meets the unchanged log; `check_enrolled`'s proof needs the peer's key and meets the expected
   one. The B-R4 records are kept as history.
-- **Two plain removals stay inconclusive, each with a conclusive name-stable twin.** Removing the
-  unused-bits test in `sig_at` (session 1) and replacing `root.public()` by `key` in
-  `prepare_intermediate` (B-R3 round) remove the facts that a hand proof cites. Their name-stable
-  versions (the test reads the signature's last octet instead of the unused-bits octet; the
-  root's key is read and then shadowed by the intermediate's own) are caught by proof.
+- **Three plain removals stay inconclusive, each with a conclusive name-stable twin.** Removing
+  the unused-bits test in `sig_at` and the end-of-input test in `split_core` (session 1), and
+  replacing `root.public()` by `key` in `prepare_intermediate` (B-R3 round), remove the facts or
+  return paths that a hand proof names. Their name-stable versions (the test reads the
+  signature's last octet instead of the unused-bits octet; `n` is shadowed by `e`; the root's key
+  is read and then shadowed by the intermediate's own) are caught by proof.
 - **The roadmap round's own theorems.** `round-trip-producers` and `issued-chain` refuse a
   vacuous premise in place of "the root info names the root", the leaf's Verify entry stated
   under the root key, and a leaf time premise one second wider. The preparers' `serial8` refuses
@@ -66,6 +69,7 @@ two linearity rows, as recorded in session 1), and 2 inconclusive.** No plant pa
 | R5 check_enrolled ignores the peer's key (name-stable: the expected key read twice) | `//validate:pki_validate` | caught-by-proof | [R5-check-enrolled-ignores-the-peer-s-key…](plants/R5-check-enrolled-ignores-the-peer-s-key-name-stable-the-expected-key-read-twice.txt) | expected type known.fields_of-p.leaf_public ≡ ?1 this_target known, but this has type known.args.expected_p… |
 | R5 S1 (name-stable): the unused-bits test reads the signature's last octet (span sig_at) | `//span:pki_span` | caught-by-proof | [R5-S1-name-stable-the-unused-bits-test-r…](plants/R5-S1-name-stable-the-unused-bits-test-reads-the-signature-s-last-octet-span-sig-at.txt) | expected type get_elem? known.args.der.now way.in-Some.field-0.1 ≡ Some (?1 this_target known t way) |
 | R5 B-R3 (name-stable): prepare_intermediate records its own key as issuer key | `//x509:pki_x509` | caught-by-proof | [R5-B-R3-name-stable-prepare-intermediate…](plants/R5-B-R3-name-stable-prepare-intermediate-records-its-own-key-as-issuer-key.txt) | list the missing equation with its arguments, or rewrite by rw or simp; list the hypothesis that the call n… |
+| R5 S1 (name-stable): trailing octets after the outer SEQUENCE accepted (n shadowed by e) | `//span:pki_span` | caught-by-proof | [R5-S1-name-stable-trailing-octets-after-…](plants/R5-S1-name-stable-trailing-octets-after-the-outer-SEQUENCE-accepted-n-shadowed-by-e.txt) | computed as far as they go, the two types are way.in-Some.field-0.2 ≡ ?1 this_target known way (expected) a… |
 | R5 round trip: issued-chain without the premise that the root info names the root | `//validate:pki_validate` | caught-by-proof | [R5-round-trip-issued-chain-without-the-p…](plants/R5-round-trip-issued-chain-without-the-premise-that-the-root-info-names-the-root.txt) | as printed, the two types first differ where one has root_name run (expected), at the start, and the other … |
 | R5 round trip: issued-chain claims e1 under the root key | `//validate:pki_validate` | caught-by-proof | [R5-round-trip-issued-chain-claims-e1-und…](plants/R5-round-trip-issued-chain-claims-e1-under-the-root-key.txt) | expected type record {op = Verify; purpose = CertIssue; public = (int_of ri runi si ni ik).key; message = e… |
 | R5 round trip: round-trip-producers admits the leaf's notAfter + 1 | `//validate:pki_validate` | caught-by-proof | [R5-round-trip-round-trip-producers-admit…](plants/R5-round-trip-round-trip-producers-admits-the-leaf-s-notAfter-1.txt) | expected type t ≤ min (nl + 86400) ii.4, but this has type t ≤ min (nl + 86400) ii.4 + 1 — omega may prove … |
@@ -73,7 +77,7 @@ two linearity rows, as recorded in session 1), and 2 inconclusive.** No plant pa
 | R5 serial8: SerialAlloc's range widened to 2^64 | `//x509:pki_x509` | caught-by-proof | [R5-serial8-SerialAlloc-s-range-widened-t…](plants/R5-serial8-SerialAlloc-s-range-widened-to-2-64.txt) | prove a part of the goal as a lemma of its own, with fewer hypotheses in reach; name the hypotheses that th… |
 | R5 serial8: prepare_intermediate claims 7 octets | `//x509:pki_x509` | caught-by-proof | [R5-serial8-prepare-intermediate-claims-7…](plants/R5-serial8-prepare-intermediate-claims-7-octets.txt) | issue-prepare_intermediate has goals that its tactic doesn't prove |
 | S1: signature accepted with a non-zero unused-bits octet (span sig_at) | `//span:pki_span` | INCONCLUSIVE (exit 1) | [S1-signature-accepted-with-a-non-zero-un…](plants/S1-signature-accepted-with-a-non-zero-unused-bits-octet-span-sig-at.txt) | record {in-Some : record {field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0})))); is : Equal {𝓁} (… |
-| S1: trailing octets after the outer SEQUENCE accepted (span split_core) | `//span:pki_span` | caught-by-proof | [S1-trailing-octets-after-the-outer-SEQUE…](plants/S1-trailing-octets-after-the-outer-SEQUENCE-accepted-span-split-core.txt) | module Rattle.pki_span.crate.needs has no split_core-returns-then-e-n-goal that can be named from here (nam… |
+| S1: trailing octets after the outer SEQUENCE accepted (span split_core) | `//span:pki_span` | INCONCLUSIVE (exit 1) | [S1-trailing-octets-after-the-outer-SEQUE…](plants/S1-trailing-octets-after-the-outer-SEQUENCE-accepted-span-split-core.txt) | module Rattle.pki_span.crate.needs has no split_core-returns-then-e-n-goal that can be named from here (nam… |
 | S1: wrong high-tag test, 30 for 31 (der tlv_span) | `//der:pki_der` | caught-by-proof | [S1-wrong-high-tag-test-30-for-31-der-tlv…](plants/S1-wrong-high-tag-test-30-for-31-der-tlv-span.txt) | tlv_span has goals that its tactic doesn't prove |
 | S1: 0x83 length read as 0x82 (der read_len_at) | `//der:pki_der` | caught-by-proof | [S1-0x83-length-read-as-0x82-der-read-len…](plants/S1-0x83-length-read-as-0x82-der-read-len-at.txt) | read_len_at has goals that its tactic doesn't prove |
 | S1: x == 1 for x == 0 on a 0x82 length (der read_len_at) | `//der:pki_der` | caught-by-proof | [S1-x-1-for-x-0-on-a-0x82-length-der-read…](plants/S1-x-1-for-x-0-on-a-0x82-length-der-read-len-at.txt) | read_len_at has goals that its tactic doesn't prove |

@@ -1,7 +1,7 @@
 plant: S1: trailing octets after the outer SEQUENCE accepted (span split_core)
 target: //span:pki_span.dev (tools/b run), exit 1
-verdict: caught-by-proof
-commit: 922d24d
+verdict: INCONCLUSIVE (exit 1)
+commit: b802a37
 
 ## Exact diff (reverted after the run)
 diff --git i/span/src/lib.rt w/span/src/lib.rt

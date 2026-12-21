@@ -1,0 +1,50 @@
+plant: R5 S1 (name-stable): trailing octets after the outer SEQUENCE accepted (n shadowed by e)
+target: //span:pki_span.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: b802a37
+
+## Exact diff (reverted after the run)
+diff --git i/span/src/lib.rt w/span/src/lib.rt
+index 6f00606..c28b8d4 100644
+--- i/span/src/lib.rt
++++ w/span/src/lib.rt
+@@ -156,6 +156,7 @@ fn split_core(der: &[u8]) -> Option<(usize, usize, u8, usize)>
+             if t != 48u8 {
+                 return None;
+             }
++            let n: usize = e;
+             if e != n {
+                 return None;
+             }
+
+## Refusal diagnostic
+Starting local Bazel server (9.3.1) and connecting to it...
+    currently loading: span
+
+
+
+
+
+
+
+
+
+error: computed as far as they go, the two types are `way.in-Some.field-0.2 ≡ ?1 this_target known way` (expected) and `Path ℕ known.len-n.result (length known.args.der.now)` (found)
+   --> span/proofs/Steps.antt:101:95
+    |
+101 |         let E = envelope-at d f.1 f.2 (omega only (known.if-n-gt8192.is, n)) (way.if-e-n.is ∙ n) F.2 r in
+    |                                                                                               ^
+      expected type `way.in-Some.field-0.2 ≡ ?1 this_target known way`, but this has type `slice-impl-RefSlice-a-T-3-len-ensures-as-written {𝓁} ℕ record {} known.this-call known.args.der known.len-n.result`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 101:79)
+      (to paste this, add: from Rattle.core.contracts use slice-impl-RefSlice-a-T-3-len-ensures-as-written)
+
+error: computed as far as they go, the two types are `way.in-Some.field-0.2 ≡ ?1 this_target known p hp way` (expected) and `Path ℕ known.len-n.result (length known.args.der.now)` (found)
+   --> span/proofs/Steps.antt:122:95
+    |
+122 |         let E = envelope-at d f.1 f.2 (omega only (known.if-n-gt8192.is, n)) (way.if-e-n.is ∙ n) F.2 r in
+    |                                                                                               ^
+      expected type `way.in-Some.field-0.2 ≡ ?1 this_target known p hp way`, but this has type `slice-impl-RefSlice-a-T-3-len-ensures-as-written {𝓁} ℕ record {} known.this-call known.args.der known.len-n.result`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 122:79)
+      (to paste this, add: from Rattle.core.contracts use slice-impl-RefSlice-a-T-3-len-ensures-as-written)
+
+found 2 errors
