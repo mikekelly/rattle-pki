@@ -1,5 +1,9 @@
 # Reviews and acknowledgements
 
+Dispositions below that cite "README" for a claims row, the "Open" table, "Preparation and
+assembly as built" or "What is not claimed" refer to what is now [CLAIMS.md](CLAIMS.md): those
+sections moved there unchanged when the README became a landing page.
+
 ## W0-D2-1 acknowledgement (20 Dec 2026)
 
 **Change.** rattle-http `bf56157`, WORKSTREAMS.md "W0-D2-1" and the I2 addition before
@@ -41,15 +45,14 @@ TLS alert mapping is agreed between B and D2 in rattle-tls `docs/PLAN-D2.md` §4
 ## B-R1: Astra 6.3 (high), plan review of revision 1
 
 **Reviewed:** `rattle-pki@d97e058` (`docs/PLAN.md` revision 1) against rattle-http `8c65fc0`.
-**Run:** `/home/ubuntu/code/rattle/logs/astra-pki-plan/` (`question.md`, `events.jsonl`,
-`verdict.md`), the read-only `codex exec` command of CONVENTIONS.md. Astra changed nothing and
+**Run:** the read-only `codex exec` command of CONVENTIONS.md. Astra changed nothing and
 ran nothing. **Verdict:** "Revise before code": the encoder design is substantially correct and
 decode-by-re-encoding is sound for this subset; findings 1–7 to be addressed in a revision 2.
 **Disposition:** revision 2 of `docs/PLAN.md` (this commit).
 
 | # | Kind | Finding | Disposition |
 |---|---|---|---|
-| 1 | blocking | Building exceeds B's Wave 1 authorization; writing `pki_api` before the gate is implementing against I1 | **Resolved by citation and fixed.** DECISIONS.md item 7 (`8c65fc0`, which the review did not cite) authorizes B to build from Wave 1 on 24-31. `pki_api` is not started, even uncompiled, before the gate (§1). |
+| 1 | blocking | Building exceeds B's Wave 1 authorization; writing `pki_api` before the gate is implementing against I1 | **Resolved by citation and fixed.** DECISIONS.md item 7 (`8c65fc0`, which the review did not cite) authorizes B to build from Wave 1. `pki_api` is not started, even uncompiled, before the gate (§1). |
 | 2 | blocking | Re-encoding does not establish canonicality of opaque fields | **Fixed.** §4.3: re-encoding gives framing; explicit `WfTbs`/`WfCert` predicates per field (serial minimal positive, algorithm and key and signature sizes, ASCII CN names, parsed times, known OIDs only, distinct, an exact grammar per extension value incl. named-bit KU and base-128 EKU OIDs, BIT STRING unused bits). |
 | 3 | blocking | Span and round-trip theorems too weak (offsets; envelope vs model theorem; size premises) | **Fixed.** §6.4 freezes offsets, tag-and-length inclusion, signature range, whole-input consumption, one projection, size premise; §4.3 separates envelope and model theorems with `WfTbs` covering every role model. |
 | 4 | blocking | Returned PKI values underspecified | **Fixed.** §5.2–5.4 restate I2's result fields and equations verbatim, with additions. |
@@ -69,8 +72,7 @@ decode-by-re-encoding is sound for this subset; findings 1–7 to be addressed i
 
 ## B-R2: Astra 6.3 (high), conformance review of `c518bec`
 
-**Run:** `/home/ubuntu/code/rattle/logs/astra-pki-conformance/` (`question.md`, `events.jsonl`,
-`verdict.md`), read-only. Astra changed nothing and ran nothing; it confirmed the driver hash.
+**Run:** read-only. Astra changed nothing and ran nothing; it confirmed the driver hash.
 **Verdict:** "Revise before handoff": DER framing, signed spans, the encoder, structural CSR
 verification and `validate_server`'s log framing are strong; 12 blocking and 7 should-fix
 findings on missing semantic obligations, overstated claims and evidence gaps.
@@ -100,7 +102,7 @@ findings on missing semantic obligations, overstated claims and evidence gaps.
 
 ## B-R3: Astra 6.3 (high), conformance re-review of `e322acb`
 
-**Run:** `/home/ubuntu/code/rattle/logs/astra-pki-conformance-r2/`, read-only; driver hash
+**Run:** read-only; driver hash
 confirmed. **Verdict:** "Revise before phase-1 exit"; the offline mixed-chain milestone stands; no
 new acceptance bypass through the core decoder. Its audit of B-R2: 1, 4, 6, 8, 11, 13 resolved;
 2, 3, 7, 9, 10, 12, 16–20 partly; 5, 14, 15 not resolved (pending decisions).
@@ -120,10 +122,9 @@ new acceptance bypass through the core decoder. Its audit of B-R2: 1, 4, 6, 8, 1
 
 ## B-R4: Astra 6.3 (high), final-library review (rattle-pki at `d582498`/`ef67e27`)
 
-**The run:** `/home/ubuntu/code/rattle/logs/astra-final-libraries/` (all programme libraries,
-read-only). **Verdict:** "Does not conform". Findings 1, 7, 8, 9, 12, 13 and 14 concern
+**The run:** all programme libraries, read-only. **Verdict:** "Does not conform". Findings 1, 7, 8, 9, 12, 13 and 14 concern
 rattle-pki. The orchestrator reopened B for a fix round with rulings (CR-9 brief, 20 Dec,
-about 22:20 UTC). Work was done in the disposable worktree `../rattle-pki-fix` (branch `fix9`)
+about 22:20 UTC). Work was done in a disposable worktree (branch `fix9`)
 and fast-forwarded to `main`.
 
 | # | Finding | Disposition |
@@ -134,4 +135,4 @@ and fast-forwarded to `main`.
 | 9 | Bridge status inconsistent; conditional rows omit H-WRAP-* | **Fixed** (docs). README separates proved log equations, the reviewed bridges H-WRAP-* (F-R1 on `406fc52` code; the later KeyGen refactor rebuilt and retested, not re-reviewed) and the H-MLDSA-* hypotheses; every conditional row names H-WRAP-SIGN or H-WRAP-VERIFY; H-TAKEONCE named for issuer ids. (THEOREM.md:192 and the shared README are rattle-http's.) |
 | 12 | Driver does not call `signature()`, `spki()`, `leaf_der()`, `intermediate_der()`, `leaf_public()`, `sig_alg()`; last result predates B-CR9 | **Fixed.** `issue` prints the leaf's `signature()`; `peer` prints `spki()`, `leaf_der()`, `intermediate_der()`, `leaf_public()`; `decode` prints `TbsOut::sig_alg()`. Tests check each against independent values. Verdict and every suite rerun at the final pins (HANDOFF) |
 | 13 | Mutation evidence not reproducible; `check_enrolled` location | **Fixed for this round and the mandatory set; earlier prose rows kept as history.** `tools/plant.sh` now writes `docs/plants/*.txt` with the exact diff and the refusal diagnostic; the binding plants (plus a control against the old contracts, NOT-CAUGHT as intended) and the mandatory plants were re-run that way in the disposable worktree: 27 records, 21 caught by proof, 5 inconclusive. In the inconclusive runs the patch breaks a hand proof's named fact, so the code-side "anchor signature skipped" and "leaf ok ignored" are shown only in the twin. The `check_enrolled` row is corrected to `validate/src/lib.rt` |
-| 14 | `tools/b` hard-codes `/home/ubuntu`; stale status; historical vs final hashes | **Fixed.** `tools/b` uses `../rattle-http/tools/slice-lock` (sibling); README status and Open table updated (CR-1 dispositions, deviations D-X3–D-X5, milestones as history); HANDOFF separates historical hashes from the final-pin result |
+| 14 | `tools/b` hard-codes an absolute path of the build host; stale status; historical vs final hashes | **Fixed.** `tools/b` uses `../rattle-http/tools/slice-lock` (sibling); README status and Open table updated (CR-1 dispositions, deviations D-X3–D-X5, milestones as history); HANDOFF separates historical hashes from the final-pin result |

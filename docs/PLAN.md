@@ -1,13 +1,13 @@
 # rattle-pki plan (workstream B: PKI and issuance)
 
 **Revision 2**, 20 December 2026. Revision 1 (`d97e058`) was reviewed by Astra 6.3 high
-(`/home/ubuntu/code/rattle/logs/astra-pki-plan/`, verdict "revise before code"); revision 2 acts
+(verdict "revise before code"); revision 2 acts
 on every finding (dispositions in `docs/REVIEWS.md`, "B-R1") and folds in W0-D2-1
 (rattle-http `bf56157`).
 
 The frozen inputs are rattle-http `docs/` at `bf56157`: PROFILE.md "PKI profile", INTERFACES.md
 I0, I1 and I2 (with the W0-D2-1 addition), THEOREM.md (I-3, I-6, I-R, the ledger),
-CONVENTIONS.md, MANIFEST.md, and DECISIONS.md item 7 (B builds from Wave 1 on slice 24-31).
+CONVENTIONS.md, MANIFEST.md, and DECISIONS.md item 7 (B builds from Wave 1).
 Nothing here changes them. Where B needs a change, it is listed in §13 and proposed through
 WORKSTREAMS.md.
 
@@ -20,8 +20,8 @@ log entries that decided it.
 
 ## 1. Authorization, the I1 gate, and what is built before it
 
-- **Building is authorized now.** DECISIONS.md item 7 (orchestrator, `8c65fc0`): "B (PKI) starts
-  building in Wave 1 on slice 24-31". This supersedes WORKSTREAMS.md's "read-only design" line for
+- **Building is authorized now.** DECISIONS.md item 7 (orchestrator, `8c65fc0`): B (PKI) starts
+  building in Wave 1. This supersedes WORKSTREAMS.md's "read-only design" line for
   B (Astra B-R1 finding 1).
 - **The I1 gate.** `rattle-http/shared` does not exist yet. Until WORKSTREAMS.md records that the
   I1 demonstrator passed, **no B code is written against I1**: nothing calls or names a signing or
@@ -52,7 +52,7 @@ log entries that decided it.
 equal to the shared crate's twin), `//span` (`pki_span`, `split`), `//decode` (`pki_decode`, the
 decoder and `check_path`), `//csr` (`pki_csr`, `check_csr`, `verify_csr`). The per-issuer
 counters are made by `IssuerIds::issuer` (take-once ids, one counter per id) rather than only by
-`bootstrap_prepare`. The README's claims table is the current state.
+`bootstrap_prepare`. The claims table (now `docs/CLAIMS.md`) is the current state.
 
 Crate names carry the `pki_` prefix. Each twin lives with the crate that implements it, so that
 the delegated crates (`//der`, `//time`) depend on nothing but `std` and can be built in parallel.
@@ -444,8 +444,7 @@ committed when proved.
 
 ## 8. Fixtures and differential plan
 
-OpenSSL 3.5.5 (each test checks `openssl version`) and Python's standard library, under nice and
-the B slice. Every OpenSSL invocation uses `-CAfile` with the run's root only, `-no-CApath
+OpenSSL 3.5.5 (each test checks `openssl version`) and Python's standard library. Every OpenSSL invocation uses `-CAfile` with the run's root only, `-no-CApath
 -no-CAstore`, and a private directory (finding 14).
 
 1. **Keys.** `openssl genpkey -algorithm ML-DSA-{87,65} -pkeyopt hexseed:<64 hex>` where the seed is
@@ -508,7 +507,7 @@ Each in a disposable worktree, in the implementation and in the twin separately,
 | the 2050 admission guard off by one second (accepts `T2050`) | `prepare_*` admission and `parse_utc` range | proof (`Ok ↔` condition); KATs at 2049-12-31T23:59:59Z and 2050-01-01T00:00:00Z |
 | UTCTime year pivot read as 19YY for YY < 50 | `parse_utc` | proof; KAT |
 
-## 10. Claims table (initial; maintained in README.md)
+## 10. Claims table (initial; maintained in docs/CLAIMS.md)
 
 | Claim | Status | Where |
 |---|---|---|
@@ -537,13 +536,13 @@ Each in a disposable worktree, in the implementation and in the twin separately,
 | The time round trip | Separate crate and worker; soundness never needs it |
 | The I1 gate slips | M0–M2 are independent of it |
 | OpenSSL differs from the twin | The differential finds it; recorded as a measured peer limitation, never a silent profile change |
-| One slice | Every build through `slice-lock 24-31`; this checkout and one worker worktree (two output bases) |
+| One build at a time | Every build through the programme's build lock; this checkout and one worker worktree (two output bases) |
 
 ## 12. Delegation
 
 Workers are Senior (Opus 5.5, high), hold the **Implementing** role, report to the B lead, and
-work in the worker worktree `~/code/rattle-pki-workers` (branch `workers`, one output base), each
-owning one crate directory, building through `slice-lock 24-31`, and never committing on `main`.
+work in a separate worker worktree (branch `workers`, one output base), each owning one crate
+directory, building through the programme's build lock, and never committing on `main`.
 
 | Worker | Piece | Stop line |
 |---|---|---|

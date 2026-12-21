@@ -9,7 +9,7 @@ surrogate executable experiment is counted here (the executable is checked by th
 **Two kinds of record (B-R4 finding 13).**
 
 - **Reproducible records** (the section "B-R4: reproducible records" at the end): made by
-  `tools/plant.sh` in the disposable worktree `../rattle-pki-fix`, which no other build read.
+  `tools/plant.sh` in a disposable worktree, which no other build read.
   Each has a file in `docs/plants/` with the plant's exact diff against the committed source and
   the trial's refusal diagnostic. The mandatory plants of every earlier round were re-run this
   way at the B-R4 revision, so each has a record. Five of those runs are inconclusive, and their
@@ -149,8 +149,8 @@ fails (the code no longer equals the twin) or a twin lemma or KAT fails.
 
 ## B-R4: reproducible records
 
-Made on 20 Dec, 22:56–23:22 UTC, by `tools/plant.sh` in the disposable worktree
-`../rattle-pki-fix` at `1b15d58`, which no other build read. Each row's file holds the exact
+Made on 20 Dec, 22:56–23:22 UTC, by `tools/plant.sh` in a disposable worktree
+at `1b15d58`, which no other build read. Each row's file holds the exact
 diff and the trial's diagnostic. **Counts: 27 records. 21 were caught by proof, and 5 were
 inconclusive (never counted as caught). One control was NOT-CAUGHT, as intended.**
 

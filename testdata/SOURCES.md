@@ -3,7 +3,7 @@
 ## `chain1/` (generated here, 20 Dec 2026, by `tests/offline_chain.py --keep`)
 
 Written by rattle-pki's proved driver (`bazel-bin/cli/pkicli` at rattle-pki `404648c`, regenerated identically since)
-and OpenSSL 3.5.5 (`OpenSSL 3.5.5 27 Jan 2026`) on this host. Keys are ML-DSA key pairs from
+and OpenSSL 3.5.5 (`OpenSSL 3.5.5 27 Jan 2026`). Keys are ML-DSA key pairs from
 the **public** fixture seeds `SHAKE-256("rattle-pki fixture " ‖ role)[0:32]` for the roles
 `root`, `int` (ML-DSA-87), `leaf`, `boot` (ML-DSA-65); signatures are OpenSSL's deterministic
 ML-DSA (`-pkeyopt deterministic:1`, empty context) over the exact TBS/CRI octets the driver
