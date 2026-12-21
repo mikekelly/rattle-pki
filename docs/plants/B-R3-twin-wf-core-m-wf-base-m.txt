@@ -1,0 +1,57 @@
+plant: B-R3 twin: wf_core m = wf_base m
+target: //spec:pki_spec.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/spec/specs/Decode.antt w/spec/specs/Decode.antt
+index be8dc4c..06e3637 100644
+--- i/spec/specs/Decode.antt
++++ w/spec/specs/Decode.antt
+@@ -260,7 +260,7 @@ ext_oids_ok [] = true
+ ext_oids_ok (e ∷ es) = oid_ok e.oid && ext_oids_ok es
+ 
+ abbrev pub wf_core : Tbs → Bool
+-wf_core m = wf_base m && ext_oids_ok m.exts
++wf_core m = wf_base m
+ 
+ abbrev pub accept_core : List ℕ → Tbs → Option Tbs
+ accept_core b m = cond (wf_core m && same (encode_tbs m) b) (Some m) None
+
+## Refusal diagnostic
+
+error: expected type `wf_core m ≡ true`, but this has type `wf_base m && ext_oids_ok m.exts ≡ true`
+  --> spec/lemmas/DecodeCore.antt:67:8
+   |
+67 |       (and-build (wf_base m) (ext_oids_ok m.exts) W.0 (exts-oids m.exts W.1)) P.1 P.2
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      what the two types compute to is not shown, because neither could be computed (expected: computing it took more than 200000 steps; found: computing it took more than 200000 steps)
+
+error: expected type `wf_base m && ext_oids_ok m.exts ≡ true`, but this has type `wf_core m ≡ true`
+  --> spec/lemmas/DecodeCore.antt:73:56
+   |
+73 |     let W = and-parts (wf_base m) (ext_oids_ok m.exts) P.0 in
+   |                                                        ^^^
+      what the two types compute to is not shown, because neither could be computed (expected: computing it took more than 200000 steps; found: computing it took more than 200000 steps)
+
+error: as printed, the two types differ only where one has `None` (expected), right after `… (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) ≡`
+   --> spec/lemmas/DecodeKats.antt:277:26
+    |
+277 | core-refuses-empty-oid = refl
+    |                          ^^^^
+      and the other has `decode_cert_core (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5))` (found)
+      computed as far as they go, the first 4096 bytes of the two types are identical
+      expected type `decode_cert_core (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) ≡ None`
+      but this has type `decode_cert_core (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) ≡ decode_cert_core (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5))`
+
+error: as printed, the two types differ only where one has `Some 1` (expected), right after `… ) ALG44) (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) CAT NB ≡`
+   --> spec/lemmas/DecodeKats.antt:301:24
+    |
+301 | path-malformed-first = refl
+    |                        ^^^^
+      and the other has `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) CAT NB` (found)
+      computed as far as they go, the two types are `Path (Option ℕ) (Some 2) (Some 1)` (expected) and `Path (Option ℕ) (Some 2) (Some 2)` (found)
+      expected type `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) CAT NB ≡ Some 1`
+      but this has type `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) CAT NB ≡ path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) CAT NB`
+
+found 4 errors

@@ -1,0 +1,29 @@
+plant: R5 round trip: round-trip-producers admits the leaf's notAfter + 1
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/lemmas/RoundTrip.antt w/validate/lemmas/RoundTrip.antt
+index ec54035..189f237 100644
+--- i/validate/lemmas/RoundTrip.antt
++++ w/validate/lemmas/RoundTrip.antt
+@@ -222,7 +222,7 @@ pub round-trip-producers : (run rk tr : List ℕ) (sr t0 : ℕ) (ri : Info) (run
+     → ii.1 ≡ int_name runi → ii.2 ≡ ski ik → length ii.2 ≡ 20
+     → wf_tbs (leaf_of ii sl nl lk dns) ≡ true → length (encode_tbs (leaf_of ii sl nl lk dns)) ≤ 3543
+     → length tl ≡ 4627 → canonical dns ≡ true
+-    → max (ni - 60) ri.3 ≤ t → t ≤ min (ni + 86400) ri.4 → nl - 60 ≤ t → t ≤ min (nl + 86400) ii.4
++    → max (ni - 60) ri.3 ≤ t → t ≤ min (ni + 86400) ri.4 → nl - 60 ≤ t → t ≤ min (nl + 86400) ii.4 + 1
+     → (length [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] ≡ 2
+        → check a [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] dns t ≡ None
+        → Framed a [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] dns old new r limit)
+
+## Refusal diagnostic
+
+error: expected type `t ≤ min (nl + 86400) ii.4`, but this has type `t ≤ min (nl + 86400) ii.4 + 1` — `omega` may prove what is wanted; `omega h` also reads a term `h`
+   --> validate/lemmas/RoundTrip.antt:240:73
+    |
+240 |         wr lr ltr ha hr wi li lti lrun hn hk lk20 wl ll ltl hc ta tb tc td in
+    |                                                                         ^^
+
+found 1 error

@@ -1,0 +1,50 @@
+plant: S1: trailing octets after the outer SEQUENCE accepted (span split_core)
+target: //span:pki_span.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/span/src/lib.rt w/span/src/lib.rt
+index 6f00606..ce70402 100644
+--- i/span/src/lib.rt
++++ w/span/src/lib.rt
+@@ -156,9 +156,6 @@ fn split_core(der: &[u8]) -> Option<(usize, usize, u8, usize)>
+             if t != 48u8 {
+                 return None;
+             }
+-            if e != n {
+-                return None;
+-            }
+             match first_at(der, s) {
+                 None => None,
+                 Some((b, a, c)) => Some((s, b, a, c)),
+
+## Refusal diagnostic
+
+error: module `Rattle.pki_span.crate.needs` has no `split_core-returns-then-e-n-goal` that can be named from here (names in it that begin alike: `split_core-returns-then-n-gt8192-clause-place-goal`, `split_core-returns-then-n-gt8192-goal`, `split_core-returns-then-t-ne48-clause-place-goal`, `split_core-returns-then-t-ne48-goal`, `split_core-returns-clause-place-goal`, `split_core-returns-goal`, `split_core-read_tlv-requires-goal`, `split_core-at-first_at-requires`)
+ --> span/proofs/Steps.antt:8:5
+  |
+8 |     split_core-returns-then-e-n-goal, split-returns-clause-read-goal, split-returns-clause-refused-goal
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `record {in-Some : record {field-0 : ℕ × ℕ × ℕ; is : Equal {𝓁} (option-Option-Value (ℕ × ℕ × ℕ)) known.read_tlv.result (Some field-0)}; ranges-t : record {t : in-Some.field-0.0 < 256}; ranges-s : record {s : in-Some.field-0.1 < address_space known.target}; ranges-e : record {e : in-Some.field-0.2 < address_space known.target}; if-t-ne48 : record {is : Equal {𝓁} (Natural {𝓁}) in-Some.field-0.0 48}; first_at : record {result : option-Option-Value (ℕ × ℕ × ℕ); ensures : record {value : lift_first in-Some.field-0.1 known.args.der.now result ≡ env_first (read_tlv (drop in-Some.field-0.1 known.args.der.now)); place : (p : ℕ × ℕ × ℕ) → result ≡ Some p → in-Some.field-0.1 < p.0 × p.0 < p.2 × p.2 ≤ length known.args.der.now}; range-variants : record {Some : (this-field-0 : ℕ × ℕ × ℕ) → result ≡ Some this-field-0 → this-field-0.0 < …[911 bytes]…eld-0 → this-field-0.0 < address_space known.target × (this-field-0.1 < address_space known.target × (this-field-0.2 < 256 × this-field-0.3 < address_space known.target))}}; value-is : Equal {𝓁} (option-Option-Value (ℕ × ℕ × ℕ × ℕ)) known.match-read_tlv.value match-first_at.value}`
+   --> span/proofs/Steps.antt:101:82
+    |
+101 |         let E = envelope-at d f.1 f.2 (omega only (known.if-n-gt8192.is, n)) (way.if-e-n.is ∙ n) F.2 r in
+    |                                                                                  ^^^^^^^
+      has no field `if-e-n`
+      its fields are `in-Some`, `ranges-t`, `ranges-s`, `ranges-e`, `if-t-ne48`, `first_at`, `match-first_at`, `ranges-match-first_at`, `value-is`
+      long terms are shown computed here, as a hole's goal is
+      (to paste this, add: from Rattle.core.crate.declarations use option-Option-Value; from RattleLanguage.Target use address_space; from RattleTyping.Proofs.Citations use Equal, Natural)
+
+error: `record {in-Some : record {field-0 : ℕ × ℕ × ℕ; is : Equal {𝓁} (option-Option-Value (ℕ × ℕ × ℕ)) known.read_tlv.result (Some field-0)}; ranges-t : record {t : in-Some.field-0.0 < 256}; ranges-s : record {s : in-Some.field-0.1 < address_space known.target}; ranges-e : record {e : in-Some.field-0.2 < address_space known.target}; if-t-ne48 : record {is : Equal {𝓁} (Natural {𝓁}) in-Some.field-0.0 48}; first_at : record {result : option-Option-Value (ℕ × ℕ × ℕ); ensures : record {value : lift_first in-Some.field-0.1 known.args.der.now result ≡ env_first (read_tlv (drop in-Some.field-0.1 known.args.der.now)); place : (p' : ℕ × ℕ × ℕ) → result ≡ Some p' → in-Some.field-0.1 < p'.0 × p'.0 < p'.2 × p'.2 ≤ length known.args.der.now}; range-variants : record {Some : (this-field-0 : ℕ × ℕ × ℕ) → result ≡ Some this-field-0 → this-field-…[917 bytes]…eld-0 → this-field-0.0 < address_space known.target × (this-field-0.1 < address_space known.target × (this-field-0.2 < 256 × this-field-0.3 < address_space known.target))}}; value-is : Equal {𝓁} (option-Option-Value (ℕ × ℕ × ℕ × ℕ)) known.match-read_tlv.value match-first_at.value}`
+   --> span/proofs/Steps.antt:122:82
+    |
+122 |         let E = envelope-at d f.1 f.2 (omega only (known.if-n-gt8192.is, n)) (way.if-e-n.is ∙ n) F.2 r in
+    |                                                                                  ^^^^^^^
+      has no field `if-e-n`
+      its fields are `in-Some`, `ranges-t`, `ranges-s`, `ranges-e`, `if-t-ne48`, `first_at`, `match-first_at`, `ranges-match-first_at`, `value-is`
+      long terms are shown computed here, as a hole's goal is
+      (to paste this, add: from Rattle.core.crate.declarations use option-Option-Value; from RattleLanguage.Target use address_space; from RattleTyping.Proofs.Citations use Equal, Natural)
+
+found 3 errors

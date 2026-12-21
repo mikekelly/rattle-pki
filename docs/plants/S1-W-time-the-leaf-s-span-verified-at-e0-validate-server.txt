@@ -1,0 +1,83 @@
+plant: S1 (W-time): the leaf's span verified at e0 (validate_server)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..b262603 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -164,7 +164,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+         return Err(ValidationError::LogFull);
+     }
+     let s0 = sig87(&int_der[facts.int_sig_start..]);
+-    let ok0 = sig::verify_tbs(log, &anchor.key, &int_der[facts.int_tbs_start..facts.int_tbs_end], &s0);
++    let ok0 = sig::verify_tbs(log, &anchor.key, &leaf_der[facts.leaf_tbs_start..facts.leaf_tbs_end], &s0);
+     if !ok0 {
+         return Err(ValidationError::BadSignature);
+     }
+
+## Refusal diagnostic
+
+error: as printed, the two types first differ where one has `between known.deref-leaf_der.result.now known.fields_of-facts.leaf_tbs_start known.fields_of-facts.leaf_tbs_end`
+   --> validate/proofs/Lib.antt:111:13
+    |
+111 |           ∙ drop-take known.fields_of-facts.int_tbs_start known.fields_of-facts.int_tbs_end known.deref-int_der.result.now
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (expected), at the start, and the other has `drop known.fields_of-facts.int_tbs_start (take known.fields_of-facts.int_tbs_end known.deref-int_der.result.now)` (found)
+      the slip may lie here, or in `known.index-2.ensures.value`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      expected type `between known.deref-leaf_der.result.now known.fields_of-facts.leaf_tbs_start known.fields_of-facts.leaf_tbs_end ≡ take (known.in-Ok.field-0.int_tbs_end - known.in-Ok.field-0.int_tbs_start) (drop known.in-Ok.field-0.int_tbs_start (nth known.args.chain.now 1))`
+      but this has type `drop known.fields_of-facts.int_tbs_start (take known.fields_of-facts.int_tbs_end known.deref-int_der.result.now) ≡ ?1 this_target known two sn`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 111:13); the `_` at 96:33 was given its value when the text at 96:18–96:109 was checked
+      (to paste this, add: from Rattle.core.specs.Sequences.Slice use between)
+
+error: as printed, the two types first differ where one has `between known.deref-leaf_der.result.now known.fields_of-facts.leaf_tbs_start known.fields_of-facts.leaf_tbs_end`
+   --> validate/proofs/Lib.antt:146:13
+    |
+146 |           ∙ drop-take known.fields_of-facts.int_tbs_start known.fields_of-facts.int_tbs_end known.deref-int_der.result.now
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (expected), at the start, and the other has `drop known.fields_of-facts.int_tbs_start (take known.fields_of-facts.int_tbs_end known.deref-int_der.result.now)` (found)
+      the slip may lie here, or in `known.index-2.ensures.value`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      expected type `between known.deref-leaf_der.result.now known.fields_of-facts.leaf_tbs_start known.fields_of-facts.leaf_tbs_end ≡ take (known.in-Ok.field-0.int_tbs_end - known.in-Ok.field-0.int_tbs_start) (drop known.in-Ok.field-0.int_tbs_start (nth known.args.chain.now 1))`
+      but this has type `drop known.fields_of-facts.int_tbs_start (take known.fields_of-facts.int_tbs_end known.deref-int_der.result.now) ≡ ?1 this_target known two sn`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 146:13); the `_` at 131:33 was given its value when the text at 131:18–131:109 was checked
+      (to paste this, add: from Rattle.core.specs.Sequences.Slice use between)
+
+error: as printed, the two types first differ where one has `between known.deref-leaf_der.result.now known.fields_of-facts.leaf_tbs_start known.fields_of-facts.leaf_tbs_end`
+   --> validate/proofs/Lib.antt:184:13
+    |
+184 |           ∙ drop-take known.fields_of-facts.int_tbs_start known.fields_of-facts.int_tbs_end known.deref-int_der.result.now
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (expected), at the start, and the other has `drop known.fields_of-facts.int_tbs_start (take known.fields_of-facts.int_tbs_end known.deref-int_der.result.now)` (found)
+      the slip may lie here, or in `known.index-2.ensures.value`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      expected type `between known.deref-leaf_der.result.now known.fields_of-facts.leaf_tbs_start known.fields_of-facts.leaf_tbs_end ≡ take (known.in-Ok.field-0.int_tbs_end - known.in-Ok.field-0.int_tbs_start) (drop known.in-Ok.field-0.int_tbs_start (nth known.args.chain.now 1))`
+      but this has type `drop known.fields_of-facts.int_tbs_start (take known.fields_of-facts.int_tbs_end known.deref-int_der.result.now) ≡ ?1 this_target known two sn`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 184:13); the `_` at 169:33 was given its value when the text at 169:18–169:109 was checked
+      (to paste this, add: from Rattle.core.specs.Sequences.Slice use between)
+
+error: as printed, the two types first differ where one has `between known.deref-leaf_der.result.now known.fields_of-facts.leaf_tbs_start known.fields_of-facts.leaf_tbs_end`
+   --> validate/proofs/Lib.antt:235:13
+    |
+235 |           ∙ drop-take known.fields_of-facts.int_tbs_start known.fields_of-facts.int_tbs_end known.deref-int_der.result.now
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (expected), at the start, and the other has `drop known.fields_of-facts.int_tbs_start (take known.fields_of-facts.int_tbs_end known.deref-int_der.result.now)` (found)
+      the slip may lie here, or in `known.index-2.ensures.value`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      expected type `between known.deref-leaf_der.result.now known.fields_of-facts.leaf_tbs_start known.fields_of-facts.leaf_tbs_end ≡ take (known.in-Ok.field-0.int_tbs_end - known.in-Ok.field-0.int_tbs_start) (drop known.in-Ok.field-0.int_tbs_start (nth known.args.chain.now 1))`
+      but this has type `drop known.fields_of-facts.int_tbs_start (take known.fields_of-facts.int_tbs_end known.deref-int_der.result.now) ≡ ?1 this_target known two sn`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 235:13); the `_` at 220:33 was given its value when the text at 220:18–220:109 was checked
+      (to paste this, add: from Rattle.core.specs.Sequences.Slice use between)
+
+error: as printed, the two types first differ where one has `between known.deref-leaf_der.result.now known.fields_of-facts.leaf_tbs_start known.fields_of-facts.leaf_tbs_end`
+   --> validate/proofs/Lib.antt:295:13
+    |
+295 |           ∙ drop-take known.fields_of-facts.int_tbs_start known.fields_of-facts.int_tbs_end known.deref-int_der.result.now
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (expected), at the start, and the other has `drop known.fields_of-facts.int_tbs_start (take known.fields_of-facts.int_tbs_end known.deref-int_der.result.now)` (found)
+      the slip may lie here, or in `known.index-2.ensures.value`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      expected type `between known.deref-leaf_der.result.now known.fields_of-facts.leaf_tbs_start known.fields_of-facts.leaf_tbs_end ≡ take (known.in-Ok.field-0.int_tbs_end - known.in-Ok.field-0.int_tbs_start) (drop known.in-Ok.field-0.int_tbs_start (nth known.args.chain.now 1))`
+      but this has type `drop known.fields_of-facts.int_tbs_start (take known.fields_of-facts.int_tbs_end known.deref-int_der.result.now) ≡ ?1 this_target known`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 295:13); the `_` at 280:33 was given its value when the text at 280:18–280:109 was checked
+      (to paste this, add: from Rattle.core.specs.Sequences.Slice use between)
+
+found 5 errors

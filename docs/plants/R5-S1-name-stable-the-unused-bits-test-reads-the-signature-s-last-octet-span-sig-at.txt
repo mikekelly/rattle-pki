@@ -1,0 +1,73 @@
+plant: R5 S1 (name-stable): the unused-bits test reads the signature's last octet (span sig_at)
+target: //span:pki_span.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/span/src/lib.rt w/span/src/lib.rt
+index 6f00606..99308ce 100644
+--- i/span/src/lib.rt
++++ w/span/src/lib.rt
+@@ -80,7 +80,7 @@ fn sig_at(der: &[u8], at: usize, a: u8) -> Option<usize>
+             if s == e {
+                 return None;
+             }
+-            if der[s] != 0u8 {
++            if der[e - 1usize] != 0u8 {
+                 return None;
+             }
+             if e - s - 1usize != sig_len_of(a) {
+
+## Refusal diagnostic
+
+error: expected type `get_elem? known.args.der.now way.in-Some.field-0.1 ≡ Some (?1 this_target known t way)`
+  --> span/proofs/Steps.antt:42:84
+   |
+42 |         let dn : drop s d ≡ way.element-der.value ∷ drop (s + 1) d = drop_next d s way.element-der.is in
+   |                                                                                    ^^^^^^^^^^^^^^^^^^
+      but this has type `IsItem {𝓁} ℕ known.args.der.now (way.in-Some.field-0.2 - 1) way.element-der.value`
+      here `?1` is the implicit argument {x} of `drop_next` (introduced at 42:70)
+      computed as far as it goes, the found one is `Path (Option ℕ) (get_elem? known.args.der.now (way.in-Some.field-0.2 - 1)) (Some way.element-der.value)`
+      (to paste this, add: from RattleTyping.Rules.Elements use IsItem; from native.List use get_elem?)
+
+error: `sig_at` has goals that its tactic doesn't prove
+  --> span/src/lib.rt:65:1
+   |
+65 | fn sig_at(der: &[u8], at: usize, a: u8) -> Option<usize>
+   | ^
+      this-call : ThisCall
+      args : { der : slice-RefSlice-Value ℕ; at : ℕ; a : ℕ; }
+      requires : ⟦at ≤ length der.now⟧ where der = args.der, at = args.at
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { der-length : (2 * (length args.der.now)) < (address_space target); der-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.der.now; at : args.at < (address_space target); a : args.a < (2 ^ 8); }
+      len-n : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.der, result = len-n.result; }; range : len-n.result < (address_space target); }
+      read_tlv : { result : option-Option-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))); ensures : ⟦span : result ≡ span.span at (der.read_tlv (drop at buf.now)); refused : der.read_tlv (drop at buf.now) ≡ None → result ≡ None; read : (x : ℕ × List ℕ × List ℕ) → der.read_tlv (drop at buf.now) ≡ Some x → (result ≡ Some (x.0, at + 1 + length (der.len_octets (length x.1)), at + 1 + length (der.len_octets (length x.1)) + length x.1)) × (at + 1 + length (der.len_octets (length x.1)) + length x.1 ≤ length buf.now) × (take (length x.1) (drop (at + 1 + length (der.len_octets (length x.1))) buf.now) ≡ x.1) × (drop (at + 1 + length (der.len_octets (length x.1)) + length x.1) buf.now ≡ x.2); missing : result ≡ None → der.read_tlv (drop at buf.now) ≡ None; found : (t s e : ℕ) → result ≡ Some (t, s, e) → (der.read_tlv (drop at buf.now) ≡ Some (t, take (e - s) (drop s buf.now), drop e buf.now)) × (at < s) × (s ≤ e) × (e ≤ length buf.now)⟧ where buf = args.der, at = args.at, result = read_tlv.result; range-variants : { Some : (this-field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) → (read_tlv.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) this-field-0) → BothFacts (this-field-0.0 < (2 ^ 8)) (BothFacts (this-field-0.1 < (address_space target)) (this-field-0.2 < (address_space target))); }; }
+      in-Some : { field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ nil))); is : read_tlv.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) in-Some.field-0; }
+      ranges-t : { t : in-Some.field-0.0 < (2 ^ 8); }
+      ranges-s : { s : in-Some.field-0.1 < (address_space target); }
+      ranges-e : { e : in-Some.field-0.2 < (address_space target); }
+      if-t-ne3 : { is : ¬ (in-Some.field-0.0 ≡ 3); }
+      -- no longer known: if-t-ne3
+      if-t-ne3 : { is : in-Some.field-0.0 ≡ 3; }
+      if-e-n : { is : ¬ (in-Some.field-0.2 ≡ len-n.result); }
+      -- no longer known: if-e-n
+      if-e-n : { is : in-Some.field-0.2 ≡ len-n.result; }
+      if-s-e : { is : in-Some.field-0.1 ≡ in-Some.field-0.2; }
+      -- no longer known: if-s-e
+      if-s-e : { is : ¬ (in-Some.field-0.1 ≡ in-Some.field-0.2); }
+      element-der : { value : ℕ; is : get_elem? args.der.now (in-Some.field-0.2 - 1) ≡ Some element-der.value; }
+      ranges-der : { value : element-der.value < (2 ^ 8); }
+      if-der-ne0 : { is : ¬ (element-der.value ≡ 0); }
+    goal returns-then-der-ne0, line 84 : ⟦(t : List ℕ) → specs.lift_sig t a der.now result ≡ env.env_sig t a (asn.read_tlv (drop at der.now))⟧ where der = args.der, at = args.at, a = args.a, result = option-Option-make-None ℕ
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_span.crate.needs use sig_at-returns-then-der-ne0-goal
+      pub sig_at-returns-then-der-ne0 {𝓁} : sig_at-returns-then-der-ne0-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      sig_at-returns-then-der-ne0 known = grind_qf
+
+found 2 errors

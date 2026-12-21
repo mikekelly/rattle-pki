@@ -1,0 +1,39 @@
+plant: B-R3: prepare_intermediate records its own key as issuer key
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: INCONCLUSIVE (exit 1)
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/issue.rt w/x509/src/issue.rt
+index fd233b4..55c7d29 100644
+--- i/x509/src/issue.rt
++++ w/x509/src/issue.rt
+@@ -464,7 +464,7 @@ pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAll
+     let mut public: Vec<u8> = Vec::new();
+     public.extend_from_slice(key);
+     let mut up: Vec<u8> = Vec::new();
+-    up.extend_from_slice(root.public());
++    up.extend_from_slice(key);
+     Ok(PreparedCertificate { tbs: tbs, issuer: issuer, serial: value, subject_public: public, role: 1u8, issuer_public: up })
+ }
+ 
+
+## Refusal diagnostic
+
+error: record `Rattle.pki_x509.crate.needs.issue-prepare_intermediate-known-21` has no field `public`
+  --> x509/proofs/Lib.antt:55:223
+   |
+55 |     cc only (h, known.name.ensures.value, known.key_id.ensures.value, known.not_before-rnb.ensures.value, known.not_after-rna.ensures.value, known.int_tbs-tbs.ensures.value, known.fields_of-value.is, pub_key, up_key, known.public.ensures.value)
+   |                                                                                                                                                                                                                               ^^^^^^^
+      the fields that can be named here are `at-invariant_of-result`, `drop-_kid`, `before`, `borrow-extend_from_slice-2`, `extend_from_slice-2`, `ranges-returned-up`, `new-public`, `borrow-extend_from_slice`, `extend_from_slice`, `ranges-returned-public`, `new-up`, `at-int_tbs-tbs-requires-clause-name_length`, `int_tbs-tbs`, `ski-_kid`, `name`, `key_id`, `if-nb-na`, `at-overflow_add-na`,
+        `smaller-na`, `at-overflow_sub-nb`, `larger-nb`, `not_before-rnb`, `not_after-rna`, `if-now-ge2524608000`, `if-now-lt60`, `if-not-run_ok`, `run_ok`, `if-issuer-id`, `fields_of-value`, `ranges-fields_of-value`, `invariant_of-value`, `id`, `this-call`, `args`, `target`, `target-width`, `wide_words`, `ranges`
+
+error: record `Rattle.pki_x509.crate.needs.issue-prepare_intermediate-known-20` has no field `public`
+   --> x509/proofs/WfGoals.antt:127:43
+    |
+127 |         known.key_id.ensures.value ∙ known.public.ensures.keyed.0 ∙ ap ski (sym upk) in
+    |                                           ^^^^^^^
+      the fields that can be named here are `before`, `borrow-extend_from_slice-2`, `extend_from_slice-2`, `ranges-returned-up`, `new-public`, `borrow-extend_from_slice`, `extend_from_slice`, `ranges-returned-public`, `new-up`, `at-int_tbs-tbs-requires-clause-name_length`, `int_tbs-tbs`, `ski-_kid`, `name`, `key_id`, `if-nb-na`, `at-overflow_add-na`, `smaller-na`, `at-overflow_sub-nb`, `larger-nb`,
+        `not_before-rnb`, `not_after-rna`, `if-now-ge2524608000`, `if-now-lt60`, `if-not-run_ok`, `run_ok`, `if-issuer-id`, `fields_of-value`, `ranges-fields_of-value`, `invariant_of-value`, `id`, `this-call`, `args`, `target`, `target-width`, `wide_words`, `ranges`
+
+found 2 errors

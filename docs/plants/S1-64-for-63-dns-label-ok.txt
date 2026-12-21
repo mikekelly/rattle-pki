@@ -1,0 +1,79 @@
+plant: S1: 64 for 63 (dns label_ok)
+target: //dns:pki_dns.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/dns/src/lib.rt w/dns/src/lib.rt
+index 25d12f0..ce09523 100644
+--- i/dns/src/lib.rt
++++ w/dns/src/lib.rt
+@@ -27,7 +27,7 @@ fn label_ok(n: usize, hyphen_first: bool, hyphen_last: bool, letters: bool, xn:
+         result ≡ (leb 1 n && leb n 63 && letters && not hyphen_first && not hyphen_last && not xn)
+     }
+ {
+-    1 <= n && n <= 63 && letters && !hyphen_first && !hyphen_last && !xn
++    1 <= n && n <= 64 && letters && !hyphen_first && !hyphen_last && !xn
+ }
+ 
+ /// Whether `b` is a canonical DNS name of the profile (`specs.Dns.canonical`).
+
+## Refusal diagnostic
+
+error: `label_ok` has goals that its tactic doesn't prove
+  --> dns/src/lib.rt:25:1
+   |
+25 | fn label_ok(n: usize, hyphen_first: bool, hyphen_last: bool, letters: bool, xn: bool) -> bool
+   | ^
+      this-call : ThisCall
+      args : { n : ℕ; hyphen_first : Bool; hyphen_last : Bool; letters : Bool; xn : Bool; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { n : args.n < (address_space target); }
+      after-if-n : { value : Bool; branch :
+      | inl way
+        if-n : { is : 1 ≤ args.n; }
+        if-n-le64 : { is : args.n ≤ 64; }
+        if-letters : { is : args.letters ≡ true; }
+        if-not-hyphen_first : { is : args.hyphen_first ≡ false; }
+        if-not-hyphen_last : { is : args.hyphen_last ≡ false; }
+        if-not-xn : { is : args.xn ≡ false; }
+        value-is : after-if-n.value ≡ true
+      | inr way
+        not-then-n : { branch :
+        | inl way
+          if-n : { is : args.n < 1; }
+        | inr (inl way)
+          if-n : { is : 1 ≤ args.n; }
+          if-n-le64 : { is : 64 < args.n; }
+        | inr (inr (inl way))
+          -- as in the way before, through if-n
+          if-n-le64 : { is : args.n ≤ 64; }
+          if-letters : { is : args.letters ≡ false; }
+        | inr (inr (inr (inl way)))
+          -- as in the way before, through if-n-le64
+          if-letters : { is : args.letters ≡ true; }
+          if-not-hyphen_first : { is : args.hyphen_first ≡ true; }
+        | inr (inr (inr (inr (inl way))))
+          -- as in the way before, through if-letters
+          if-not-hyphen_first : { is : args.hyphen_first ≡ false; }
+          if-not-hyphen_last : { is : args.hyphen_last ≡ true; }
+        | inr (inr (inr (inr (inr way))))
+          -- as in the way before, through if-not-hyphen_first
+          if-not-hyphen_last : { is : args.hyphen_last ≡ false; }
+          if-not-xn : { is : args.xn ≡ true; }
+        }
+        value-is : after-if-n.value ≡ false
+      }
+    goal returns, line 30 : ⟦result ≡ (leb 1 n && leb n 63 && letters && not hyphen_first && not hyphen_last && not xn)⟧ where n = args.n, hyphen_first = args.hyphen_first, hyphen_last = args.hyphen_last, letters = args.letters, xn = args.xn, result = after-if-n.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_dns.crate.needs use label_ok-returns-goal
+      pub label_ok-returns {𝓁} : label_ok-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      label_ok-returns known = grind_qf
+
+found 1 error

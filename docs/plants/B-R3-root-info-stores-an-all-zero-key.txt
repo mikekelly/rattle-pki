@@ -1,0 +1,71 @@
+plant: B-R3: root_info stores an all-zero key
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/issue.rt w/x509/src/issue.rt
+index fd233b4..23e9ca0 100644
+--- i/x509/src/issue.rt
++++ w/x509/src/issue.rt
+@@ -391,7 +391,8 @@ pub fn root_info(id: u64, run: &[u8; 16], t0: u64, key: &[u8; 2592]) -> IssuerIn
+     ensures { result ≡ (id, x.root_name run.now, x.ski key.now, t0 - 60, t0 + 86400, key.now, 0) }
+ {
+     let mut public: Vec<u8> = Vec::new();
+-    public.extend_from_slice(key);
++    let zero: [u8; 2592] = [0u8; 2592];
++    public.extend_from_slice(&zero);
+     IssuerInfo { id: id, name: crate::root_name(run), key_id: crate::ski(key), not_before: t0 - 60u64, not_after: t0 + 86400u64, public: public, role: 0u8 }
+ }
+ 
+
+## Refusal diagnostic
+
+error: as printed, the two types first differ where one has `known.args.key.now` (expected), right after `ski`, and the other has `(replicate {A = ℕ} 2592 0)` (found)
+  --> x509/proofs/WfGoals.antt:32:38
+   |
+32 |   keyed = (known.ski.ensures.value ∙ ap ski (sym pk), ap length pk ∙ known.ranges.key-length);
+   |                                      ^^^^^^^^^^^^^^
+      the slip may lie here, or in `known.ski.ensures.value`, which decided the implicit argument {A} of `◌∙◌`
+      `ski` does not unfold here: if the body needs it, name it on an `unfolding` line under this declaration's signature (in a `mutual` block: first inside the block; a definition unfolds by itself only if it is marked `abbrev` and unfolds nothing itself; a line can name it in its own module and those below it, and everywhere if it is marked `unfoldable`)
+      expected type `ski known.args.key.now ≡ ?1 this_target known`, but this has type `ski (replicate {A = ℕ} 2592 0) ≡ ski known.borrow-extend_from_slice.new`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 32:12)
+      (to paste this, add: from RattleGenerated.Prelude use ℕ; from native.List use replicate)
+
+error: expected type `length (replicate {A = ℕ} 2592 0) ≡ ?2 this_target known`, but this has type `Equal {𝓁} (Natural {𝓁}) (length known.args.key.now) 2592`
+  --> x509/proofs/WfGoals.antt:32:70
+   |
+32 |   keyed = (known.ski.ensures.value ∙ ap ski (sym pk), ap length pk ∙ known.ranges.key-length);
+   |                                                                      ^^^^^^^^^^^^^^^^^^^^^^^
+      here `?2` is the implicit argument {c} of `◌∙◌` (introduced at 32:55)
+      (to paste this, add: from RattleGenerated.Prelude use ℕ; from RattleTyping.Proofs.Citations use Equal, Natural; from native.List use replicate)
+
+error: `issue-root_info` has goals that its tactic doesn't prove
+   --> x509/src/issue.rt:387:1
+    |
+387 | pub fn root_info(id: u64, run: &[u8; 16], t0: u64, key: &[u8; 2592]) -> IssuerInfo
+    | ^
+      this-call : ThisCall
+      args : { id : ℕ; run : RefValue (List ℕ); t0 : ℕ; key : RefValue (List ℕ); }
+      requires : ⟦hex : specs.run_ok run.now ≡ true; early : 60 ≤ t0; late : t0 + 86400 < time.T2050⟧ where run = args.run, t0 = args.t0
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { id : args.id < (2 ^ 64); run-length : length args.run.now ≡ 16; run-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.run.now; t0 : args.t0 < (2 ^ 64); key-length : length args.key.now ≡ 2592; key-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.key.now; }
+      new-public : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-public.result; }; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) new-public.result; }
+      borrow-extend_from_slice : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      extend_from_slice : { result : ⊤; ensures : { value : ⟦specs.clone.Appends T-Clone.is_clone self.old other.now self.new⟧ where self = { old = new-public.result; new = borrow-extend_from_slice.new; }, other = { now = replicate 2592 0; }; }; }
+      ranges-returned-public : { public-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-extend_from_slice.new; }
+      root_name : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : ⟦value : result ≡ x.root_name run.now; size : length result < 64⟧ where run = args.run, result = root_name.result; range-facts; }
+      ski : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : ⟦value : result ≡ x.ski key.now; size : length result ≡ 20⟧ where key = { now = args.key.now; }, result = ski.result; range-facts; }
+    goal returns, line 396 : ⟦result ≡ (id, x.root_name run.now, x.ski key.now, t0 - 60, t0 + 86400, key.now, 0)⟧ where id = args.id, run = args.run, t0 = args.t0, key = args.key, result = issue-IssuerInfo-make-IssuerInfo args.id root_name.result ski.result (args.t0 - 60) (args.t0 + 86400) borrow-extend_from_slice.new 0
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_x509.crate.needs use issue-root_info-returns-goal
+      pub issue-root_info-returns {𝓁} : issue-root_info-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      issue-root_info-returns known = grind_qf
+
+found 3 errors

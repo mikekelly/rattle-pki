@@ -1,0 +1,81 @@
+plant: B-R2 code: an extension failure classified as Malformed (decode kinds)
+target: //decode:pki_decode.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/decode/src/lib.rt w/decode/src/lib.rt
+index a258f0d..b3671f4 100644
+--- i/decode/src/lib.rt
++++ w/decode/src/lib.rt
+@@ -1088,7 +1088,7 @@ fn kinds(a: &[u8], l: &TbsOut, i: &TbsOut, expected: &[u8], now: u64) -> Option<
+     if !check_algs(l, i) {
+         Some(2)
+     } else if !(exts_ok(&l.exts) && exts_ok(&i.exts)) {
+-        Some(3)
++        Some(1)
+     } else {
+         models_check(a, l, i, expected, now)
+     }
+
+## Refusal diagnostic
+
+error: `kinds` has goals that its tactic doesn't prove
+    --> decode/src/lib.rt:1085:1
+     |
+1085 | fn kinds(a: &[u8], l: &TbsOut, i: &TbsOut, expected: &[u8], now: u64) -> Option<u8>
+     | ^
+      this-call : ThisCall
+      args : { a : slice-RefSlice-Value ℕ; l : RefValue TbsOut-Value; i : RefValue TbsOut-Value; expected : slice-RefSlice-Value ℕ; now : ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { a-length : (2 * (length args.a.now)) < (address_space target); a-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.a.now; expected-length : (2 * (length args.expected.now)) < (address_space target); expected-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.expected.now; now : args.now < (2 ^ 64); }
+      check_algs : { result : Bool; ensures : { value : ⟦result ≡ path.algs_ok l.now i.now⟧ where l = args.l, i = args.i, result = check_algs.result; }; }
+      fields_of-l : { serial : vec-Vec-Value ℕ alloc-Global-Value; sig_alg : ℕ; issuer : vec-Vec-Value ℕ alloc-Global-Value; not_before : ℕ; not_after : ℕ; subject : vec-Vec-Value ℕ alloc-Global-Value; key_alg : ℕ; key : vec-Vec-Value ℕ alloc-Global-Value; exts : vec-Vec-Value ExtOut-Value alloc-Global-Value; is : args.l.now ≡ TbsOut-make-TbsOut fields_of-l.serial fields_of-l.sig_alg fields_of-l.issuer fields_of-l.not_before fields_of-l.not_after fields_of-l.subject fields_of-l.key_alg fields_of-l.key fields_of-l.exts; }
+      ranges-fields_of-l : { l-serial-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-l.serial; l-sig_alg : fields_of-l.sig_alg < (2 ^ 64); l-issuer-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-l.issuer; l-not_before : fields_of-l.not_before < (2 ^ 64); l-not_after : fields_of-l.not_after < (2 ^ 64); l-subject-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-l.subject; l-key_alg : fields_of-l.key_alg < (2 ^ 64); l-key-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-l.key; l-exts-facts : vec-Vec-facts ExtOut-Value alloc-Global-Value target (λ item. NoFact) (λ item. NoFact) fields_of-l.exts; }
+      fields_of-i : { serial : vec-Vec-Value ℕ alloc-Global-Value; sig_alg : ℕ; issuer : vec-Vec-Value ℕ alloc-Global-Value; not_before : ℕ; not_after : ℕ; subject : vec-Vec-Value ℕ alloc-Global-Value; key_alg : ℕ; key : vec-Vec-Value ℕ alloc-Global-Value; exts : vec-Vec-Value ExtOut-Value alloc-Global-Value; is : args.i.now ≡ TbsOut-make-TbsOut fields_of-i.serial fields_of-i.sig_alg fields_of-i.issuer fields_of-i.not_before fields_of-i.not_after fields_of-i.subject fields_of-i.key_alg fields_of-i.key fields_of-i.exts; }
+      ranges-fields_of-i : { i-serial-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-i.serial; i-sig_alg : fields_of-i.sig_alg < (2 ^ 64); i-issuer-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-i.issuer; i-not_before : fields_of-i.not_before < (2 ^ 64); i-not_after : fields_of-i.not_after < (2 ^ 64); i-subject-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-i.subject; i-key_alg : fields_of-i.key_alg < (2 ^ 64); i-key-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-i.key; i-exts-facts : vec-Vec-facts ExtOut-Value alloc-Global-Value target (λ item. NoFact) (λ item. NoFact) fields_of-i.exts; }
+      if-not-check_algs : { value : option-Option-Value ℕ; branch :
+      | inl way
+        if-not-check_algs : { is : check_algs.result ≡ false; }
+        value-is : if-not-check_algs.value ≡ option-Option-make-Some ℕ 2
+      | inr way
+        if-not-check_algs : { is : check_algs.result ≡ true; }
+        deref : { result : slice-RefSlice-Value ExtOut-Value; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-l.exts; }, result = deref.result; }; range-length : (length deref.result.now) < (address_space target); }
+        exts_ok : { result : Bool; ensures : { value : ⟦result ≡ d.exts_ok es.now⟧ where es = deref.result, result = exts_ok.result; }; }
+        after-if-exts_ok : { value : option-Option-Value ℕ; branch :
+        | inl way
+          not-then-exts_ok : { branch :
+          | inl way
+            if-exts_ok : { is : exts_ok.result ≡ false; }
+          | inr way
+            if-exts_ok : { is : exts_ok.result ≡ true; }
+            deref-then-exts_ok : { result : slice-RefSlice-Value ExtOut-Value; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-i.exts; }, result = deref-then-exts_ok.result; }; range-length : (length deref-then-exts_ok.result.now) < (address_space target); }
+            exts_ok-then-exts_ok : { result : Bool; ensures : { value : ⟦result ≡ d.exts_ok es.now⟧ where es = deref-then-exts_ok.result, result = exts_ok-then-exts_ok.result; }; }
+            if-exts_ok-then-exts_ok : { is : exts_ok-then-exts_ok.result ≡ false; }
+          }
+          value-is : after-if-exts_ok.value ≡ option-Option-make-Some ℕ 1
+        | inr way
+          if-exts_ok : { is : exts_ok.result ≡ true; }
+          deref-then-exts_ok : { result : slice-RefSlice-Value ExtOut-Value; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-i.exts; }, result = deref-then-exts_ok.result; }; range-length : (length deref-then-exts_ok.result.now) < (address_space target); }
+          exts_ok-then-exts_ok : { result : Bool; ensures : { value : ⟦result ≡ d.exts_ok es.now⟧ where es = deref-then-exts_ok.result, result = exts_ok-then-exts_ok.result; }; }
+          if-exts_ok-then-exts_ok : { is : exts_ok-then-exts_ok.result ≡ true; }
+          models_check : { result : option-Option-Value ℕ; ensures : { value : ⟦result ≡ path.models_check (specs.anchor a.now) l.now i.now expected.now now⟧ where a = args.a, l = args.l, i = args.i, expected = args.expected, now = args.now, result = models_check.result; }; range-variants : { Some : (this-field-0 : ℕ) → (models_check.result ≡ option-Option-make-Some ℕ this-field-0) → this-field-0 < (2 ^ 8); }; }
+          value-is : after-if-exts_ok.value ≡ models_check.result
+        }
+        ranges-after-if-exts_ok : { value-variants : { Some : (this-field-0 : ℕ) → (after-if-exts_ok.value ≡ option-Option-make-Some ℕ this-field-0) → this-field-0 < (2 ^ 8); }; }
+        value-is : if-not-check_algs.value ≡ after-if-exts_ok.value
+      }
+      ranges-if-not-check_algs : { value-variants; }
+    goal returns, line 1094 : ⟦result ≡ path.decoded_check (specs.anchor a.now) l.now i.now expected.now now⟧ where a = args.a, l = args.l, i = args.i, expected = args.expected, now = args.now, result = if-not-check_algs.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_decode.crate.needs use kinds-returns-goal
+      pub kinds-returns {𝓁} : kinds-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      kinds-returns known = grind_qf
+
+found 1 error

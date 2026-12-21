@@ -1,0 +1,52 @@
+plant: B-R3 code: anchor_of stores the subject as SPKI (validate)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..0c85c7b 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -218,7 +218,7 @@ fn anchor_of(m: &pki_decode::TbsOut) -> TrustAnchor
+     requires { length m.now.key ≡ 2592 }
+     ensures { result ≡ (m.now.subject, m.now.key, x.spki 87 m.now.key) }
+ {
+-    TrustAnchor { subject: copy(m.subject()), key: public87(m.key()), spki: spki87(m.key()) }
++    TrustAnchor { subject: copy(m.subject()), key: public87(m.key()), spki: copy(m.subject()) }
+ }
+ 
+ /// The trust anchor of the root certificate `der` (docs/PLAN.md §5.3): its subject Name, its
+
+## Refusal diagnostic
+
+error: `anchor_of` has goals that its tactic doesn't prove
+   --> validate/src/lib.rt:217:1
+    |
+217 | fn anchor_of(m: &pki_decode::TbsOut) -> TrustAnchor
+    | ^
+      this-call : ThisCall
+      args : { m : RefValue TbsOut-Value; }
+      requires : ⟦length m.now.key ≡ 2592⟧ where m = args.m
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      subject : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now.subject⟧ where self = args.m, result = subject.result; }; range-length : (2 * (length subject.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) subject.result.now; }
+      copy : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = subject.result, result = copy.result; }; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) copy.result; }
+      key : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now.key⟧ where self = args.m, result = key.result; }; range-length; range-items; }
+      public87 : { result : keys-Public87-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = key.result, result = public87.result; }; }
+      subject-2 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now.subject⟧ where self = args.m, result = subject-2.result; }; range-length; range-items; }
+      copy-2 : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = subject-2.result, result = copy-2.result; }; range-facts; }
+    goal invariant_of-result, line 221 : TrustAnchor-invariant-TrustAnchor-as-written copy.result public87.result copy-2.result
+      -- the invariant of `TrustAnchor` is ⟦ok : spki ≡ x.spki 87 key⟧
+    goal returns, line 221 : ⟦result ≡ (m.now.subject, m.now.key, x.spki 87 m.now.key)⟧ where m = args.m, result = TrustAnchor-make-TrustAnchor copy.result public87.result copy-2.result
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_validate.crate.needs use anchor_of-invariant_of-result-goal
+      pub anchor_of-invariant_of-result {𝓁} : anchor_of-invariant_of-result-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      anchor_of-invariant_of-result known = grind_qf
+
+found 1 error

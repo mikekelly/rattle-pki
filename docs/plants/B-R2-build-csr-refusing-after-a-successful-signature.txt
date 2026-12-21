@@ -1,0 +1,88 @@
+plant: B-R2: build_csr refusing after a successful signature
+target: //pki:pki_api.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/pki/src/lib.rt w/pki/src/lib.rt
+index 3a0d4a1..c470eef 100644
+--- i/pki/src/lib.rt
++++ w/pki/src/lib.rt
+@@ -144,7 +144,8 @@ pub fn build_csr(log: &mut CryptoLog, k: &TlsLeafKey, dns: &[u8], rnd: Rnd32) ->
+     match sig::sign_csr(log, k, cri.as_slice(), rnd) {
+         Ok(signature) => {
+             let bytes: [u8; 3309] = signature.to_bytes();
+-            Ok(pki_x509::encode_csr(cri.as_slice(), &bytes))
++            let _csr: Vec<u8> = pki_x509::encode_csr(cri.as_slice(), &bytes);
++            Err(BuildError::Name)
+         }
+         Err(e) => Err(BuildError::Signing(e)),
+     }
+
+## Refusal diagnostic
+
+error: `record {in-Ok : record {field-0 : keys-Sig65-Value; is : Equal {𝓁} (result-Result-Value keys-Sig65-Value SignError-Value) known.sign_csr.result (result-Result-make-Ok {𝓁} keys-Sig65-Value SignError-Value field-0)}; to_bytes-bytes : record {result : ListOf ℕ; ensures : record {value : keys-impl-Sig65-to_bytes-ensures-as-written {𝓁} record {} known.this-call record {now = in-Ok.field-0} result}; range-length : Equal {𝓁} (Natural {𝓁}) (length result) 3309; range-items : EachItem {𝓁, 0} ℕ (λ item. item < 2 ^ 8) result}; as_slice-in-Ok : record {result : slice-RefSlice-Value ℕ; ensures : record {value : vec-impl-Vec-T-A-as_slice-ensures-as-written ℕ alloc-Global-Value (alloc-impl-Allocator-for-Global-members {𝓁}) record {} known.this-call record {now = known.encode_cri-cri.result} result}; range-length : 2 * length_in {𝓁} ℕ result.now < address_space known.t…[810 bytes]…} record {} known.this-call in-Ok.field-0 record {}; value-is : Equal {𝓁} (result-Result-Value (vec-Vec-Value ℕ alloc-Global-Value) BuildError-Value) known.match-sign_csr.value (result-Result-make-Err {𝓁} (vec-Vec-Value ℕ alloc-Global-Value) BuildError-Value (BuildError-make-Name {𝓁}))}`
+  --> pki/proofs/Lib.antt:31:42
+   |
+31 |             cc only (h, way.value-is, way.encode_csr.ensures.value, way.to_bytes-bytes.ensures.value, way.as_slice-in-Ok.ensures.value, known.encode_cri-cri.ensures.value, known.to_bytes-public.ensures.value, known.public_key.ensures.value) in
+   |                                          ^^^^^^^^^^^
+      has no field `encode_csr`
+      its fields are `in-Ok`, `to_bytes-bytes`, `as_slice-in-Ok`, `encode_csr-_csr`, `drop-_csr`, `drop-signature`, `value-is`
+      (to paste this, add: from Rattle.alloc.contracts use alloc-impl-Allocator-for-Global-members, vec-impl-Vec-T-A-as_slice-ensures-as-written; from Rattle.alloc.crate.declarations use alloc-Global-Value, vec-Vec-Value; from Rattle.core.contracts use result-Result-make-Err, result-Result-make-Ok; from Rattle.core.crate.declarations use result-Result-Value, slice-RefSlice-Value; from
+        Rattle.pki_api.contracts use BuildError-Value, BuildError-make-Name; from Rattle.rattle_http_shared.contracts use SignError-Value, keys-Sig65-Value, keys-impl-Sig65-to_bytes-ensures-as-written; from RattleChecker.Goals.EachItem use EachItem; from RattleGenerated.Logic.Types.Values use ListOf; from RattleGenerated.Prelude use ◌*◌, ◌<◌, ◌^◌; from RattleLanguage.Target use
+        address_space; from RattleTyping.Proofs.Citations use Equal, Natural; from RattleTyping.Ranges use length_in)
+
+error: `build_csr` has goals that its tactic doesn't prove
+   --> pki/src/lib.rt:117:1
+    |
+117 | pub fn build_csr(log: &mut CryptoLog, k: &TlsLeafKey, dns: &[u8], rnd: Rnd32) -> Result<Vec<u8>, BuildError>
+    | ^
+      this-call : ThisCall
+      args : { log : MutValue sig-CryptoLog-Value; k : RefValue keys-TlsLeafKey-Value; dns : slice-RefSlice-Value ℕ; rnd : keys-Rnd32-Value; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { dns-length : (2 * (length args.dns.now)) < (address_space target); dns-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.dns.now; }
+      canonical : { result : Bool; ensures : { value : ⟦result ≡ specs.Dns.canonical b.now⟧ where b = args.dns, result = canonical.result; }; }
+      if-not-canonical : { is : canonical.result ≡ false; }
+      drop-rnd : ⟦dropped self⟧ where self = args.rnd
+      end-log : args.log.new ≡ args.log.old
+      -- no longer known: if-not-canonical, drop-rnd, end-log
+      if-not-canonical : { is : canonical.result ≡ true; }
+      prove : build_csr-claim-0 args args.log args.k args.dns args.rnd
+      public_key : { result : keys-Public65-Value; ensures : { value : ⟦result ≡ self.now⟧ where self = args.k, result = public_key.result; }; }
+      to_bytes-public : { result : List ℕ; ensures : { value : ⟦result ≡ self.now⟧ where self = { now = public_key.result; }, result = to_bytes-public.result; }; range-length : length to_bytes-public.result ≡ 1952; range-items : EachItem ℕ (λ item. item < (2 ^ 8)) to_bytes-public.result; }
+      drop-value : ⟦dropped self⟧ where self = public_key.result
+      encode_cri-cri : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ csr.encode_cri key.now critical dns.now⟧ where key = { now = to_bytes-public.result; }, critical = true, dns = args.dns, result = encode_cri-cri.result; }; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) encode_cri-cri.result; }
+      as_slice : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now⟧ where self = { now = encode_cri-cri.result; }, result = as_slice.result; }; range-length; range-items; }
+      sign_csr : { result : result-Result-Value keys-Sig65-Value SignError-Value; ensures : ⟦id : log.new.id ≡ log.old.id; signed : (s : List ℕ) → result ≡ Ok s → (length log.old.entries < types.LOG_LIMIT) × (log.new.entries ≡ log.old.entries ++ [ specs.sig.entry types.Sign types.CsrSelf k.now (specs.msg.csr_self cri.now) s true ]); full : (result ≡ Err types.LogFull) ↔ (types.LOG_LIMIT ≤ length log.old.entries); kept : result ≡ Err types.LogFull → log.new.entries ≡ log.old.entries; failed : (e : types.SignError) → result ≡ Err e → e ≢ types.LogFull → log.new.entries ≡ log.old.entries ++ [ specs.sig.entry types.Sign types.CsrSelf k.now (specs.msg.csr_self cri.now) [] false ]⟧ where log = args.log, k = args.k, cri = as_slice.result, result = sign_csr.result; }
+      in-Ok : { field-0 : keys-Sig65-Value; is : sign_csr.result ≡ result-Result-make-Ok keys-Sig65-Value SignError-Value in-Ok.field-0; }
+      to_bytes-bytes : { result : List ℕ; ensures : { value : ⟦result ≡ self.now⟧ where self = { now = in-Ok.field-0; }, result = to_bytes-bytes.result; }; range-length; range-items; }
+      as_slice-in-Ok : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now⟧ where self = { now = encode_cri-cri.result; }, result = as_slice-in-Ok.result; }; range-length; range-items; }
+      -- no longer known: in-Ok, to_bytes-bytes, as_slice-in-Ok
+      match-sign_csr : { value : result-Result-Value (vec-Vec-Value ℕ alloc-Global-Value) BuildError-Value; branch :
+      | inl way
+        in-Ok : { field-0 : keys-Sig65-Value; is : sign_csr.result ≡ result-Result-make-Ok keys-Sig65-Value SignError-Value in-Ok.field-0; }
+        to_bytes-bytes : { result : List ℕ; ensures : { value : ⟦result ≡ self.now⟧ where self = { now = in-Ok.field-0; }, result = to_bytes-bytes.result; }; range-length; range-items; }
+        as_slice-in-Ok : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now⟧ where self = { now = encode_cri-cri.result; }, result = as_slice-in-Ok.result; }; range-length; range-items; }
+        encode_csr-_csr : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ csr.encode_csr cri.now sig.now⟧ where cri = as_slice-in-Ok.result, sig = { now = to_bytes-bytes.result; }, result = encode_csr-_csr.result; }; range-facts; }
+        drop-_csr : ⟦dropped self⟧ where self = encode_csr-_csr.result
+        drop-signature : ⟦dropped self⟧ where self = in-Ok.field-0
+        value-is : match-sign_csr.value ≡ result-Result-make-Err (vec-Vec-Value ℕ alloc-Global-Value) BuildError-Value BuildError-make-Name
+      | inr way
+        in-Err : { field-0 : SignError-Value; is : sign_csr.result ≡ result-Result-make-Err keys-Sig65-Value SignError-Value in-Err.field-0; }
+        value-is : match-sign_csr.value ≡ result-Result-make-Err (vec-Vec-Value ℕ alloc-Global-Value) BuildError-Value (BuildError-make-Signing in-Err.field-0)
+      }
+      ranges-match-sign_csr : { value-variants : { Ok : (this-field-0 : vec-Vec-Value ℕ alloc-Global-Value) → (match-sign_csr.value ≡ result-Result-make-Ok (vec-Vec-Value ℕ alloc-Global-Value) BuildError-Value this-field-0) → vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) this-field-0; }; }
+      drop-cri : ⟦dropped self⟧ where self = encode_cri-cri.result
+    goal returns-clause-name, line 151 : ⟦result ≡ Err types.BuildError.Name → (dn.canonical dns.now ≡ false) × (log.new.entries ≡ log.old.entries)⟧ where log = args.log, dns = args.dns, result = match-sign_csr.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_api.crate.needs use build_csr-returns-clause-name-goal
+      pub build_csr-returns-clause-name {𝓁} : build_csr-returns-clause-name-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      build_csr-returns-clause-name known = grind_qf
+
+found 2 errors

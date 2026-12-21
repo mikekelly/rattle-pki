@@ -1,7 +1,7 @@
 plant: twin: a full log after e0 framed as BadSignature (W0-D2-1)
 target: //validate:pki_validate.dev (tools/b run), exit 1
 verdict: caught-by-proof
-commit: 4f8c976
+commit: 922d24d
 
 ## Exact diff (reverted after the run)
 diff --git i/validate/specs/Lib.antt w/validate/specs/Lib.antt

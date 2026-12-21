@@ -56,4 +56,7 @@ twin has one attribute, `extensionRequest` (RFC 2985 §5.4.2), holding one SAN.
 Extension sets as sets (no duplicates; count and presence); EKU contains serverAuth; exactly one
 dNSName compared after `from_wire`; byte-equal Name links; AKI = SKI; inclusive validity. Refusal
 kinds are ordered as agreed for W0-D2-1 (`docs/REVIEWS.md`). The intermediate's AKI is not
-compared with the anchor (I2 does not require it; Astra B-R1 finding 17).
+compared with the anchor (I2 does not require it; Astra B-R1 finding 17). PROFILE.md's path
+validation does not require it either, nor does RFC 5280 §6.1; the roadmap round's analysis of
+adding it, and which chains it would refuse (OpenSSL's default SHA-1 identifiers, if compared
+with RFC 7093 method 2 of the anchor key), is in `docs/HANDOFF.md`.

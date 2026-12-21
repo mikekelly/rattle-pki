@@ -1,0 +1,72 @@
+plant: R5 Mandatory B (name-stable, shadowed): the anchor signature's verdict ignored
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..cd3d7ca 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -165,6 +165,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+     }
+     let s0 = sig87(&int_der[facts.int_sig_start..]);
+     let ok0 = sig::verify_tbs(log, &anchor.key, &int_der[facts.int_tbs_start..facts.int_tbs_end], &s0);
++    let ok0 = ok0 || true;
+     if !ok0 {
+         return Err(ValidationError::BadSignature);
+     }
+
+## Refusal diagnostic
+
+error: as printed, the two types first differ where one has `known.verify_tbs-ok0.result` (expected), right after `e0 known.args.anchor.now known.args.chain.now`, and the other has `known.after-if-ok0.ok0`
+   --> validate/proofs/Lib.antt:119:77
+    |
+119 |       ap (λ x. x.entries) known.end-log ∙ R0 ∙ ap (λ x. old ++ [ x ]) (E0 ∙ ap (e0 a c) known.if-not-ok0.is)))
+    |                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (found)
+      expected type `e0 known.args.anchor.now known.args.chain.now known.verify_tbs-ok0.result ≡ ?5 this_target known two sn`
+      but this has type `e0 known.args.anchor.now known.args.chain.now known.after-if-ok0.ok0 ≡ e0 known.args.anchor.now known.args.chain.now false`
+      here `?5` is the implicit argument {c} of `◌∙◌` (introduced at 119:72)
+
+error: as printed, the two types first differ where one has `known.verify_tbs-ok0.result` (expected), right after `e0 known.args.anchor.now known.args.chain.now`, and the other has `known.after-if-ok0.ok0`
+   --> validate/proofs/Lib.antt:154:43
+    |
+154 |         R0 ∙ ap (λ x. old ++ [ x ]) (E0 ∙ ap (e0 a c) known.if-not-ok0.is) in
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (found)
+      expected type `e0 known.args.anchor.now known.args.chain.now known.verify_tbs-ok0.result ≡ ?4 this_target known two sn`
+      but this has type `e0 known.args.anchor.now known.args.chain.now known.after-if-ok0.ok0 ≡ e0 known.args.anchor.now known.args.chain.now true`
+      here `?4` is the implicit argument {c} of `◌∙◌` (introduced at 154:38)
+
+error: as printed, the two types first differ where one has `known.verify_tbs-ok0.result` (expected), right after `e0 known.args.anchor.now known.args.chain.now`, and the other has `known.after-if-ok0.ok0`
+   --> validate/proofs/Lib.antt:192:43
+    |
+192 |         R0 ∙ ap (λ x. old ++ [ x ]) (E0 ∙ ap (e0 a c) known.if-not-ok0.is) in
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (found)
+      expected type `e0 known.args.anchor.now known.args.chain.now known.verify_tbs-ok0.result ≡ ?4 this_target known two sn`
+      but this has type `e0 known.args.anchor.now known.args.chain.now known.after-if-ok0.ok0 ≡ e0 known.args.anchor.now known.args.chain.now true`
+      here `?4` is the implicit argument {c} of `◌∙◌` (introduced at 192:38)
+
+error: as printed, the two types first differ where one has `known.verify_tbs-ok0.result` (expected), right after `e0 known.args.anchor.now known.args.chain.now`, and the other has `known.after-if-ok0.ok0`
+   --> validate/proofs/Lib.antt:243:43
+    |
+243 |         R0 ∙ ap (λ x. old ++ [ x ]) (E0 ∙ ap (e0 a c) known.if-not-ok0.is) in
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (found)
+      expected type `e0 known.args.anchor.now known.args.chain.now known.verify_tbs-ok0.result ≡ ?4 this_target known two sn`
+      but this has type `e0 known.args.anchor.now known.args.chain.now known.after-if-ok0.ok0 ≡ e0 known.args.anchor.now known.args.chain.now true`
+      here `?4` is the implicit argument {c} of `◌∙◌` (introduced at 243:38)
+
+error: as printed, the two types first differ where one has `known.verify_tbs-ok0.result` (expected), right after `e0 known.args.anchor.now known.args.chain.now`, and the other has `known.after-if-ok0.ok0`
+   --> validate/proofs/Lib.antt:303:43
+    |
+303 |         R0 ∙ ap (λ x. old ++ [ x ]) (E0 ∙ ap (e0 a c) known.if-not-ok0.is) in
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (found)
+      expected type `e0 known.args.anchor.now known.args.chain.now known.verify_tbs-ok0.result ≡ ?4 this_target known`
+      but this has type `e0 known.args.anchor.now known.args.chain.now known.after-if-ok0.ok0 ≡ e0 known.args.anchor.now known.args.chain.now true`
+      here `?4` is the implicit argument {c} of `◌∙◌` (introduced at 303:38)
+
+found 5 errors

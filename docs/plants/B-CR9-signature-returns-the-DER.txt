@@ -1,11 +1,11 @@
 plant: B-CR9: signature() returns the DER
 target: //pki:pki_api.dev (tools/b run), exit 1
 verdict: caught-by-proof
-commit: 4f8c976
+commit: 922d24d
 
 ## Exact diff (reverted after the run)
 diff --git i/pki/src/lib.rt w/pki/src/lib.rt
-index 237b33f..5bbdef5 100644
+index 3a0d4a1..2ec9406 100644
 --- i/pki/src/lib.rt
 +++ w/pki/src/lib.rt
 @@ -67,7 +67,7 @@ impl IssuedCertificate {

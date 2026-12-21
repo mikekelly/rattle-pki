@@ -1,0 +1,55 @@
+plant: S1 twin: 64 for 63 (Dns.antt label_ok)
+target: //dns:pki_dns.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/dns/specs/Dns.antt w/dns/specs/Dns.antt
+index ddae668..7946bf5 100644
+--- i/dns/specs/Dns.antt
++++ w/dns/specs/Dns.antt
+@@ -53,7 +53,7 @@ XN = [ 120, 110, 45, 45 ]
+ -- A-label.
+ abbrev pub label_ok : List ℕ → Bool
+ label_ok l =
+-    leb 1 (length l) && leb (length l) 63 && all_ldh l && not (starts_with [ 45 ] l) &&
++    leb 1 (length l) && leb (length l) 64 && all_ldh l && not (starts_with [ 45 ] l) &&
+     not (ends_hyphen l) && not (starts_with XN l)
+ 
+ -- Names
+
+## Refusal diagnostic
+
+error: expected type `true ≡ false`, but this has type `true ≡ true`
+   --> dns/lemmas/Kats.antt:141:29
+    |
+141 | canonical-refuses-label64 = refl
+    |                             ^^^^
+      computed as far as they go, the two types are `Path Bool true false` (expected) and `Path Bool true true` (found)
+      both types are shown computed, as a hole's goal is
+
+error: as printed, the two types differ only where one has `None` (expected), right after `… ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡`
+   --> dns/lemmas/Kats.antt:144:21
+    |
+144 | from_wire-label64 = refl
+    |                     ^^^^
+      and the other has `from_wire (97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 …[343 bytes]…∷ 97 ∷ 97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ [])`
+      (found)
+      computed as far as they go, the two types differ only where one has `None` (expected) and the other has `(Some (97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97…[340 bytes]… 97 ∷ 97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []))`
+      (found)
+      expected type `from_wire (97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷
+        97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡ None`
+      but this has type `from_wire (97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97
+        ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡ from_wire (97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97
+        ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ [])`
+
+error: list a lemma about the terms that it did not look into — `grind` found no proof.
+  --> dns/lemmas/Shared.antt:50:5
+   |
+50 |     grind (all_ldh-agree (c ∷ cs), en, xn-agree (c ∷ cs))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      It did not look into `ends_hyphen x11`, `length {A = ℕ} x11`, `sh.all sh.is_ldh x11`, so these may not break the goal: the goal fails, where it asks for `label_ok (c ∷ cs) ≡ sh.label_ok (c ∷ cs)`, at `label_ok (c ∷ cs)` = `true`, `sh.label_ok (c ∷ cs)` = `false`, `c` = `49`, `cs` = `x4 ∷ x5`, `compare 97 c` = `gt`, `leb 97 c` = `false`, `compare c 122` = `lt`, `leb c 122` =
+        `true`, `leb 97 c && leb c 122` = `false`, `leb 48 c` = `true`, `leb c 57` = `true`, `leb 48 c && leb c 57` = `true`, and 51 more terms
+      (to paste this, add: from Prim.Native.Nat use compare, gt, lt)
+
+found 3 errors

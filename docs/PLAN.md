@@ -1,5 +1,21 @@
 # rattle-pki plan (workstream B: PKI and issuance)
 
+> **Historical.** This is the plan as revised before building (revision 2), kept as the record of
+> what was planned and reviewed (B-R1). Its milestones M0–M4 are all met. It is not the current
+> state: the claims, their statuses and the open obligations are in [CLAIMS.md](CLAIMS.md), the
+> last result in [HANDOFF.md](HANDOFF.md). Where it names things that were built otherwise:
+> `x509/src/span.rt` and `split_cert`/`split_csr` are `pki_span::split` (`span/src/lib.rt`);
+> `x509/src/serial.rt` and `take_serial` are `SerialCounter::take` in `x509/src/issue.rt`;
+> `spec/specs/Dns.antt` is `dns/specs/Dns.antt`; `//spec/kats` (`pki_kats`) is the KAT files under
+> `spec/lemmas/`, `der/lemmas/`, `time/lemmas/` and `dns/lemmas/`; `decode_cert` and the path checks
+> are `pki_decode` (`check_path` for `check_path_structure`); `decode_csr` and
+> `check_csr_structure` are the CSR twin's `read_csr` and `pki_csr::check_csr`;
+> `encode_cert_bytes` is `pki_x509::encode_cert`; `prepare_bootstrap_leaf` is `prepare_leaf_tbs`
+> for `cat.test`; `tests/differential.py` is `tests/offline_chain.py`; and there is no
+> `tests/gen_fixtures.py` (the fixtures' recipes are in `testdata/SOURCES.md`) and no
+> `docs/DESIGN.md` (this plan, CLAIMS.md and SPEC-REVIEW.md hold the design). Sections 10 and 13
+> are marked historical where they stand.
+
 **Revision 2**, 20 December 2026. Revision 1 (`d97e058`) was reviewed by Astra 6.3 high
 (verdict "revise before code"); revision 2 acts
 on every finding (dispositions in `docs/REVIEWS.md`, "B-R1") and folds in W0-D2-1
@@ -509,6 +525,11 @@ Each in a disposable worktree, in the implementation and in the twin separately,
 
 ## 10. Claims table (initial; maintained in docs/CLAIMS.md)
 
+*Historical: the statuses below are those planned before building. Every row has since been
+settled (Proved, Proved given named hypotheses, or Tested only), as docs/CLAIMS.md records; none
+of the "Open" entries below is current, and the files `x509/src/span.rt`, `x509/src/serial.rt`
+and `tests/differential.py` do not exist (see the note at the top).*
+
 | Claim | Status | Where |
 |---|---|---|
 | DER TLV round trip and exactness (twin) | Open: `read_tlv-tlv` | `der/lemmas/` |
@@ -553,6 +574,11 @@ The lead keeps the X.509, CSR, DNS and path twins, the `pki_x509` writers, spans
 checks, the driver, fixtures, plants and every claim.
 
 ## 13. Change requests (proposed, not applied)
+
+*Historical: "proposed, not applied" was their state at revision 2. All were then decided by the
+orchestrator (rattle-http WORKSTREAMS.md, CR-1, 20 Dec): 1 is B-CR1 (recorded as built); 2 is
+B-CR2, now PROFILE.md revision 5's deviations D-X3 and D-X4; 3 needed no change; 4 is B-CR3
+(the serial wording corrected in PROFILE.md revision 5); 5 is B-CR4 (recorded as built).*
 
 1. **Fallible `prepare_root` and `prepare_intermediate`** (Astra: approve through change control).
    `Result<_, IssueError>` with `Ok ↔` the stated validity conditions. Affects F (bootstrap).

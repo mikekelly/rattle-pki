@@ -1,0 +1,125 @@
+plant: S1: the bootstrap leaf's serial taken from the root's counter (x509)
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/issue.rt w/x509/src/issue.rt
+index fd233b4..2263154 100644
+--- i/x509/src/issue.rt
++++ w/x509/src/issue.rt
+@@ -628,7 +628,7 @@ pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key:
+     };
+     let iinfo: IssuerInfo = int_info(iid, run, &rinfo, t0, int_key);
+     prove! { iinfo ≡ (iid, x.int_name run.now, x.ski int_key.now, t0 - 60, t0 + 86400, int_key.now, 1) };
+-    let l1: SerialAlloc = match ic.take() {
++    let l1: SerialAlloc = match rc.take() {
+         None => return Err(IssueError::Ids),
+         Some(a) => a,
+     };
+
+## Refusal diagnostic
+
+error: expected type `known.borrow-take-2.new.0 ≡ ?1 this_target known`, but this has type `known.in-Some-issuer.field-0.0 ≡ known.issuer-iid.result`
+  --> x509/proofs/Bootstrap.antt:66:69
+   |
+66 |     let s30 : s3.0 ≡ known.issuer-iid.result = ap (λ u. u.0) T3.0 ∙ sym known.issuer-iid.ensures.value in
+   |                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 66:48)
+
+error: `issue-bootstrap_prepare` has goals that its tactic doesn't prove
+   --> x509/src/issue.rt:568:1
+    |
+568 | pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key: &[u8; 2592], int_key: &[u8; 2592], boot_key: &[u8; 1952]) -> Result<Bootstrap, IssueError>
+    | ^
+      this-call : ThisCall
+      args : { ids : MutValue issue-IssuerIds-Value; run : RefValue (List ℕ); t0 : ℕ; root_key : RefValue (List ℕ); int_key : RefValue (List ℕ); boot_key : RefValue (List ℕ); }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { run-length : length args.run.now ≡ 16; run-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.run.now; t0 : args.t0 < (2 ^ 64); root_key-length : length args.root_key.now ≡ 2592; root_key-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.root_key.now; int_key-length : length args.int_key.now ≡ 2592; int_key-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.int_key.now; boot_key-length : length args.boot_key.now ≡ 1952; boot_key-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.boot_key.now; }
+      after-if-t0-lt60-2 : { branch :
+      | inl way
+        if-t0-lt60 : { is : args.t0 < 60; }
+      | inr way
+        if-t0-lt60 : { is : 60 ≤ args.t0; }
+        if-t0-ge2524521600 : { is : 2524521600 ≤ args.t0; }
+      }
+      end-ids : args.ids.new ≡ args.ids.old
+      -- no longer known: after-if-t0-lt60-2, end-ids
+      if-t0-lt60 : { is : 60 ≤ args.t0; }
+      if-t0-ge2524521600 : { is : args.t0 < 2524521600; }
+      run_ok : { result : Bool; ensures : { value : ⟦result ≡ specs.run_ok run.now⟧ where run = args.run, result = run_ok.result; }; }
+      if-not-run_ok : { is : run_ok.result ≡ false; }
+      end-ids : args.ids.new ≡ args.ids.old
+      -- no longer known: if-not-run_ok, end-ids
+      if-not-run_ok : { is : run_ok.result ≡ true; }
+      fields_of-ids : { next : ℕ; is : args.ids.old ≡ issue-IssuerIds-make-IssuerIds fields_of-ids.next; }
+      ranges-fields_of-ids : { ids-next : fields_of-ids.next < (2 ^ 64); }
+      if-next-ge18446744073709551614 : { is : 18446744073709551614 ≤ fields_of-ids.next; }
+      end-ids : args.ids.new ≡ args.ids.old
+      -- no longer known: if-next-ge18446744073709551614, end-ids
+      if-next-ge18446744073709551614 : { is : fields_of-ids.next < 18446744073709551614; }
+      borrow-issuer : { new : issue-IssuerIds-Value; }
+      issuer : { result : option-Option-Value issue-SerialCounter-Value; ensures : ⟦made : (c : ℕ × ℕ) → result ≡ Some c → (c ≡ (self.old, 1)) × (self.new ≡ self.old + 1); none : result ≡ None → (self.new ≡ self.old) × (self.old ≡ 2 ^ 64 - 1)⟧ where self = { old = args.ids.old; new = borrow-issuer.new; }, result = issuer.result; }
+      in-None : { is : issuer.result ≡ option-Option-make-None issue-SerialCounter-Value; }
+      end-ids : args.ids.new ≡ borrow-issuer.new
+      -- no longer known: in-None, end-ids
+      in-Some : { field-0 : issue-SerialCounter-Value; is : issuer.result ≡ option-Option-make-Some issue-SerialCounter-Value in-Some.field-0; }
+      issuer-2 : { result : option-Option-Value issue-SerialCounter-Value; ensures : ⟦made : (c : ℕ × ℕ) → result ≡ Some c → (c ≡ (self.old, 1)) × (self.new ≡ self.old + 1); none : result ≡ None → (self.new ≡ self.old) × (self.old ≡ 2 ^ 64 - 1)⟧ where self = { old = borrow-issuer.new; new = args.ids.new; }, result = issuer-2.result; }
+      in-None-issuer : { is : issuer-2.result ≡ option-Option-make-None issue-SerialCounter-Value; }
+      -- no longer known: in-None-issuer
+      in-Some-issuer : { field-0 : issue-SerialCounter-Value; is : issuer-2.result ≡ option-Option-make-Some issue-SerialCounter-Value in-Some-issuer.field-0; }
+      issuer-rid : { result : ℕ; ensures : { value : ⟦result ≡ self.now.0⟧ where self = { now = in-Some.field-0; }, result = issuer-rid.result; }; range : issuer-rid.result < (2 ^ 64); }
+      issuer-iid : { result : ℕ; ensures : { value : ⟦result ≡ self.now.0⟧ where self = { now = in-Some-issuer.field-0; }, result = issuer-iid.result; }; range : issuer-iid.result < (2 ^ 64); }
+      borrow-take : { new : issue-SerialCounter-Value; }
+      take : { result : option-Option-Value issue-SerialAlloc-Value; ensures : ⟦taken : (a : ℕ × ℕ) → result ≡ Some a → (a ≡ self.old) × (self.new ≡ (self.old.0, self.old.1 + 1)); exhausted : result ≡ None → (self.new ≡ self.old) × (2 ^ 63 ≤ self.old.1); exhaustion : (result ≡ None) ↔ (2 ^ 63 ≤ self.old.1)⟧ where self = { old = in-Some.field-0; new = borrow-take.new; }, result = take.result; }
+      in-None-take : { is : take.result ≡ option-Option-make-None issue-SerialAlloc-Value; }
+      -- no longer known: in-None-take
+      in-Some-take : { field-0 : issue-SerialAlloc-Value; is : take.result ≡ option-Option-make-Some issue-SerialAlloc-Value in-Some-take.field-0; }
+      prepare_root : { result : result-Result-Value issue-PreparedCertificate-Value issue-IssueError-Value; ensures : ⟦ok : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → (p ≡ (x.encode_tbs (x.root_model run.now serial.1 t0 key.now), serial.0, serial.1, key.now, 0, key.now)) × (length p.0 ≤ 3543) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (serial.1 ≡ 1); wf : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → dec.wf_tbs (x.root_model run.now serial.1 t0 key.now) ≡ true; serial8 : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → (1 ≤ p.2) × (p.2 < 2 ^ 63) × (length (der.int_pos p.2) ≤ 8); refused : (e : types.issue-IssueError) → result ≡ Err e → ((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400))) ⊎ ((e ≡ types.issue-IssueError.RunId) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ false)) ⊎ ((e ≡ types.issue-IssueError.Serial) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (serial.1 ≢ 1))⟧ where run = args.run, serial = in-Some-take.field-0, t0 = args.t0, key = args.root_key, result = prepare_root.result; }
+      in-Err : { field-0 : issue-IssueError-Value; is : prepare_root.result ≡ result-Result-make-Err issue-PreparedCertificate-Value issue-IssueError-Value in-Err.field-0; }
+      -- no longer known: in-Err
+      in-Ok : { field-0 : issue-PreparedCertificate-Value; is : prepare_root.result ≡ result-Result-make-Ok issue-PreparedCertificate-Value issue-IssueError-Value in-Ok.field-0; }
+      root_info-rinfo : { result : issue-IssuerInfo-Value; ensures : { value : ⟦result ≡ (id, x.root_name run.now, x.ski key.now, t0 - 60, t0 + 86400, key.now, 0)⟧ where id = issuer-rid.result, run = args.run, t0 = args.t0, key = args.root_key, result = root_info-rinfo.result; }; }
+      borrow-take-2 : { new : issue-SerialCounter-Value; }
+      take-2 : { result : option-Option-Value issue-SerialAlloc-Value; ensures : ⟦taken : (a : ℕ × ℕ) → result ≡ Some a → (a ≡ self.old) × (self.new ≡ (self.old.0, self.old.1 + 1)); exhausted : result ≡ None → (self.new ≡ self.old) × (2 ^ 63 ≤ self.old.1); exhaustion : (result ≡ None) ↔ (2 ^ 63 ≤ self.old.1)⟧ where self = { old = borrow-take.new; new = borrow-take-2.new; }, result = take-2.result; }
+      in-None-take-2 : { is : take-2.result ≡ option-Option-make-None issue-SerialAlloc-Value; }
+      drop-rinfo : ⟦dropped self⟧ where self = root_info-rinfo.result
+      drop-root : ⟦dropped self⟧ where self = in-Ok.field-0
+      -- no longer known: in-None-take-2, drop-rinfo, drop-root
+      in-Some-take-2 : { field-0 : issue-SerialAlloc-Value; is : take-2.result ≡ option-Option-make-Some issue-SerialAlloc-Value in-Some-take-2.field-0; }
+      prepare_intermediate : { result : result-Result-Value issue-PreparedCertificate-Value issue-IssueError-Value; ensures : ⟦ok : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → p ≡ (x.encode_tbs (x.int_model (x.info root.now.1 root.now.2 root.now.3 root.now.4) run.now serial.1 now key.now), serial.0, serial.1, key.now, 1, root.now.5); wf : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → dec.wf_tbs (x.int_model (x.info root.now.1 root.now.2 root.now.3 root.now.4) run.now serial.1 now key.now) ≡ true; ok_size : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543; serial8 : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → (1 ≤ p.2) × (p.2 < 2 ^ 63) × (length (der.int_pos p.2) ≤ 8); ok_when : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → (serial.0 ≡ root.now.0) × (specs.run_ok run.now ≡ true) × (60 ≤ now) × (now < time.T2050) × (max (now - 60) root.now.3 < min (now + 86400) root.now.4); kinds : (e : types.issue-IssueError) → result ≡ Err e → (e ≡ types.issue-IssueError.WrongIssuer) ⊎ (e ≡ types.issue-IssueError.RunId) ⊎ (e ≡ types.issue-IssueError.Validity); wrong : result ≡ Err types.issue-IssueError.WrongIssuer → serial.0 ≢ root.now.0; run : result ≡ Err types.issue-IssueError.RunId → (serial.0 ≡ root.now.0) × (specs.run_ok run.now ≡ false); validity : result ≡ Err types.issue-IssueError.Validity → (serial.0 ≡ root.now.0) × (specs.run_ok run.now ≡ true) × ((now < 60) ⊎ (time.T2050 ≤ now) ⊎ (min (now + 86400) root.now.4 ≤ max (now - 60) root.now.3))⟧ where root = { now = root_info-rinfo.result; }, run = args.run, serial = in-Some-take-2.field-0, now = args.t0, key = args.int_key, result = prepare_intermediate.result; }
+      in-Err-prepare_intermediate : { field-0 : issue-IssueError-Value; is : prepare_intermediate.result ≡ result-Result-make-Err issue-PreparedCertificate-Value issue-IssueError-Value in-Err-prepare_intermediate.field-0; }
+      drop-rinfo : ⟦dropped self⟧ where self = root_info-rinfo.result
+      drop-root : ⟦dropped self⟧ where self = in-Ok.field-0
+      -- no longer known: in-Err-prepare_intermediate, drop-rinfo, drop-root
+      in-Ok-prepare_intermediate : { field-0 : issue-PreparedCertificate-Value; is : prepare_intermediate.result ≡ result-Result-make-Ok issue-PreparedCertificate-Value issue-IssueError-Value in-Ok-prepare_intermediate.field-0; }
+      int_info-iinfo : { result : issue-IssuerInfo-Value; ensures : { value : ⟦result ≡ (id, x.int_name run.now, x.ski key.now, max (now - 60) root.now.3, min (now + 86400) root.now.4, key.now, 1)⟧ where id = issuer-iid.result, run = args.run, root = { now = root_info-rinfo.result; }, now = args.t0, key = args.int_key, result = int_info-iinfo.result; }; }
+      prove : issue-bootstrap_prepare-claim-0 args args.run args.t0 args.root_key args.int_key args.boot_key borrow-take-2.new in-Some-issuer.field-0 issuer-rid.result issuer-iid.result in-Ok.field-0 root_info-rinfo.result in-Ok-prepare_intermediate.field-0 int_info-iinfo.result
+      borrow-take-3 : { new : issue-SerialCounter-Value; }
+      take-3 : { result : option-Option-Value issue-SerialAlloc-Value; ensures : ⟦taken : (a : ℕ × ℕ) → result ≡ Some a → (a ≡ self.old) × (self.new ≡ (self.old.0, self.old.1 + 1)); exhausted : result ≡ None → (self.new ≡ self.old) × (2 ^ 63 ≤ self.old.1); exhaustion : (result ≡ None) ↔ (2 ^ 63 ≤ self.old.1)⟧ where self = { old = borrow-take-2.new; new = borrow-take-3.new; }, result = take-3.result; }
+      in-None-take-3 : { is : take-3.result ≡ option-Option-make-None issue-SerialAlloc-Value; }
+      drop-iinfo : ⟦dropped self⟧ where self = int_info-iinfo.result
+      drop-intermediate : ⟦dropped self⟧ where self = in-Ok-prepare_intermediate.field-0
+      drop-rinfo : ⟦dropped self⟧ where self = root_info-rinfo.result
+      drop-root : ⟦dropped self⟧ where self = in-Ok.field-0
+      -- no longer known: in-None-take-3, drop-iinfo, drop-intermediate, drop-rinfo, drop-root
+      in-Some-take-3 : { field-0 : issue-SerialAlloc-Value; is : take-3.result ≡ option-Option-make-Some issue-SerialAlloc-Value in-Some-take-3.field-0; }
+      prepare_leaf_tbs : { result : result-Result-Value issue-PreparedCertificate-Value issue-IssueError-Value; ensures : ⟦ok : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → p ≡ (x.encode_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now) (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) key.now dns.now), serial.0, serial.1, key.now, 2, issuer.now.5); wf : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → dec.wf_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now) (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) key.now dns.now) ≡ true; ok_size : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543; serial8 : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → (1 ≤ p.2) × (p.2 < 2 ^ 63) × (length (der.int_pos p.2) ≤ 8); ok_when : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → (serial.0 ≡ issuer.now.0) × (dn.canonical dns.now ≡ true) × (60 ≤ now) × (now < time.T2050) × (now - 60 < min (now + 86400) issuer.now.4); kinds : (e : types.issue-IssueError) → result ≡ Err e → (e ≡ types.issue-IssueError.WrongIssuer) ⊎ (e ≡ types.issue-IssueError.Name) ⊎ (e ≡ types.issue-IssueError.Validity); wrong : result ≡ Err types.issue-IssueError.WrongIssuer → serial.0 ≢ issuer.now.0; name : result ≡ Err types.issue-IssueError.Name → (serial.0 ≡ issuer.now.0) × (dn.canonical dns.now ≡ false); validity : result ≡ Err types.issue-IssueError.Validity → (serial.0 ≡ issuer.now.0) × (dn.canonical dns.now ≡ true) × ((now < 60) ⊎ (time.T2050 ≤ now) ⊎ (min (now + 86400) issuer.now.4 ≤ now - 60))⟧ where issuer = { now = int_info-iinfo.result; }, serial = in-Some-take-3.field-0, now = args.t0, key = args.boot_key, dns = { now = 99 ∷ (97 ∷ (116 ∷ (46 ∷ (116 ∷ (101 ∷ (115 ∷ (116 ∷ []))))))); }, result = prepare_leaf_tbs.result; }
+      in-Err-prepare_leaf_tbs : { field-0 : issue-IssueError-Value; is : prepare_leaf_tbs.result ≡ result-Result-make-Err issue-PreparedCertificate-Value issue-IssueError-Value in-Err-prepare_leaf_tbs.field-0; }
+      drop-iinfo : ⟦dropped self⟧ where self = int_info-iinfo.result
+      drop-intermediate : ⟦dropped self⟧ where self = in-Ok-prepare_intermediate.field-0
+      drop-rinfo : ⟦dropped self⟧ where self = root_info-rinfo.result
+      drop-root : ⟦dropped self⟧ where self = in-Ok.field-0
+    goal returns-in-Err-3-clause-refused, line 637 : ⟦(e : types.issue-IssueError) → result ≡ Err e → (ids.new ≡ ids.old) × (((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400))) ⊎ ((e ≡ types.issue-IssueError.RunId) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ false)) ⊎ ((e ≡ types.issue-IssueError.Ids) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (2 ^ 64 - 2 ≤ ids.old)))⟧ where ids = args.ids, run = args.run, t0 = args.t0, result = result-Result-make-Err issue-Bootstrap-Value issue-IssueError-Value in-Err-prepare_leaf_tbs.field-0
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_x509.crate.needs use issue-bootstrap_prepare-returns-in-Err-3-clause-refused-goal
+      pub issue-bootstrap_prepare-returns-in-Err-3-clause-refused {𝓁} : issue-bootstrap_prepare-returns-in-Err-3-clause-refused-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      issue-bootstrap_prepare-returns-in-Err-3-clause-refused known = grind_qf
+
+found 2 errors

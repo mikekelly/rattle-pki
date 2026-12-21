@@ -1,0 +1,83 @@
+plant: R5 Mandatory B (name-stable): the anchor signature check skipped (no-op verify_tbs)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..c3dfed1 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -164,7 +164,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+         return Err(ValidationError::LogFull);
+     }
+     let s0 = sig87(&int_der[facts.int_sig_start..]);
+-    let ok0 = sig::verify_tbs(log, &anchor.key, &int_der[facts.int_tbs_start..facts.int_tbs_end], &s0);
++    let ok0 = skipped::verify_tbs(log, &anchor.key, &int_der[facts.int_tbs_start..facts.int_tbs_end], &s0);
+     if !ok0 {
+         return Err(ValidationError::BadSignature);
+     }
+@@ -190,6 +190,19 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+     })
+ }
+ 
++/// Planted: the signature check skipped. Nothing is recorded and the answer is true.
++mod skipped {
++    use rattle_http_shared::keys::{Public87, Sig87};
++    use rattle_http_shared::sig::CryptoLog;
++
++    pub fn verify_tbs(log: &mut CryptoLog, _pk: &Public87, _tbs: &[u8], _sig: &Sig87) -> bool
++        ensures id { log.new.id ≡ log.old.id }
++        ensures room { length log.old.entries < 256 → log.new.entries ≡ log.old.entries }
++    {
++        true
++    }
++}
++
+ /// Whether `n` is the empty Name.
+ fn empty_name(n: &[u8]) -> bool
+     ensures { result ≡ x.same n.now x.NAME_EMPTY }
+
+## Refusal diagnostic
+
+error: expected type `known.args.log.old.entries ≡ ?2 this_target known two sn`, but this has type `known.args.log.old.entries ++ entry Verify CertIssue known.fields_of-anchor.key (tbs known.index-2.result.now) known.sig87-s0.result known.verify_tbs-ok0.result ∷ [] ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now false ∷ []`
+   --> validate/proofs/Lib.antt:119:48
+    |
+119 |       ap (λ x. x.entries) known.end-log ∙ R0 ∙ ap (λ x. old ++ [ x ]) (E0 ∙ ap (e0 a c) known.if-not-ok0.is)))
+    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      the slip may lie here, or in `R0`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      here `?2` is the implicit argument {c} of `◌∙◌` (introduced at 119:43); the `_` at 117:34 was given its value when the text at 117:68–117:72 was checked; the `_` at 117:36 was given its value when the text at 117:73–117:78 was checked; the `_` at 117:38 was given its value when the text at 117:79–117:83 was checked
+
+error: expected type `known.args.log.old.entries ≡ ?1 this_target known two sn`, but this has type `known.args.log.old.entries ++ entry Verify CertIssue known.fields_of-anchor.key (tbs known.index-2.result.now) known.sig87-s0.result known.verify_tbs-ok0.result ∷ [] ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now true ∷ []`
+   --> validate/proofs/Lib.antt:154:14
+    |
+154 |         R0 ∙ ap (λ x. old ++ [ x ]) (E0 ∙ ap (e0 a c) known.if-not-ok0.is) in
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      the slip may lie here, or in `R0`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 154:9); the `_` at 152:34 was given its value when the text at 152:68–152:72 was checked; the `_` at 152:36 was given its value when the text at 152:73–152:78 was checked; the `_` at 152:38 was given its value when the text at 152:79–152:83 was checked
+
+error: expected type `known.args.log.old.entries ≡ ?1 this_target known two sn`, but this has type `known.args.log.old.entries ++ entry Verify CertIssue known.fields_of-anchor.key (tbs known.index-2.result.now) known.sig87-s0.result known.verify_tbs-ok0.result ∷ [] ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now true ∷ []`
+   --> validate/proofs/Lib.antt:192:14
+    |
+192 |         R0 ∙ ap (λ x. old ++ [ x ]) (E0 ∙ ap (e0 a c) known.if-not-ok0.is) in
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      the slip may lie here, or in `R0`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 192:9); the `_` at 190:34 was given its value when the text at 190:68–190:72 was checked; the `_` at 190:36 was given its value when the text at 190:73–190:78 was checked; the `_` at 190:38 was given its value when the text at 190:79–190:83 was checked
+
+error: expected type `known.args.log.old.entries ≡ ?1 this_target known two sn`, but this has type `known.args.log.old.entries ++ entry Verify CertIssue known.fields_of-anchor.key (tbs known.index-2.result.now) known.sig87-s0.result known.verify_tbs-ok0.result ∷ [] ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now true ∷ []`
+   --> validate/proofs/Lib.antt:243:14
+    |
+243 |         R0 ∙ ap (λ x. old ++ [ x ]) (E0 ∙ ap (e0 a c) known.if-not-ok0.is) in
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      the slip may lie here, or in `R0`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 243:9); the `_` at 241:34 was given its value when the text at 241:68–241:72 was checked; the `_` at 241:36 was given its value when the text at 241:73–241:78 was checked; the `_` at 241:38 was given its value when the text at 241:79–241:83 was checked
+
+error: expected type `known.args.log.old.entries ≡ ?1 this_target known`, but this has type `known.args.log.old.entries ++ entry Verify CertIssue known.fields_of-anchor.key (tbs known.index-2.result.now) known.sig87-s0.result known.verify_tbs-ok0.result ∷ [] ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now true ∷ []`
+   --> validate/proofs/Lib.antt:303:14
+    |
+303 |         R0 ∙ ap (λ x. old ++ [ x ]) (E0 ∙ ap (e0 a c) known.if-not-ok0.is) in
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      the slip may lie here, or in `R0`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 303:9); the `_` at 301:34 was given its value when the text at 301:68–301:72 was checked; the `_` at 301:36 was given its value when the text at 301:73–301:78 was checked; the `_` at 301:38 was given its value when the text at 301:79–301:83 was checked
+
+found 5 errors

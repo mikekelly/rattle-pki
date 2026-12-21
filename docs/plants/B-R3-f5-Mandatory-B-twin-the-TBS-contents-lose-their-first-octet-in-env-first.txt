@@ -1,0 +1,49 @@
+plant: B-R3 f5 Mandatory B twin: the TBS contents lose their first octet in env_first
+target: //spec:pki_spec.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/spec/specs/Envelope.antt w/spec/specs/Envelope.antt
+index b0ab46c..df51553 100644
+--- i/spec/specs/Envelope.antt
++++ w/spec/specs/Envelope.antt
+@@ -35,7 +35,7 @@ env_alg t (Some x) = cond (eqb x.0 48 && not (eqb (alg_of x.1) 0)) (env_sig t (a
+ -- The signed object: one SEQUENCE TLV, kept whole.
+ abbrev pub env_first : Option (ℕ × List ℕ × List ℕ) → Option (List ℕ × ℕ × List ℕ)
+ env_first None = None
+-env_first (Some x) = cond (eqb x.0 48) (env_alg (tlv 48 x.1) (read_tlv x.2)) None
++env_first (Some x) = cond (eqb x.0 48) (env_alg (tlv 48 (drop 1 x.1)) (read_tlv x.2)) None
+ 
+ -- The outer SEQUENCE, which must be all of the input.
+ abbrev pub env_outer : Option (ℕ × List ℕ × List ℕ) → Option (List ℕ × ℕ × List ℕ)
+
+## Refusal diagnostic
+
+error: prove a part of the goal as a lemma of its own, with fewer hypotheses in reach; name the hypotheses that the call needs after `only`, `grind only (…)`: it then reads no others
+  --> spec/lemmas/Envelope.antt:89:5
+   |
+89 |     grind (r0, r1, r2, r3, ao, nz, ls, cap)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      `grind` stopped at its own limit of splits in one case, past which no list or tree is split, so the goal may hold
+
+error: computed as far as they go, the two types differ only where one has `y.1` (expected) and the other has `elim y.1 as (λ xs. List ℕ) [ [] ↦ [] | ◌∷◌ x6 xs ↦ xs ]` (found), in 7 places
+   --> spec/lemmas/Envelope.antt:144:81
+    |
+144 |     let k = cond-none-some (eqb y.0 48) (env_alg (tlv 48 y.1) (read_tlv y.2)) e h in
+    |                                                                                 ^
+      expected type `cond (eqb y.0 48) (env_alg (tlv 48 y.1) (read_tlv y.2)) None ≡ Some e`, but this has type `env_first (Some y) ≡ Some e`
+      `read_tlv y.2` computes no further: `read_tlv` matches on `y.2`
+
+error: as printed, the two types differ only where one has `Some (UNKNOWN_LEAF, 87, rep 4627 5)` (expected), right after `decode_cert_core (encode_cert (encode_tbs UNKNOWN_LEAF) 87 (rep 4627 5)) ≡`
+   --> spec/lemmas/DecodeKats.antt:211:22
+    |
+211 | core-reads-unknown = refl
+    |                      ^^^^
+      and the other has `decode_cert_core (encode_cert (encode_tbs UNKNOWN_LEAF) 87 (rep 4627 5))` (found)
+      computed as far as they go, the two types first differ where one has `(Some (record {serial = ◌∷◌ 18 (◌∷◌ 52 []); sig_alg = 87; issuer = ◌∷◌ 48 (◌∷…[3884 bytes]…∷◌ 7 ( …[cut: the text would exceed the display's cap]`
+      (expected) and the other has `None` (found)
+      expected type `decode_cert_core (encode_cert (encode_tbs UNKNOWN_LEAF) 87 (rep 4627 5)) ≡ Some (UNKNOWN_LEAF, 87, rep 4627 5)`
+      but this has type `decode_cert_core (encode_cert (encode_tbs UNKNOWN_LEAF) 87 (rep 4627 5)) ≡ decode_cert_core (encode_cert (encode_tbs UNKNOWN_LEAF) 87 (rep 4627 5))`
+
+found 3 errors

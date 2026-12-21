@@ -1,0 +1,72 @@
+plant: S1 twin: trailing - accepted (Dns.antt label_ok)
+target: //dns:pki_dns.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/dns/specs/Dns.antt w/dns/specs/Dns.antt
+index ddae668..8eb180b 100644
+--- i/dns/specs/Dns.antt
++++ w/dns/specs/Dns.antt
+@@ -54,7 +54,7 @@ XN = [ 120, 110, 45, 45 ]
+ abbrev pub label_ok : List ℕ → Bool
+ label_ok l =
+     leb 1 (length l) && leb (length l) 63 && all_ldh l && not (starts_with [ 45 ] l) &&
+-    not (ends_hyphen l) && not (starts_with XN l)
++    not (starts_with XN l)
+ 
+ -- Names
+ 
+
+## Refusal diagnostic
+
+error: as printed, the two types differ only where one has `false` (expected), right after `canonical (97 ∷ 45 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡`
+  --> dns/lemmas/Kats.antt:99:37
+   |
+99 | canonical-refuses-trailing_hyphen = refl
+   |                                     ^^^^
+      and the other has `canonical (97 ∷ 45 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ [])` (found)
+      computed as far as they go, the two types are `Path Bool true false` (expected) and `Path Bool true true` (found)
+      expected type `canonical (97 ∷ 45 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡ false`
+      but this has type `canonical (97 ∷ 45 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡ canonical (97 ∷ 45 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ [])`
+
+error: computed as far as they go, the two types differ only where one has `None` (expected) and the other has `(Some (97 ∷ 45 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []))` (found)
+   --> dns/lemmas/Kats.antt:102:29
+    |
+102 | from_wire-trailing_hyphen = refl
+    |                             ^^^^
+      as printed, the two types differ only where one has `None` (expected), right after `from_wire (97 ∷ 45 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡`
+      and the other has `from_wire (97 ∷ 45 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ [])` (found)
+      expected type `from_wire (97 ∷ 45 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡ None`
+      but this has type `from_wire (97 ∷ 45 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡ from_wire (97 ∷ 45 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ [])`
+
+error: as printed, the two types differ only where one has `false` (expected), right after `canonical (97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ 45 ∷ []) ≡`
+   --> dns/lemmas/Kats.antt:169:36
+    |
+169 | canonical-refuses-tld_hyphen_end = refl
+    |                                    ^^^^
+      and the other has `canonical (97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ 45 ∷ [])` (found)
+      computed as far as they go, the two types are `Path Bool true false` (expected) and `Path Bool true true` (found)
+      expected type `canonical (97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ 45 ∷ []) ≡ false`
+      but this has type `canonical (97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ 45 ∷ []) ≡ canonical (97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ 45 ∷ [])`
+
+error: computed as far as they go, the two types differ only where one has `None` (expected) and the other has `(Some (97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ 45 ∷ []))` (found)
+   --> dns/lemmas/Kats.antt:172:28
+    |
+172 | from_wire-tld_hyphen_end = refl
+    |                            ^^^^
+      as printed, the two types differ only where one has `None` (expected), right after `from_wire (97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ 45 ∷ []) ≡`
+      and the other has `from_wire (97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ 45 ∷ [])` (found)
+      expected type `from_wire (97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ 45 ∷ []) ≡ None`
+      but this has type `from_wire (97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ 45 ∷ []) ≡ from_wire (97 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ 45 ∷ [])`
+
+error: change the statement, or bring in a hypothesis that rules out the values shown — `grind`: the goal does not follow.
+  --> dns/lemmas/Shared.antt:50:5
+   |
+50 |     grind (all_ldh-agree (c ∷ cs), en, xn-agree (c ∷ cs))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      The hypotheses hold, and the goal fails, where it asks for `label_ok (c ∷ cs) ≡ sh.label_ok (c ∷ cs)`, at `label_ok (c ∷ cs)` = `true`, `sh.label_ok (c ∷ cs)` = `false`, `c` = `48`, `cs` = `45 ∷ []`, `compare 97 c` = `gt`, `leb 97 c` = `false`, `compare c 122` = `lt`, `leb c 122` = `true`, `leb 97 c && leb c 122` = `false`, `leb 48 c` = `true`, `leb c 57` = `true`,
+        `leb 48 c && leb c 57` = `true`, and 48 more terms
+      (to paste this, add: from Prim.Native.Nat use compare, gt, lt)
+
+found 5 errors

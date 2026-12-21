@@ -1,0 +1,102 @@
+plant: B-R2: prepare_leaf_tbs with a length-only name check
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/issue.rt w/x509/src/issue.rt
+index fd233b4..f6e1559 100644
+--- i/x509/src/issue.rt
++++ w/x509/src/issue.rt
+@@ -506,7 +506,7 @@ pub fn prepare_leaf_tbs(issuer: &IssuerInfo, serial: SerialAlloc, now: u64, key:
+     if owner != issuer.id() {
+         return Err(IssueError::WrongIssuer);
+     }
+-    if !pki_dns::canonical(dns) {
++    if dns.len() > 253usize {
+         return Err(IssueError::Name);
+     }
+     if now < 60u64 || now >= 2524608000u64 {
+
+## Refusal diagnostic
+
+error: record `Rattle.pki_x509.crate.needs.issue-prepare_leaf_tbs-known-19` has no field `canonical`
+  --> x509/proofs/WfGoals.antt:83:55
+   |
+83 |     let cn : canonical a.dns.now ≡ true = grind (known.canonical.ensures.value, known.if-not-canonical.is) in
+   |                                                       ^^^^^^^^^^
+      the fields that can be named here are `before`, `borrow-extend_from_slice-2`, `extend_from_slice-2`, `ranges-returned-up`, `borrow-extend_from_slice`, `extend_from_slice`, `ranges-returned-public`, `new-up`, `public`, `at-leaf_tbs-tbs-requires-clause-name_length`, `leaf_tbs-tbs`, `new-public`, `name`, `key_id`, `at-overflow_sub-now`, `if-now-na`, `at-overflow_add-na`, `smaller-na`,
+        `not_before-inb`, `not_after-ina`, `if-now-ge2524608000`, `if-now-lt60`, `if-len-gt253`, `len`, `if-owner-id`, `fields_of-value`, `ranges-fields_of-value`, `invariant_of-value`, `id`, `this-call`, `args`, `requires`, `target`, `target-width`, `wide_words`, `ranges`
+
+error: record `Rattle.pki_x509.crate.needs.issue-prepare_leaf_tbs-known-19` has no field `canonical`
+   --> x509/proofs/WfGoals.antt:145:55
+    |
+145 |     let cn : canonical a.dns.now ≡ true = grind (known.canonical.ensures.value, known.if-not-canonical.is) in
+    |                                                       ^^^^^^^^^^
+      the fields that can be named here are `before`, `borrow-extend_from_slice-2`, `extend_from_slice-2`, `ranges-returned-up`, `borrow-extend_from_slice`, `extend_from_slice`, `ranges-returned-public`, `new-up`, `public`, `at-leaf_tbs-tbs-requires-clause-name_length`, `leaf_tbs-tbs`, `new-public`, `name`, `key_id`, `at-overflow_sub-now`, `if-now-na`, `at-overflow_add-na`, `smaller-na`,
+        `not_before-inb`, `not_after-ina`, `if-now-ge2524608000`, `if-now-lt60`, `if-len-gt253`, `len`, `if-owner-id`, `fields_of-value`, `ranges-fields_of-value`, `invariant_of-value`, `id`, `this-call`, `args`, `requires`, `target`, `target-width`, `wide_words`, `ranges`
+
+error: `issue-prepare_leaf_tbs` has goals that its tactic doesn't prove
+   --> x509/src/issue.rt:478:1
+    |
+478 | pub fn prepare_leaf_tbs(issuer: &IssuerInfo, serial: SerialAlloc, now: u64, key: &[u8; 1952], dns: &[u8]) -> Result<PreparedCertificate, IssueError>
+    | ^
+      this-call : ThisCall
+      args : { issuer : RefValue issue-IssuerInfo-Value; serial : issue-SerialAlloc-Value; now : ℕ; key : RefValue (List ℕ); dns : slice-RefSlice-Value ℕ; }
+      requires : ⟦dns_length : length dns.now ≤ 253⟧ where now = args.now, dns = args.dns
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { now : args.now < (2 ^ 64); key-length : length args.key.now ≡ 1952; key-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.key.now; dns-length : (2 * (length args.dns.now)) < (address_space target); dns-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.dns.now; }
+      fields_of-value : { issuer : ℕ; value : ℕ; is : args.serial ≡ issue-SerialAlloc-make-SerialAlloc fields_of-value.issuer fields_of-value.value; }
+      ranges-fields_of-value : { value-issuer : fields_of-value.issuer < (2 ^ 64); value-value : fields_of-value.value < (2 ^ 64); }
+      invariant_of-value : issue-SerialAlloc-invariant-SerialAlloc-as-written fields_of-value.issuer fields_of-value.value
+      id : { result : ℕ; ensures : { value : ⟦result ≡ self.now.0⟧ where self = args.issuer, result = id.result; }; range : id.result < (2 ^ 64); }
+      if-owner-id : { is : ¬ (fields_of-value.issuer ≡ id.result); }
+      -- no longer known: if-owner-id
+      if-owner-id : { is : fields_of-value.issuer ≡ id.result; }
+      len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.dns, result = len.result; }; range : len.result < (address_space target); }
+      if-len-gt253 : { is : 253 < len.result; }
+      -- no longer known: if-len-gt253
+      if-len-gt253 : { is : len.result ≤ 253; }
+      after-if-now-lt60-2 : { branch :
+      | inl way
+        if-now-lt60 : { is : args.now < 60; }
+      | inr way
+        if-now-lt60 : { is : 60 ≤ args.now; }
+        if-now-ge2524608000 : { is : 2524608000 ≤ args.now; }
+      }
+    goal returns-then-now-ge2524608000-clause-validity, line 513 : ⟦result ≡ Err types.issue-IssueError.Validity → (serial.0 ≡ issuer.now.0) × (dn.canonical dns.now ≡ true) × ((now < 60) ⊎ (time.T2050 ≤ now) ⊎ (min (now + 86400) issuer.now.4 ≤ now - 60))⟧ where issuer = args.issuer, serial = args.serial, now = args.now, dns = args.dns, result = result-Result-make-Err issue-PreparedCertificate-Value issue-IssueError-Value issue-IssueError-make-Validity
+      -- no longer known: after-if-now-lt60-2
+      if-now-lt60 : { is : 60 ≤ args.now; }
+      if-now-ge2524608000 : { is : args.now < 2524608000; }
+      not_before-inb : { result : ℕ; ensures : ⟦value : result ≡ self.now.3; range : result < time.T2050⟧ where self = args.issuer, result = not_before-inb.result; range : not_before-inb.result < (2 ^ 64); }
+      not_after-ina : { result : ℕ; ensures : ⟦value : result ≡ self.now.4; range : result < time.T2050⟧ where self = args.issuer, result = not_after-ina.result; range : not_after-ina.result < (2 ^ 64); }
+      smaller-na : { result : ℕ; ensures : { value : ⟦result ≡ min a b⟧ where a = args.now + 86400, b = not_after-ina.result, result = smaller-na.result; }; range : smaller-na.result < (2 ^ 64); }
+      if-now-na : { is : smaller-na.result ≤ (args.now - 60); }
+    goal returns-then-now-na-clause-validity, line 519 : ⟦result ≡ Err types.issue-IssueError.Validity → (serial.0 ≡ issuer.now.0) × (dn.canonical dns.now ≡ true) × ((now < 60) ⊎ (time.T2050 ≤ now) ⊎ (min (now + 86400) issuer.now.4 ≤ now - 60))⟧ where issuer = args.issuer, serial = args.serial, now = args.now, dns = args.dns, result = result-Result-make-Err issue-PreparedCertificate-Value issue-IssueError-Value issue-IssueError-make-Validity
+      -- no longer known: if-now-na
+      if-now-na : { is : (args.now - 60) < smaller-na.result; }
+      name : { result : slice-RefSlice-Value ℕ; ensures : ⟦value : result.now ≡ self.now.1; size : length result.now < 64; issuer : dec.issuer_ok result.now ≡ true⟧ where self = args.issuer, result = name.result; range-length : (2 * (length name.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) name.result.now; }
+      key_id : { result : slice-RefSlice-Value ℕ; ensures : ⟦value : result.now ≡ self.now.2; size : length result.now ≡ 20⟧ where self = args.issuer, result = key_id.result; range-length; range-items; }
+      leaf_tbs-tbs : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : ⟦value : result ≡ x.encode_tbs (x.leaf_model (x.info int_name.now int_id.now int_nb int_na) serial (x.leaf_nb now) (x.leaf_na (x.info int_name.now int_id.now int_nb int_na) now) key.now dns.now); size : length result ≤ 3543⟧ where int_name = name.result, int_id = key_id.result, int_nb = not_before-inb.result, int_na = not_after-ina.result, serial = fields_of-value.value, now = args.now, key = args.key, dns = args.dns, result = leaf_tbs-tbs.result; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) leaf_tbs-tbs.result; }
+      new-public : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-public.result; }; range-facts; }
+      borrow-extend_from_slice : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      extend_from_slice : { result : ⊤; ensures : { value : ⟦specs.clone.Appends T-Clone.is_clone self.old other.now self.new⟧ where self = { old = new-public.result; new = borrow-extend_from_slice.new; }, other = { now = args.key.now; }; }; }
+      ranges-returned-public : { public-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-extend_from_slice.new; }
+      new-up : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-up.result; }; range-facts; }
+      public : { result : slice-RefSlice-Value ℕ; ensures : ⟦value : result.now ≡ self.now.5; keyed : (self.now.2 ≡ x.ski result.now) × (length result.now ≡ 2592)⟧ where self = args.issuer, result = public.result; range-length; range-items; }
+      borrow-extend_from_slice-2 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      extend_from_slice-2 : { result : ⊤; ensures : { value : ⟦specs.clone.Appends T-Clone.is_clone self.old other.now self.new⟧ where self = { old = new-up.result; new = borrow-extend_from_slice-2.new; }, other = public.result; }; }
+      ranges-returned-up : { up-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-extend_from_slice-2.new; }
+    goal returns-clause-ok_when, line 526 : ⟦(p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → (serial.0 ≡ issuer.now.0) × (dn.canonical dns.now ≡ true) × (60 ≤ now) × (now < time.T2050) × (now - 60 < min (now + 86400) issuer.now.4)⟧ where issuer = args.issuer, serial = args.serial, now = args.now, dns = args.dns, result = result-Result-make-Ok issue-PreparedCertificate-Value issue-IssueError-Value (issue-PreparedCertificate-make-PreparedCertificate leaf_tbs-tbs.result fields_of-value.issuer fields_of-value.value borrow-extend_from_slice.new 2 borrow-extend_from_slice-2.new)
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_x509.crate.needs use issue-prepare_leaf_tbs-returns-then-now-ge2524608000-clause-validity-goal
+      pub issue-prepare_leaf_tbs-returns-then-now-ge2524608000-clause-validity {𝓁} : issue-prepare_leaf_tbs-returns-then-now-ge2524608000-clause-validity-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      issue-prepare_leaf_tbs-returns-then-now-ge2524608000-clause-validity known = grind_qf
+
+found 3 errors

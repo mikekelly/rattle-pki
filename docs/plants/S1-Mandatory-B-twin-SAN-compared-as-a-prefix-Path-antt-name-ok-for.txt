@@ -1,0 +1,30 @@
+plant: S1 Mandatory B twin: SAN compared as a prefix (Path.antt name_ok_for)
+target: //spec:pki_spec.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/spec/specs/Path.antt w/spec/specs/Path.antt
+index b655cb1..b6804b2 100644
+--- i/spec/specs/Path.antt
++++ w/spec/specs/Path.antt
+@@ -126,7 +126,7 @@ unfoldable pub name_ok_for : Tbs → List ℕ → Bool
+ name_ok_for l expected =
+     elim (san_one (value_of OID_SAN l.exts)) [
+       None ↦ false
+-    | Some d ↦ elim (from_wire d) [ None ↦ false | Some n ↦ same n expected ]
++    | Some d ↦ elim (from_wire d) [ None ↦ false | Some n ↦ leb (length n) (length expected) && same n (take (length n) expected) ]
+     ]
+ 
+ -- The first failing check on two decoded certificates.
+
+## Refusal diagnostic
+
+error: `rw`: no occurrence of the path's left endpoint in the goal. The path's other endpoint does occur in the goal: `← same-itself dns` in the list rewrites that one. Else write the family yourself and transport, `subst (λ x. …) (sym e) t`. The search is in what the goal computes to. A call of which no clause has fired shows only its arguments, unless the list names its definition, as in `rw (e, d) t`. Looked for `same dns dns` in the goal `leb (length dns) (length dns) && same dns (take (length dns) dns) ≡ true`
+  --> spec/lemmas/ChainOk.antt:89:39
+   |
+89 | name-chain ii lk dns sl nl l1 l2 hc = rw (san-back dns l1 l2, canonical-from_wire dns hc, same-itself dns) refl
+   |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (looked inside `leb`, `Prim.Native.Nat.compare`)
+
+found 1 error

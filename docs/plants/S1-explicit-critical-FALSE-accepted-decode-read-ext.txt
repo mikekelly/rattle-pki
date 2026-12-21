@@ -1,0 +1,198 @@
+plant: S1: explicit critical FALSE accepted (decode read_ext)
+target: //decode:pki_decode.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/decode/src/lib.rt w/decode/src/lib.rt
+index a258f0d..bdda495 100644
+--- i/decode/src/lib.rt
++++ w/decode/src/lib.rt
+@@ -79,7 +79,7 @@ fn read_ext(c: &[u8]) -> Option<ExtOut>
+         None => None,
+         Some((oid, rest)) => {
+             let crit = starts_critical(&rest);
+-            let v = if crit { read_tag(4, &rest[3..]) } else { read_tag(4, &rest) };
++            let v = if crit || (rest.len() >= 3 && rest[0] == 1 && rest[1] == 1 && rest[2] == 0) { read_tag(4, &rest[3..]) } else { read_tag(4, &rest) };
+             match v {
+                 None => None,
+                 Some((value, _after)) => Some(ExtOut { oid, critical: crit, value }),
+
+## Refusal diagnostic
+
+error: `read_ext` has goals that its tactic doesn't prove
+  --> decode/src/lib.rt:75:1
+   |
+75 | fn read_ext(c: &[u8]) -> Option<ExtOut>
+   | ^
+      this-call : ThisCall
+      args : { c : slice-RefSlice-Value ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { c-length : (2 * (length args.c.now)) < (address_space target); c-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.c.now; }
+      read_tag : { result : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); ensures : ⟦value : result ≡ der.read_tag t s.now; short : (p : List ℕ × List ℕ) → result ≡ Some p → length p.0 < 65536⟧ where t = 6, s = args.c, result = read_tag.result; range-variants : { Some : (this-field-0 : TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))) → (read_tag.result ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))) this-field-0) → BothFacts (vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) this-field-0.0) (vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) this-field-0.1); }; }
+      in-Some : { field-0 : TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)); is : read_tag.result ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))) in-Some.field-0; }
+      ranges-value-field-0-field-0 : { oid-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) in-Some.field-0.0; }
+      ranges-value-field-0-field-1 : { rest-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) in-Some.field-0.1; }
+      deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref.result; }; range-length : (2 * (length deref.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) deref.result.now; }
+      starts_critical-crit : { result : Bool; ensures : { value : ⟦result ≡ d.starts_with d.CRITICAL l.now⟧ where l = deref.result, result = starts_critical-crit.result; }; }
+      if-crit : { is : starts_critical-crit.result ≡ false; }
+      len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some.field-0.1; }, result = len.result; }; range : len.result < (address_space target); }
+      if-len-ge3 : { is : 3 ≤ len.result; }
+      deref-then-len-ge3 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-len-ge3.result; }; range-length; range-items; }
+      element-value : { value : ℕ; is : get_elem? deref-then-len-ge3.result.now 0 ≡ Some element-value.value; }
+      ranges-value : { value : element-value.value < (2 ^ 8); }
+      if-deref-eq1 : { is : element-value.value ≡ 1; }
+      deref-then-deref-eq1 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-deref-eq1.result; }; range-length; range-items; }
+      element-value-2 : { value : ℕ; is : get_elem? deref-then-deref-eq1.result.now 1 ≡ Some element-value-2.value; }
+      ranges-value-2 : { value : element-value-2.value < (2 ^ 8); }
+      if-deref-eq1-then-deref-eq1 : { is : element-value-2.value ≡ 1; }
+      deref-then-deref-eq1-2 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-deref-eq1-2.result; }; range-length; range-items; }
+      -- no longer known: if-crit, len, if-len-ge3, deref-then-len-ge3, element-value, ranges-value, if-deref-eq1, deref-then-deref-eq1, element-value-2, ranges-value-2, if-deref-eq1-then-deref-eq1, deref-then-deref-eq1-2
+      after-if-crit-in-Some : { branch :
+      | inl way
+        if-crit : { is : starts_critical-crit.result ≡ true; }
+      | inr way
+        if-crit : { is : starts_critical-crit.result ≡ false; }
+        len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some.field-0.1; }, result = len.result; }; range : len.result < (address_space target); }
+        if-len-ge3 : { is : 3 ≤ len.result; }
+        deref-then-len-ge3 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-len-ge3.result; }; range-length; range-items; }
+        element-value : { value : ℕ; is : get_elem? deref-then-len-ge3.result.now 0 ≡ Some element-value.value; }
+        ranges-value : { value : element-value.value < (2 ^ 8); }
+        if-deref-eq1 : { is : element-value.value ≡ 1; }
+        deref-then-deref-eq1 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-deref-eq1.result; }; range-length; range-items; }
+        element-value-2 : { value : ℕ; is : get_elem? deref-then-deref-eq1.result.now 1 ≡ Some element-value-2.value; }
+        ranges-value-2 : { value : element-value-2.value < (2 ^ 8); }
+        if-deref-eq1-then-deref-eq1 : { is : element-value-2.value ≡ 1; }
+        deref-then-deref-eq1-2 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-deref-eq1-2.result; }; range-length; range-items; }
+        element-value-3 : { value : ℕ; is : get_elem? deref-then-deref-eq1-2.result.now 2 ≡ Some element-value-3.value; }
+        ranges-value-3 : { value : element-value-3.value < (2 ^ 8); }
+        if-deref-eq0 : { is : element-value-3.value ≡ 0; }
+      }
+      deref-then-deref-eq0 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-deref-eq0.result; }; range-length; range-items; }
+      -- no longer known: in-Some, ranges-value-field-0-field-0, ranges-value-field-0-field-1, deref, starts_critical-crit, after-if-crit-in-Some, deref-then-deref-eq0
+      match-read_tag : { value : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); value-2 : option-Option-Value ExtOut-Value; value-is_full : Bool; branch :
+      | inl way
+        in-None : { is : read_tag.result ≡ option-Option-make-None (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); }
+        value-is : match-read_tag.value ≡ read_tag.result
+        value-2-is : match-read_tag.value-2 ≡ option-Option-make-None ExtOut-Value
+        value-is_full-is : match-read_tag.value-is_full ≡ true
+      | inr way
+        in-Some : { field-0 : TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)); is : read_tag.result ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))) in-Some.field-0; }
+        ranges-value-field-0-field-0 : { oid-facts; }
+        ranges-value-field-0-field-1 : { rest-facts; }
+        deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref.result; }; range-length; range-items; }
+        starts_critical-crit : { result : Bool; ensures : { value : ⟦result ≡ d.starts_with d.CRITICAL l.now⟧ where l = deref.result, result = starts_critical-crit.result; }; }
+        after-if-crit : { v : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); branch :
+        | inl way
+          after-if-crit-in-Some : { branch :
+          | inl way
+            if-crit : { is : starts_critical-crit.result ≡ true; }
+          | inr way
+            if-crit : { is : starts_critical-crit.result ≡ false; }
+            len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some.field-0.1; }, result = len.result; }; range : len.result < (address_space target); }
+            if-len-ge3 : { is : 3 ≤ len.result; }
+            deref-then-len-ge3 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-len-ge3.result; }; range-length; range-items; }
+            element-value : { value : ℕ; is : get_elem? deref-then-len-ge3.result.now 0 ≡ Some element-value.value; }
+            ranges-value : { value : element-value.value < (2 ^ 8); }
+            if-deref-eq1 : { is : element-value.value ≡ 1; }
+            deref-then-deref-eq1 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-deref-eq1.result; }; range-length; range-items; }
+            element-value-2 : { value : ℕ; is : get_elem? deref-then-deref-eq1.result.now 1 ≡ Some element-value-2.value; }
+            ranges-value-2 : { value : element-value-2.value < (2 ^ 8); }
+            if-deref-eq1-then-deref-eq1 : { is : element-value-2.value ≡ 1; }
+            deref-then-deref-eq1-2 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-deref-eq1-2.result; }; range-length; range-items; }
+            element-value-3 : { value : ℕ; is : get_elem? deref-then-deref-eq1-2.result.now 2 ≡ Some element-value-3.value; }
+            ranges-value-3 : { value : element-value-3.value < (2 ^ 8); }
+            if-deref-eq0 : { is : element-value-3.value ≡ 0; }
+          }
+          deref-then-deref-eq0 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-deref-eq0.result; }; range-length; range-items; }
+          index : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦picks self slice result⟧ where self = { start = 3; }, slice = deref-then-deref-eq0.result, result = index.result; }; range-length; range-items; }
+          read_tag-v : { result : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); ensures : ⟦value : result ≡ der.read_tag t s.now; short : (p : List ℕ × List ℕ) → result ≡ Some p → length p.0 < 65536⟧ where t = 4, s = index.result, result = read_tag-v.result; range-variants; }
+          v-is : after-if-crit.v ≡ read_tag-v.result
+        | inr way
+          if-crit : { is : starts_critical-crit.result ≡ false; }
+          len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some.field-0.1; }, result = len.result; }; range : len.result < (address_space target); }
+          not-then-len-ge3 : { branch :
+          | inl way
+            if-len-ge3 : { is : len.result < 3; }
+          | inr (inl way)
+            if-len-ge3 : { is : 3 ≤ len.result; }
+            deref-then-len-ge3 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-len-ge3.result; }; range-length; range-items; }
+            element-value : { value : ℕ; is : get_elem? deref-then-len-ge3.result.now 0 ≡ Some element-value.value; }
+            ranges-value : { value : element-value.value < (2 ^ 8); }
+            if-deref-eq1 : { is : ¬ (element-value.value ≡ 1); }
+          | inr (inr (inl way))
+            -- as in the way before, through ranges-value
+            if-deref-eq1 : { is : element-value.value ≡ 1; }
+            deref-then-deref-eq1 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-deref-eq1.result; }; range-length; range-items; }
+            element-value-2 : { value : ℕ; is : get_elem? deref-then-deref-eq1.result.now 1 ≡ Some element-value-2.value; }
+            ranges-value-2 : { value : element-value-2.value < (2 ^ 8); }
+            if-deref-eq1-then-deref-eq1 : { is : ¬ (element-value-2.value ≡ 1); }
+          | inr (inr (inr way))
+            -- as in the way before, through ranges-value-2
+            if-deref-eq1-then-deref-eq1 : { is : element-value-2.value ≡ 1; }
+            deref-then-deref-eq1-2 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-then-deref-eq1-2.result; }; range-length; range-items; }
+            element-value-3 : { value : ℕ; is : get_elem? deref-then-deref-eq1-2.result.now 2 ≡ Some element-value-3.value; }
+            ranges-value-3 : { value : element-value-3.value < (2 ^ 8); }
+            if-deref-eq0 : { is : ¬ (element-value-3.value ≡ 0); }
+          }
+          deref-else-len-ge3 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.1; }, result = deref-else-len-ge3.result; }; range-length; range-items; }
+          read_tag-v-else-len-ge3 : { result : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); ensures : ⟦value : result ≡ der.read_tag t s.now; short : (p : List ℕ × List ℕ) → result ≡ Some p → length p.0 < 65536⟧ where t = 4, s = deref-else-len-ge3.result, result = read_tag-v-else-len-ge3.result; range-variants; }
+          v-is : after-if-crit.v ≡ read_tag-v-else-len-ge3.result
+        }
+        ranges-after-if-crit : { v-variants : { Some : (this-field-0 : TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))) → (after-if-crit.v ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))) this-field-0) → BothFacts (vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) this-field-0.0) (vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) this-field-0.1); }; }
+        match-v : { v : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); value : option-Option-Value ExtOut-Value; oid-is_full : Bool; v-is_full : Bool; branch :
+        | inl way
+          in-None-v : { is : after-if-crit.v ≡ option-Option-make-None (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); }
+          v-is : match-v.v ≡ after-if-crit.v
+          value-is : match-v.value ≡ option-Option-make-None ExtOut-Value
+          oid-is_full-is : match-v.oid-is_full ≡ true
+          v-is_full-is : match-v.v-is_full ≡ true
+        | inr way
+          in-Some-v : { field-0 : TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)); is : after-if-crit.v ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))) in-Some-v.field-0; }
+          ranges-value : { value-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) in-Some-v.field-0.0; }
+          ranges-v-field-0-field-1 : { _after-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) in-Some-v.field-0.1; }
+          drop-_after : ⟦dropped self⟧ where self = in-Some-v.field-0.1
+          v-is : match-v.v ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))) (in-Some-v.field-0.0, in-Some-v.field-0.1)
+          value-is : match-v.value ≡ option-Option-make-Some ExtOut-Value (ExtOut-make-ExtOut in-Some.field-0.0 starts_critical-crit.result in-Some-v.field-0.0)
+          oid-is_full-is : match-v.oid-is_full ≡ false
+          v-is_full-is : match-v.v-is_full ≡ false
+        }
+        if-v : { branch :
+        | inl way
+          if-v : { is : match-v.v-is_full ≡ true; }
+          drop-v : ⟦dropped self⟧ where self = match-v.v
+        | inr way
+          if-v : { is : match-v.v-is_full ≡ false; }
+        }
+        drop-rest : ⟦dropped self⟧ where self = in-Some.field-0.1
+        if-oid : { branch :
+        | inl way
+          if-oid : { is : match-v.oid-is_full ≡ true; }
+          drop-oid : ⟦dropped self⟧ where self = in-Some.field-0.0
+        | inr way
+          if-oid : { is : match-v.oid-is_full ≡ false; }
+        }
+        value-is : match-read_tag.value ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))) (in-Some.field-0.0, in-Some.field-0.1)
+        value-2-is : match-read_tag.value-2 ≡ match-v.value
+        value-is_full-is : match-read_tag.value-is_full ≡ false
+      }
+      if-value : { branch :
+      | inl way
+        if-value : { is : match-read_tag.value-is_full ≡ true; }
+        drop-value : ⟦dropped self⟧ where self = match-read_tag.value
+      | inr way
+        if-value : { is : match-read_tag.value-is_full ≡ false; }
+      }
+    goal returns, line 88 : ⟦result ≡ d.read_ext c.now⟧ where c = args.c, result = match-read_tag.value-2
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_decode.crate.needs use read_ext-returns-goal
+      pub read_ext-returns {𝓁} : read_ext-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      read_ext-returns known = grind_qf
+
+found 1 error

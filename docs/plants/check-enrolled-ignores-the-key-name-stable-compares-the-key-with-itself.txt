@@ -1,0 +1,33 @@
+plant: check_enrolled ignores the key (name-stable: compares the key with itself)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..a1efdf8 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -329,5 +329,5 @@ pub fn check_enrolled(p: &ValidatedPeer, expected_der: &[u8], expected_public: &
+ {
+     let k = p.leaf_public.to_bytes();
+     let e = expected_public.to_bytes();
+-    same(&p.leaf_der, expected_der) && same(&k, &e)
++    same(&p.leaf_der, expected_der) && same(&k, &k)
+ }
+
+## Refusal diagnostic
+
+error: computed as far as they go, the two types differ only where one has `known.to_bytes-e.result` (expected) and the other has `known.to_bytes-k.result` (found)
+   --> validate/proofs/Lib.antt:348:58
+    |
+348 |         let s1 : way.same-then-same.result ≡ same K Ep = way.same-then-same.ensures.value in
+    |                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      as printed, the two types differ only where one has `known.to_bytes-e.result` (expected), right after `way.same-then-same.result ≡ same known.to_bytes-k.result`
+      and the other has `known.to_bytes-k.result` (found)
+      expected type `way.same-then-same.result ≡ same known.to_bytes-k.result known.to_bytes-e.result`
+      but this has type `way.same-then-same.result ≡ same known.to_bytes-k.result known.to_bytes-k.result`
+      one side (found) is shown computed, as a hole's goal is
+      `same known.to_bytes-k.result known.to_bytes-e.result` computes no further: `same` matches on `known.to_bytes-k.result`
+
+found 1 error

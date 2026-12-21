@@ -1,0 +1,99 @@
+plant: B-R3 twin: refused_kind d = cond (exts_absent d) 3 1
+target: //spec:pki_spec.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/spec/specs/Decode.antt w/spec/specs/Decode.antt
+index be8dc4c..616fe9a 100644
+--- i/spec/specs/Decode.antt
++++ w/spec/specs/Decode.antt
+@@ -318,4 +318,4 @@ exts_absent d = elim (cert_shape d) [ None ↦ false | Some s ↦ not s.3 ]
+ -- TBS without its extensions field; else Malformed (1). The field checks that depend on the
+ -- algorithm or follow the missing field are not reached, so those come first.
+ abbrev pub refused_kind : List ℕ → ℕ
+-refused_kind d = cond (alg_unsupported d) 2 (cond (exts_absent d) 3 1)
++refused_kind d = cond (exts_absent d) 3 1
+
+## Refusal diagnostic
+
+error: expected type `1 ≤ refused_kind d`, but this has type `1 ≤ cond (alg_unsupported d) 2 (cond {A = ℕ} (exts_absent d) 3 1)`
+   --> spec/lemmas/DecodeCore.antt:150:22
+    |
+150 | refused_kind-pos d = kind-pos (alg_unsupported d) (exts_absent d)
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      computed as far as they go, the two types are `1 ≤ cond {A = ℕ} (exts_absent d) 3 1` (expected) and `1 ≤ cond (alg_unsupported d) 2 (cond {A = ℕ} (exts_absent d) 3 1)` (found)
+      `omega` may prove what is wanted; `omega h` also reads a term `h`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) ≡`
+   --> spec/lemmas/DecodeKats.antt:251:18
+    |
+251 | kind-ml-dsa-44 = refl
+    |                  ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44)` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) ≡ refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44)`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw ECDSA (alg_id 65) EXTS) ECDSA) ≡`
+   --> spec/lemmas/DecodeKats.antt:254:14
+    |
+254 | kind-ecdsa = refl
+    |              ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw ECDSA (alg_id 65) EXTS) ECDSA)` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw ECDSA (alg_id 65) EXTS) ECDSA) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw ECDSA (alg_id 65) EXTS) ECDSA) ≡ refused_kind (cert_raw (tbs_raw ECDSA (alg_id 65) EXTS) ECDSA)`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw ALG87_NULL (alg_id 65) EXTS) ALG87_NULL) ≡`
+   --> spec/lemmas/DecodeKats.antt:257:25
+    |
+257 | kind-ml-dsa-87-params = refl
+    |                         ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw ALG87_NULL (alg_id 65) EXTS) ALG87_NULL)` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw ALG87_NULL (alg_id 65) EXTS) ALG87_NULL) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw ALG87_NULL (alg_id 65) EXTS) ALG87_NULL) ≡ refused_kind (cert_raw (tbs_raw ALG87_NULL (alg_id 65) EXTS) ALG87_NULL)`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw (alg_id 87) ALG44 EXTS) (alg_id 87)) ≡`
+   --> spec/lemmas/DecodeKats.antt:260:19
+    |
+260 | kind-key-alg-44 = refl
+    |                   ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw (alg_id 87) ALG44 EXTS) (alg_id 87))` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw (alg_id 87) ALG44 EXTS) (alg_id 87)) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw (alg_id 87) ALG44 EXTS) (alg_id 87)) ≡ refused_kind (cert_raw (tbs_raw (alg_id 87) ALG44 EXTS) (alg_id 87))`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw (alg_id 87) (alg_id 65) EXTS) (alg_id 65)) ≡`
+   --> spec/lemmas/DecodeKats.antt:263:22
+    |
+263 | kind-outer-differs = refl
+    |                      ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw (alg_id 87) (alg_id 65) EXTS) (alg_id 65))` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw (alg_id 87) (alg_id 65) EXTS) (alg_id 65)) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw (alg_id 87) (alg_id 65) EXTS) (alg_id 65)) ≡ refused_kind (cert_raw (tbs_raw (alg_id 87) (alg_id 65) EXTS) (alg_id 65))`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) ≡`
+   --> spec/lemmas/DecodeKats.antt:288:24
+    |
+288 | kind-alg-and-unknown = refl
+    |                        ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44)` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) ≡ refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44)`
+
+error: as printed, the two types differ only where one has `Some 2` (expected), right after `… ) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB ≡`
+   --> spec/lemmas/DecodeKats.antt:294:30
+    |
+294 | path-alg-before-extensions = refl
+    |                              ^^^^
+      and the other has `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB`
+      (found)
+      computed as far as they go, the two types are `Path (Option ℕ) (Some 1) (Some 2)` (expected) and `Path (Option ℕ) (Some 1) (Some 1)` (found)
+      expected type `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB ≡ Some 2`
+      but this has type `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB ≡ path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB`
+
+found 8 errors

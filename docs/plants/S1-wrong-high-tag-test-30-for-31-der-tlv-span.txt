@@ -1,0 +1,81 @@
+plant: S1: wrong high-tag test, 30 for 31 (der tlv_span)
+target: //der:pki_der.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/der/src/lib.rt w/der/src/lib.rt
+index 1e7cec6..1880ef2 100644
+--- i/der/src/lib.rt
++++ w/der/src/lib.rt
+@@ -105,7 +105,7 @@ fn tlv_span(buf: &[u8], at: usize) -> Option<(u8, usize, usize)>
+         return None;
+     }
+     let t: u8 = buf[at];
+-    if t % 32u8 == 31u8 {
++    if t % 32u8 == 30u8 {
+         return None;
+     }
+     match read_len_at(buf, at + 1usize) {
+
+## Refusal diagnostic
+
+error: `tlv_span` has goals that its tactic doesn't prove
+  --> der/src/lib.rt:99:1
+   |
+99 | fn tlv_span(buf: &[u8], at: usize) -> Option<(u8, usize, usize)>
+   | ^
+      this-call : ThisCall
+      args : { buf : slice-RefSlice-Value ℕ; at : ℕ; }
+      requires : ⟦at ≤ length buf.now⟧ where buf = args.buf, at = args.at
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { buf-length : (2 * (length args.buf.now)) < (address_space target); buf-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.buf.now; at : args.at < (address_space target); }
+      len-n : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.buf, result = len-n.result; }; range : len-n.result < (address_space target); }
+      if-at-n : { is : len-n.result ≤ args.at; }
+      -- no longer known: if-at-n
+      if-at-n : { is : args.at < len-n.result; }
+      element-buf : { value : ℕ; is : get_elem? args.buf.now args.at ≡ Some element-buf.value; }
+      ranges-t : { t : element-buf.value < (2 ^ 8); }
+      if-t-eq30 : { is : element-buf.value % 32 ≡ 30; }
+    goal returns-then-t-eq30, line 109 : ⟦result ≡ span.span at (der.read_tlv (drop at buf.now))⟧ where buf = args.buf, at = args.at, result = option-Option-make-None (TupleOf (cons ℕ (cons ℕ (cons ℕ nil))))
+      -- no longer known: if-t-eq30
+      if-t-eq30 : { is : ¬ (element-buf.value % 32 ≡ 30); }
+      read_len_at : { result : option-Option-Value (TupleOf (cons ℕ (cons ℕ nil))); ensures : ⟦value : span.lift buf.now result ≡ der.read_len (drop at buf.now); place : (p : ℕ × ℕ) → result ≡ Some p → (p.1 ≡ at + length (der.len_octets p.0)) × (p.1 ≤ length buf.now) × (p.0 < 65536)⟧ where buf = args.buf, at = args.at + 1, result = read_len_at.result; range-variants : { Some : (this-field-0 : TupleOf (cons ℕ (cons ℕ nil))) → (read_len_at.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ nil))) this-field-0) → BothFacts (this-field-0.0 < (address_space target)) (this-field-0.1 < (address_space target)); }; }
+      in-Some : { field-0 : TupleOf (cons ℕ (cons ℕ nil)); is : read_len_at.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ nil))) in-Some.field-0; }
+      ranges-len : { len : in-Some.field-0.0 < (address_space target); }
+      ranges-s : { s : in-Some.field-0.1 < (address_space target); }
+      if-len-n : { is : in-Some.field-0.0 ≤ (len-n.result - in-Some.field-0.1); }
+      -- no longer known: in-Some, ranges-len, ranges-s, if-len-n
+      match-read_len_at : { value : option-Option-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))); branch :
+      | inl way
+        in-None : { is : read_len_at.result ≡ option-Option-make-None (TupleOf (cons ℕ (cons ℕ nil))); }
+        value-is : match-read_len_at.value ≡ option-Option-make-None (TupleOf (cons ℕ (cons ℕ (cons ℕ nil))))
+      | inr way
+        in-Some : { field-0 : TupleOf (cons ℕ (cons ℕ nil)); is : read_len_at.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ nil))) in-Some.field-0; }
+        ranges-len : { len : in-Some.field-0.0 < (address_space target); }
+        ranges-s : { s : in-Some.field-0.1 < (address_space target); }
+        if-len-n : { value : option-Option-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))); branch :
+        | inl way
+          if-len-n : { is : (len-n.result - in-Some.field-0.1) < in-Some.field-0.0; }
+          value-is : if-len-n.value ≡ option-Option-make-None (TupleOf (cons ℕ (cons ℕ (cons ℕ nil))))
+        | inr way
+          if-len-n : { is : in-Some.field-0.0 ≤ (len-n.result - in-Some.field-0.1); }
+          value-is : if-len-n.value ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) { 0 = element-buf.value; 1 = in-Some.field-0.1; 2 = in-Some.field-0.1 + in-Some.field-0.0; }
+        }
+        ranges-if-len-n : { value-variants : { Some : (this-field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) → (if-len-n.value ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ nil)))) this-field-0) → BothFacts (this-field-0.0 < (2 ^ 8)) (BothFacts (this-field-0.1 < (address_space target)) (this-field-0.2 < (address_space target))); }; }
+        value-is : match-read_len_at.value ≡ if-len-n.value
+      }
+      ranges-match-read_len_at : { value-variants; }
+    goal returns, line 120 : ⟦result ≡ span.span at (der.read_tlv (drop at buf.now))⟧ where buf = args.buf, at = args.at, result = match-read_len_at.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_der.crate.needs use tlv_span-returns-then-t-eq30-goal
+      pub tlv_span-returns-then-t-eq30 {𝓁} : tlv_span-returns-then-t-eq30-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      tlv_span-returns-then-t-eq30 known = grind_qf
+
+found 1 error

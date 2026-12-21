@@ -1,0 +1,82 @@
+plant: S1: 0x83 length read as 0x82 (der read_len_at)
+target: //der:pki_der.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/der/src/lib.rt w/der/src/lib.rt
+index 1e7cec6..cf4f65a 100644
+--- i/der/src/lib.rt
++++ w/der/src/lib.rt
+@@ -80,7 +80,7 @@ fn read_len_at(buf: &[u8], at: usize) -> Option<(usize, usize)>
+         }
+         return Some((x as usize, at + 2usize));
+     }
+-    if b == 130u8 {
++    if b == 130u8 || b == 131u8 {
+         if at + 2usize >= n {
+             return None;
+         }
+
+## Refusal diagnostic
+
+error: `read_len_at` has goals that its tactic doesn't prove
+  --> der/src/lib.rt:60:1
+   |
+60 | fn read_len_at(buf: &[u8], at: usize) -> Option<(usize, usize)>
+   | ^
+      this-call : ThisCall
+      args : { buf : slice-RefSlice-Value ℕ; at : ℕ; }
+      requires : ⟦at ≤ length buf.now⟧ where buf = args.buf, at = args.at
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { buf-length : (2 * (length args.buf.now)) < (address_space target); buf-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.buf.now; at : args.at < (address_space target); }
+      len-n : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.buf, result = len-n.result; }; range : len-n.result < (address_space target); }
+      if-at-n : { is : len-n.result ≤ args.at; }
+      -- no longer known: if-at-n
+      if-at-n : { is : args.at < len-n.result; }
+      element-buf : { value : ℕ; is : get_elem? args.buf.now args.at ≡ Some element-buf.value; }
+      ranges-b : { b : element-buf.value < (2 ^ 8); }
+      if-b-lt128 : { is : element-buf.value < 128; }
+      -- no longer known: if-b-lt128
+      if-b-lt128 : { is : 128 ≤ element-buf.value; }
+      if-b-eq129 : { is : element-buf.value ≡ 129; }
+      if-at-n-then-b-eq129 : { is : len-n.result ≤ (args.at + 1); }
+      -- no longer known: if-at-n-then-b-eq129
+      if-at-n-then-b-eq129 : { is : (args.at + 1) < len-n.result; }
+      element-buf-2 : { value : ℕ; is : get_elem? args.buf.now (args.at + 1) ≡ Some element-buf-2.value; }
+      ranges-x : { x : element-buf-2.value < (2 ^ 8); }
+      if-x-lt128 : { is : element-buf-2.value < 128; }
+      -- no longer known: if-x-lt128
+      if-x-lt128 : { is : 128 ≤ element-buf-2.value; }
+      -- no longer known: if-b-eq129, if-at-n-then-b-eq129, element-buf-2, ranges-x, if-x-lt128
+      if-b-eq129 : { is : ¬ (element-buf.value ≡ 129); }
+      after-if-b-eq130-2 : { branch :
+      | inl way
+        if-b-eq130 : { is : element-buf.value ≡ 130; }
+      | inr way
+        if-b-eq130 : { is : ¬ (element-buf.value ≡ 130); }
+        if-b-eq131 : { is : element-buf.value ≡ 131; }
+      }
+      if-at-n-then-b-eq131 : { is : len-n.result ≤ (args.at + 2); }
+      -- no longer known: if-at-n-then-b-eq131
+      if-at-n-then-b-eq131 : { is : (args.at + 2) < len-n.result; }
+      element-buf-2 : { value : ℕ; is : get_elem? args.buf.now (args.at + 1) ≡ Some element-buf-2.value; }
+      ranges-x : { x : element-buf-2.value < (2 ^ 8); }
+      element-buf-3 : { value : ℕ; is : get_elem? args.buf.now (args.at + 2) ≡ Some element-buf-3.value; }
+      ranges-y : { y : element-buf-3.value < (2 ^ 8); }
+      if-x-eq0 : { is : element-buf-2.value ≡ 0; }
+      -- no longer known: if-x-eq0
+      if-x-eq0 : { is : ¬ (element-buf-2.value ≡ 0); }
+    goal returns-then-b-eq131, line 92 : ⟦span.lift buf.now result ≡ der.read_len (drop at buf.now)⟧ where buf = args.buf, at = args.at, result = option-Option-make-Some (TupleOf (cons ℕ (cons ℕ nil))) ((element-buf-2.value * 256) + element-buf-3.value, args.at + 3)
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_der.crate.needs use read_len_at-returns-then-b-eq131-goal
+      pub read_len_at-returns-then-b-eq131 {𝓁} : read_len_at-returns-then-b-eq131-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      read_len_at-returns-then-b-eq131 known = grind_qf
+
+found 1 error

@@ -1,0 +1,55 @@
+plant: B-R2: assemble storing a signature other than the one in the DER
+target: //pki:pki_api.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/pki/src/lib.rt w/pki/src/lib.rt
+index 3a0d4a1..9c2b312 100644
+--- i/pki/src/lib.rt
++++ w/pki/src/lib.rt
+@@ -92,7 +92,8 @@ pub fn assemble(log: &CryptoLog, p: PreparedCertificate, sig: &Sig87, sig_entry:
+     let bytes: [u8; 4627] = sig.to_bytes();
+     let der: Vec<u8> = pki_x509::encode_cert(p.tbs(), 87u8, &bytes);
+     let mut signature: Vec<u8> = Vec::new();
+-    signature.extend_from_slice(&bytes);
++    let zero: [u8; 4627] = [0u8; 4627];
++    signature.extend_from_slice(&zero);
+     IssuedCertificate { der: der, prepared: p, signature: signature, sig_entry: sig_entry }
+ }
+ 
+
+## Refusal diagnostic
+
+error: `assemble` has goals that its tactic doesn't prove
+  --> pki/src/lib.rt:85:1
+   |
+85 | pub fn assemble(log: &CryptoLog, p: PreparedCertificate, sig: &Sig87, sig_entry: usize, issuer_public: &Public87, issuer: u64) -> IssuedCertificate
+   | ^
+      this-call : ThisCall
+      args : { log : RefValue sig-CryptoLog-Value; p : issue-PreparedCertificate-Value; sig : RefValue keys-Sig87-Value; sig_entry : ℕ; issuer_public : RefValue keys-Public87-Value; issuer : ℕ; }
+      requires : ⟦signed : get_elem? log.now.entries sig_entry ≡ Some (s.entry st.Sign st.CertIssue issuer_public.now (msg.tbs p.0) sig.now true); same_issuer : p.1 ≡ issuer; bound : p.5 ≡ issuer_public.now⟧ where log = args.log, p = args.p, sig = args.sig, sig_entry = args.sig_entry, issuer_public = args.issuer_public, issuer = args.issuer
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { sig_entry : args.sig_entry < (address_space target); issuer : args.issuer < (2 ^ 64); }
+      to_bytes-bytes : { result : List ℕ; ensures : { value : ⟦result ≡ self.now⟧ where self = args.sig, result = to_bytes-bytes.result; }; range-length : length to_bytes-bytes.result ≡ 4627; range-items : EachItem ℕ (λ item. item < (2 ^ 8)) to_bytes-bytes.result; }
+      tbs : { result : slice-RefSlice-Value ℕ; ensures : ⟦value : result.now ≡ self.now.0; size : length result.now ≤ 3543; bound : ((self.now.4 ≡ 0) × (self.now.5 ≡ self.now.3) × ((run : List ℕ) × (t0 : ℕ) × (result.now ≡ x.encode_tbs (x.root_model run self.now.2 t0 self.now.3)) × (dec.wf_tbs (x.root_model run self.now.2 t0 self.now.3) ≡ true))) ⊎ ((self.now.4 ≡ 1) × ((i : x.IssuerInfo) × (run : List ℕ) × (now : ℕ) × (i.key_id ≡ x.ski self.now.5) × (result.now ≡ x.encode_tbs (x.int_model i run self.now.2 now self.now.3)) × (dec.wf_tbs (x.int_model i run self.now.2 now self.now.3) ≡ true))) ⊎ ((self.now.4 ≡ 2) × ((i : x.IssuerInfo) × (nb : ℕ) × (na : ℕ) × (dns : List ℕ) × (i.key_id ≡ x.ski self.now.5) × (result.now ≡ x.encode_tbs (x.leaf_model i self.now.2 nb na self.now.3 dns)) × (dec.wf_tbs (x.leaf_model i self.now.2 nb na self.now.3 dns) ≡ true)))⟧ where self = { now = args.p; }, result = tbs.result; range-length; range-items; }
+      encode_cert-der : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ x.encode_cert tbs.now a sig.now⟧ where tbs = tbs.result, a = 87, sig = { now = to_bytes-bytes.result; }, result = encode_cert-der.result; }; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) encode_cert-der.result; }
+      new-signature : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-signature.result; }; range-facts; }
+      borrow-extend_from_slice : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      extend_from_slice : { result : ⊤; ensures : { value : ⟦specs.clone.Appends T-Clone.is_clone self.old other.now self.new⟧ where self = { old = new-signature.result; new = borrow-extend_from_slice.new; }, other = { now = replicate 4627 0; }; }; }
+      ranges-returned-signature : { signature-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-extend_from_slice.new; }
+    goal invariant_of-result, line 97 : IssuedCertificate-invariant-IssuedCertificate-as-written encode_cert-der.result args.p borrow-extend_from_slice.new args.sig_entry
+      -- the invariant of `IssuedCertificate` is ⟦assembled : (der ≡ x.encode_cert prepared.0 87 signature) × (length signature ≡ 4627)⟧
+    goal returns, line 97 : ⟦result ≡ (x.encode_cert p.0 87 sig.now, p, sig.now, sig_entry)⟧ where p = args.p, sig = args.sig, sig_entry = args.sig_entry, result = IssuedCertificate-make-IssuedCertificate encode_cert-der.result args.p borrow-extend_from_slice.new args.sig_entry
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_api.crate.needs use assemble-invariant_of-result-goal
+      pub assemble-invariant_of-result {𝓁} : assemble-invariant_of-result-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      assemble-invariant_of-result known = grind_qf
+
+found 1 error

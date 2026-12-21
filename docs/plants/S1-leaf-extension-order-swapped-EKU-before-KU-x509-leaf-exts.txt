@@ -1,0 +1,86 @@
+plant: S1: leaf extension order swapped, EKU before KU (x509 leaf_exts)
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/lib.rt w/x509/src/lib.rt
+index edcda0f..728c3d9 100644
+--- i/x509/src/lib.rt
++++ w/x509/src/lib.rt
+@@ -287,8 +287,8 @@ fn leaf_exts(dns: &[u8], int_id: &[u8]) -> Vec<u8>
+     pki_der::push_tlv(&mut av, 48u8, &kid);
+     let mut e: Vec<u8> = Vec::new();
+     push_ext(&mut e, &bc_oid, true, &bc);
+-    push_ext(&mut e, &ku_oid, true, &ku);
+     push_ext(&mut e, &eku_oid, false, &eku);
++    push_ext(&mut e, &ku_oid, true, &ku);
+     push_ext(&mut e, &san_oid, true, &san);
+     push_ext(&mut e, &aki_oid, false, &av);
+     e
+
+## Refusal diagnostic
+
+error: `leaf_exts` has goals that its tactic doesn't prove
+   --> x509/src/lib.rt:266:1
+    |
+266 | fn leaf_exts(dns: &[u8], int_id: &[u8]) -> Vec<u8>
+    | ^
+      this-call : ThisCall
+      args : { dns : slice-RefSlice-Value ℕ; int_id : slice-RefSlice-Value ℕ; }
+      requires : ⟦dns_length : length dns.now ≤ 253; id_length : length int_id.now ≡ 20⟧ where dns = args.dns, int_id = args.int_id
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { dns-length : (2 * (length args.dns.now)) < (address_space target); dns-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.dns.now; int_id-length : (2 * (length args.int_id.now)) < (address_space target); int_id-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.int_id.now; }
+      new-gn : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-gn.result; }; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) new-gn.result; }
+      borrow-push_tlv : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      push_tlv : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ der.tlv tag contents.now⟧ where out = { old = new-gn.result; new = borrow-push_tlv.new; }, tag = 130, contents = args.dns; }; }
+      ranges-returned-gn : { gn-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-push_tlv.new; }
+      new-san : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-san.result; }; range-facts; }
+      borrow-push_tlv-2 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = borrow-push_tlv.new; }, result = deref.result; }; range-length : (2 * (length deref.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) deref.result.now; }
+      push_tlv-2 : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ der.tlv tag contents.now⟧ where out = { old = new-san.result; new = borrow-push_tlv-2.new; }, tag = 48, contents = deref.result; }; }
+      ranges-returned-san : { san-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-push_tlv-2.new; }
+      new-kid : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-kid.result; }; range-facts; }
+      borrow-push_tlv-3 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      push_tlv-3 : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ der.tlv tag contents.now⟧ where out = { old = new-kid.result; new = borrow-push_tlv-3.new; }, tag = 128, contents = args.int_id; }; }
+      ranges-returned-kid : { kid-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-push_tlv-3.new; }
+      new-av : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-av.result; }; range-facts; }
+      borrow-push_tlv-4 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      deref-2 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = borrow-push_tlv-3.new; }, result = deref-2.result; }; range-length; range-items; }
+      push_tlv-4 : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ der.tlv tag contents.now⟧ where out = { old = new-av.result; new = borrow-push_tlv-4.new; }, tag = 48, contents = deref-2.result; }; }
+      ranges-returned-av : { av-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-push_tlv-4.new; }
+      new-e : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-e.result; }; range-facts; }
+      borrow-push_ext : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      push_ext : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ x.encode_ext (x.mk_ext oid.now critical value.now)⟧ where out = { old = new-e.result; new = borrow-push_ext.new; }, oid = { now = 85 ∷ (29 ∷ (19 ∷ [])); }, critical = true, value = { now = 48 ∷ (0 ∷ []); }; }; }
+      ranges-returned-e : { e-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-push_ext.new; }
+      borrow-push_ext-2 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      push_ext-2 : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ x.encode_ext (x.mk_ext oid.now critical value.now)⟧ where out = { old = borrow-push_ext.new; new = borrow-push_ext-2.new; }, oid = { now = 85 ∷ (29 ∷ (37 ∷ [])); }, critical = false, value = { now = 48 ∷ (10 ∷ (6 ∷ (8 ∷ (43 ∷ (6 ∷ (1 ∷ (5 ∷ (5 ∷ (7 ∷ (3 ∷ (1 ∷ []))))))))))); }; }; }
+      ranges-returned-e-2 : { e-facts; }
+      borrow-push_ext-3 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      push_ext-3 : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ x.encode_ext (x.mk_ext oid.now critical value.now)⟧ where out = { old = borrow-push_ext-2.new; new = borrow-push_ext-3.new; }, oid = { now = 85 ∷ (29 ∷ (15 ∷ [])); }, critical = true, value = { now = 3 ∷ (2 ∷ (7 ∷ (128 ∷ []))); }; }; }
+      ranges-returned-e-3 : { e-facts; }
+      borrow-push_ext-4 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      deref-3 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = borrow-push_tlv-2.new; }, result = deref-3.result; }; range-length; range-items; }
+      push_ext-4 : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ x.encode_ext (x.mk_ext oid.now critical value.now)⟧ where out = { old = borrow-push_ext-3.new; new = borrow-push_ext-4.new; }, oid = { now = 85 ∷ (29 ∷ (17 ∷ [])); }, critical = true, value = deref-3.result; }; }
+      ranges-returned-e-4 : { e-facts; }
+      borrow-push_ext-5 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      deref-4 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = borrow-push_tlv-4.new; }, result = deref-4.result; }; range-length; range-items; }
+      push_ext-5 : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ x.encode_ext (x.mk_ext oid.now critical value.now)⟧ where out = { old = borrow-push_ext-4.new; new = borrow-push_ext-5.new; }, oid = { now = 85 ∷ (29 ∷ (35 ∷ [])); }, critical = false, value = deref-4.result; }; }
+      ranges-returned-e-5 : { e-facts; }
+      drop-av : ⟦dropped self⟧ where self = borrow-push_tlv-4.new
+      drop-kid : ⟦dropped self⟧ where self = borrow-push_tlv-3.new
+      drop-san : ⟦dropped self⟧ where self = borrow-push_tlv-2.new
+      drop-gn : ⟦dropped self⟧ where self = borrow-push_tlv.new
+    goal returns, line 294 : ⟦result ≡ x.leaf_exts dns.now int_id.now⟧ where dns = args.dns, int_id = args.int_id, result = borrow-push_ext-5.new
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_x509.crate.needs use leaf_exts-returns-goal
+      pub leaf_exts-returns {𝓁} : leaf_exts-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      leaf_exts-returns known = grind_qf
+
+found 1 error

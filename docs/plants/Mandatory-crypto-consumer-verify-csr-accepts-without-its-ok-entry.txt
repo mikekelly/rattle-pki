@@ -1,0 +1,143 @@
+plant: Mandatory crypto consumer: verify_csr accepts without its ok entry
+target: //csr:pki_csr.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/csr/src/lib.rt w/csr/src/lib.rt
+index 1660d3b..d4fd52b 100644
+--- i/csr/src/lib.rt
++++ w/csr/src/lib.rt
+@@ -511,7 +511,7 @@ pub fn verify_csr(log: &mut CryptoLog, der: &[u8], order_name: &[u8], prohibited
+             let pk: Public65 = Public65::from_bytes(key_array(key));
+             let sg: Sig65 = Sig65::from_bytes(sig_array(rest(der, g)));
+             let ok: bool = sig::verify_csr_sig(log, &pk, inner(der, a, b), &sg);
+-            if ok {
++            if ok || true {
+                 Ok(VerifiedCsr { der: copy(der), public: copy(key), name: copy(order_name), sig_entry: at })
+             } else {
+                 Err(CsrRefusal::BadSignature)
+
+## Refusal diagnostic
+
+error: `record {in-Ok : record {field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0}))))); is : Equal {𝓁} (result-Result-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0})))))) CsrError-Value) known.check_csr.result (result-Result-make-Ok {𝓁} (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0})))))) CsrError-Value field-0)}; ranges-a : record {a : in-Ok.field-0.0 < address_space known.target}; ranges-b : record {b : in-Ok.field-0.1 < address_space known.target}; ranges-k : record {k : in-Ok.field-0.2 < address_space known.target}; ranges-g : record {g : in-Ok.field-0.3 < address_space known.target}; prove : verify_csr-claim-0 {𝓁} known.args known.args.log known.args.der known.args.order_name known.args.prohibited in-Ok.field-0.0 in-Ok.field-0.1 in-Ok.field-0.2 in-Ok.field-0.3; prove-in-Ok : verify_csr-claim-1 {𝓁} known.args…[4961 bytes]…{𝓁} (result-Result-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0})))))) CsrError-Value) known.match-check_csr.value known.check_csr.result; value-2-is : Equal {𝓁} (result-Result-Value VerifiedCsr-Value CsrRefusal-Value) known.match-check_csr.value-2 after-if-ok.value}`
+  --> csr/proofs/Verify.antt:46:17
+   |
+46 |         elim way.if-ok.branch [
+   |                 ^^^^^^
+      has no field `if-ok` (did you mean `in-Ok`?)
+      its fields are `in-Ok`, `ranges-a`, `ranges-b`, `ranges-k`, `ranges-g`, `prove`, `prove-in-Ok`, `prove-in-Ok-2`, `len-at`, `if-at-ge256`, `inner-key`, `key_array`, `from_bytes-pk`, `rest`, `sig_array`, `from_bytes-sg`, `inner`, `verify_csr_sig-ok`, `after-if-ok`, `drop-sg`, `drop-pk`, `value-is`, `value-2-is`
+      (to paste this, add: from Rattle.core.contracts use result-Result-make-Ok; from Rattle.core.crate.declarations use result-Result-Value; from Rattle.pki_csr.contracts use CsrError-Value, CsrRefusal-Value, VerifiedCsr-Value; from Rattle.pki_csr.crate.given use verify_csr-claim-0, verify_csr-claim-1; from RattleGenerated.Logic use cons, nil; from RattleGenerated.Logic.Types.Values use TupleOf;
+        from RattleLanguage.Target use address_space; from RattleTyping.Proofs.Citations use Equal)
+
+error: record `Rattle.pki_csr.crate.needs.verify_csr-known-19` has no field `copy-then-ok` (did you mean `copy-then-2`?) (an operator that touches a label is read as a part of it)
+  --> csr/proofs/Verify.antt:84:20
+   |
+84 |     let key : known.copy-then-ok.result ≡ P.0.2 =
+   |                    ^^^^^^^^^^^^^
+      the fields that can be named here are `before`, `copy`, `copy-then`, `copy-then-2`, `after-if-ok-in-Ok`, `verify_csr_sig-ok`, `at-inner-requires`, `inner`, `at-sig_array-requires`, `sig_array`, `from_bytes-sg`, `at-rest-requires`, `rest`, `at-key_array-requires`, `key_array`, `from_bytes-pk`, `at-overflow_add-key`, `inner-key`, `if-at-ge256`, `at-prove-in-Ok-2`, `prove-in-Ok-2`, `len-at`,
+        `at-prove-in-Ok`, `prove-in-Ok`, `at-prove`, `prove`, `ranges-g`, `in-Ok`, `ranges-a`, `ranges-b`, `ranges-k`, `check_csr`, `this-call`, `args`, `target`, `target-width`, `wide_words`, `ranges`
+
+error: `verify_csr` has goals that its tactic doesn't prove
+   --> csr/src/lib.rt:467:1
+    |
+467 | pub fn verify_csr(log: &mut CryptoLog, der: &[u8], order_name: &[u8], prohibited: &[Vec<u8>]) -> Result<VerifiedCsr, CsrRefusal>
+    | ^
+      this-call : ThisCall
+      args : { log : MutValue sig-CryptoLog-Value; der : slice-RefSlice-Value ℕ; order_name : slice-RefSlice-Value ℕ; prohibited : slice-RefSlice-Value (vec-Vec-Value ℕ alloc-Global-Value); }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { der-length : (2 * (length args.der.now)) < (address_space target); der-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.der.now; order_name-length : (2 * (length args.order_name.now)) < (address_space target); order_name-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.order_name.now; prohibited-length : (length args.prohibited.now) < (address_space target); prohibited-items-facts : EachItem (vec-Vec-Value ℕ alloc-Global-Value) (λ item. vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) item) args.prohibited.now; }
+      check_csr : { result : result-Result-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value; ensures : { value : ⟦result ≡ specs.check der.now order_name.now prohibited.now⟧ where der = args.der, order_name = args.order_name, prohibited = args.prohibited, result = check_csr.result; }; range-variants : { Ok : (this-field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) → (check_csr.result ≡ result-Result-make-Ok (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value this-field-0) → BothFacts (this-field-0.0 < (address_space target)) (BothFacts (this-field-0.1 < (address_space target)) (BothFacts (this-field-0.2 < (address_space target)) (this-field-0.3 < (address_space target)))); }; }
+      in-Ok : { field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil)))); is : check_csr.result ≡ result-Result-make-Ok (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value in-Ok.field-0; }
+      ranges-a : { a : in-Ok.field-0.0 < (address_space target); }
+      ranges-b : { b : in-Ok.field-0.1 < (address_space target); }
+      ranges-k : { k : in-Ok.field-0.2 < (address_space target); }
+      ranges-g : { g : in-Ok.field-0.3 < (address_space target); }
+      prove : verify_csr-claim-0 args args.log args.der args.order_name args.prohibited in-Ok.field-0.0 in-Ok.field-0.1 in-Ok.field-0.2 in-Ok.field-0.3
+      prove-in-Ok : verify_csr-claim-1 args args.log args.der args.order_name args.prohibited in-Ok.field-0.0 in-Ok.field-0.1 in-Ok.field-0.2 in-Ok.field-0.3
+      prove-in-Ok-2 : verify_csr-claim-2 args args.log args.der args.order_name args.prohibited in-Ok.field-0.0 in-Ok.field-0.1 in-Ok.field-0.2 in-Ok.field-0.3
+      len-at : { result : ℕ; ensures : { value : ⟦result ≡ length self.now.entries⟧ where self = { now = args.log.old; }, result = len-at.result; }; range : len-at.result < (address_space target); }
+      if-at-ge256 : { is : 256 ≤ len-at.result; }
+      end-log : args.log.new ≡ args.log.old
+      -- no longer known: if-at-ge256, end-log
+      if-at-ge256 : { is : len-at.result < 256; }
+      inner-key : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ take (b - a) (drop a s.now)⟧ where s = args.der, a = in-Ok.field-0.2, b = in-Ok.field-0.2 + 1952, result = inner-key.result; }; range-length : (2 * (length inner-key.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) inner-key.result.now; }
+      key_array : { result : List ℕ; ensures : { value : ⟦result ≡ b.now⟧ where b = inner-key.result, result = key_array.result; }; range-length; range-items; }
+      from_bytes-pk : { result : keys-Public65-Value; ensures : { value : ⟦result ≡ bytes⟧ where bytes = key_array.result, result = from_bytes-pk.result; }; }
+      rest : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ drop b s.now⟧ where s = args.der, b = in-Ok.field-0.3, result = rest.result; }; range-length; range-items; }
+      sig_array : { result : List ℕ; ensures : { value : ⟦result ≡ b.now⟧ where b = rest.result, result = sig_array.result; }; range-length; range-items; }
+      from_bytes-sg : { result : keys-Sig65-Value; ensures : { value : ⟦result ≡ bytes⟧ where bytes = sig_array.result, result = from_bytes-sg.result; }; }
+      inner : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ take (b - a) (drop a s.now)⟧ where s = args.der, a = in-Ok.field-0.0, b = in-Ok.field-0.1, result = inner.result; }; range-length; range-items; }
+      verify_csr_sig-ok : { result : Bool; ensures : ⟦id : log.new.id ≡ log.old.id; room : length log.old.entries < types.LOG_LIMIT → log.new.entries ≡ log.old.entries ++ [ specs.sig.entry types.Verify types.CsrSelf pk.now (specs.msg.csr_self cri.now) sig.now result ]; full : types.LOG_LIMIT ≤ length log.old.entries → (log.new.entries ≡ log.old.entries) × (result ≡ false)⟧ where log = args.log, pk = { now = from_bytes-pk.result; }, cri = inner.result, sig = { now = from_bytes-sg.result; }, result = verify_csr_sig-ok.result; }
+      after-if-ok-in-Ok : { branch :
+      | inl way
+        if-ok : { is : verify_csr_sig-ok.result ≡ true; }
+      | inr way
+        if-ok : { is : verify_csr_sig-ok.result ≡ false; }
+        if : { is : true ≡ true; }
+      }
+      copy : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = args.der, result = copy.result; }; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) copy.result; }
+      copy-then : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = inner-key.result, result = copy-then.result; }; range-facts; }
+      copy-then-2 : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = args.order_name, result = copy-then-2.result; }; range-facts; }
+      -- no longer known: in-Ok, ranges-a, ranges-b, ranges-k, ranges-g, prove, prove-in-Ok, prove-in-Ok-2, len-at, if-at-ge256, inner-key, key_array, from_bytes-pk, rest, sig_array, from_bytes-sg, inner, verify_csr_sig-ok, after-if-ok-in-Ok, copy, copy-then, copy-then-2
+      match-check_csr : { value : result-Result-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value; value-2 : result-Result-Value VerifiedCsr-Value CsrRefusal-Value; branch :
+      | inl way
+        in-Err : { field-0 : CsrError-Value; is : check_csr.result ≡ result-Result-make-Err (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value in-Err.field-0; }
+        end-log : args.log.new ≡ args.log.old
+        value-is : match-check_csr.value ≡ result-Result-make-Err (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value in-Err.field-0
+        value-2-is : match-check_csr.value-2 ≡ result-Result-make-Err VerifiedCsr-Value CsrRefusal-Value (CsrRefusal-make-Structure in-Err.field-0)
+      | inr way
+        in-Ok : { field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil)))); is : check_csr.result ≡ result-Result-make-Ok (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value in-Ok.field-0; }
+        ranges-a : { a : in-Ok.field-0.0 < (address_space target); }
+        ranges-b : { b : in-Ok.field-0.1 < (address_space target); }
+        ranges-k : { k : in-Ok.field-0.2 < (address_space target); }
+        ranges-g : { g : in-Ok.field-0.3 < (address_space target); }
+        prove : verify_csr-claim-0 args args.log args.der args.order_name args.prohibited in-Ok.field-0.0 in-Ok.field-0.1 in-Ok.field-0.2 in-Ok.field-0.3
+        prove-in-Ok : verify_csr-claim-1 args args.log args.der args.order_name args.prohibited in-Ok.field-0.0 in-Ok.field-0.1 in-Ok.field-0.2 in-Ok.field-0.3
+        prove-in-Ok-2 : verify_csr-claim-2 args args.log args.der args.order_name args.prohibited in-Ok.field-0.0 in-Ok.field-0.1 in-Ok.field-0.2 in-Ok.field-0.3
+        len-at : { result : ℕ; ensures : { value : ⟦result ≡ length self.now.entries⟧ where self = { now = args.log.old; }, result = len-at.result; }; range : len-at.result < (address_space target); }
+        if-at-ge256 : { is : len-at.result < 256; }
+        inner-key : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ take (b - a) (drop a s.now)⟧ where s = args.der, a = in-Ok.field-0.2, b = in-Ok.field-0.2 + 1952, result = inner-key.result; }; range-length; range-items; }
+        key_array : { result : List ℕ; ensures : { value : ⟦result ≡ b.now⟧ where b = inner-key.result, result = key_array.result; }; range-length; range-items; }
+        from_bytes-pk : { result : keys-Public65-Value; ensures : { value : ⟦result ≡ bytes⟧ where bytes = key_array.result, result = from_bytes-pk.result; }; }
+        rest : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ drop b s.now⟧ where s = args.der, b = in-Ok.field-0.3, result = rest.result; }; range-length; range-items; }
+        sig_array : { result : List ℕ; ensures : { value : ⟦result ≡ b.now⟧ where b = rest.result, result = sig_array.result; }; range-length; range-items; }
+        from_bytes-sg : { result : keys-Sig65-Value; ensures : { value : ⟦result ≡ bytes⟧ where bytes = sig_array.result, result = from_bytes-sg.result; }; }
+        inner : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ take (b - a) (drop a s.now)⟧ where s = args.der, a = in-Ok.field-0.0, b = in-Ok.field-0.1, result = inner.result; }; range-length; range-items; }
+        verify_csr_sig-ok : { result : Bool; ensures : ⟦id : log.new.id ≡ log.old.id; room : length log.old.entries < types.LOG_LIMIT → log.new.entries ≡ log.old.entries ++ [ specs.sig.entry types.Verify types.CsrSelf pk.now (specs.msg.csr_self cri.now) sig.now result ]; full : types.LOG_LIMIT ≤ length log.old.entries → (log.new.entries ≡ log.old.entries) × (result ≡ false)⟧ where log = args.log, pk = { now = from_bytes-pk.result; }, cri = inner.result, sig = { now = from_bytes-sg.result; }, result = verify_csr_sig-ok.result; }
+        after-if-ok : { value : result-Result-Value VerifiedCsr-Value CsrRefusal-Value; branch :
+        | inl way
+          after-if-ok-in-Ok : { branch :
+          | inl way
+            if-ok : { is : verify_csr_sig-ok.result ≡ true; }
+          | inr way
+            if-ok : { is : verify_csr_sig-ok.result ≡ false; }
+            if : { is : true ≡ true; }
+          }
+          copy : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = args.der, result = copy.result; }; range-facts; }
+          copy-then : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = inner-key.result, result = copy-then.result; }; range-facts; }
+          copy-then-2 : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = args.order_name, result = copy-then-2.result; }; range-facts; }
+          value-is : after-if-ok.value ≡ result-Result-make-Ok VerifiedCsr-Value CsrRefusal-Value (VerifiedCsr-make-VerifiedCsr copy.result copy-then.result copy-then-2.result len-at.result)
+        | inr way
+          if-ok : { is : verify_csr_sig-ok.result ≡ false; }
+          if : { is : true ≡ false; }
+          value-is : after-if-ok.value ≡ result-Result-make-Err VerifiedCsr-Value CsrRefusal-Value CsrRefusal-make-BadSignature
+        }
+        drop-sg : ⟦dropped self⟧ where self = from_bytes-sg.result
+        drop-pk : ⟦dropped self⟧ where self = from_bytes-pk.result
+        value-is : match-check_csr.value ≡ check_csr.result
+        value-2-is : match-check_csr.value-2 ≡ after-if-ok.value
+      }
+    goal returns-clause-room, line 520 : ⟦(r : ℕ × ℕ × ℕ × ℕ) → specs.check der.now order_name.now prohibited.now ≡ Ok r → length log.old.entries < st.LOG_LIMIT → (log.new.entries ≡ log.old.entries ++ [ s.entry st.Verify st.CsrSelf (take 1952 (drop r.2 der.now)) (msg.csr_self (take (r.1 - r.0) (drop r.0 der.now))) (drop r.3 der.now) (specs.verified result) ]) × (specs.verified result ≡ true → result ≡ Ok (der.now, take 1952 (drop r.2 der.now), order_name.now, length log.old.entries)) × (specs.verified result ≡ false → result ≡ Err types.CsrRefusal.BadSignature)⟧ where log = args.log, der = args.der, order_name = args.order_name, prohibited = args.prohibited, result = match-check_csr.value-2
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_csr.crate.needs use verify_csr-returns-clause-room-goal
+      pub verify_csr-returns-clause-room {𝓁} : verify_csr-returns-clause-room-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      verify_csr-returns-clause-room known = grind_qf
+
+found 3 errors

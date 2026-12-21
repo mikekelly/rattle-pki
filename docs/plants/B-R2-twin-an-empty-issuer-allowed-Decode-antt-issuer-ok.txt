@@ -1,0 +1,42 @@
+plant: B-R2 twin: an empty issuer allowed (Decode.antt issuer_ok)
+target: //spec:pki_spec.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/spec/specs/Decode.antt w/spec/specs/Decode.antt
+index be8dc4c..5e213a9 100644
+--- i/spec/specs/Decode.antt
++++ w/spec/specs/Decode.antt
+@@ -124,7 +124,7 @@ name_ok n =
+ 
+ -- An issuer Name: of the profile and not empty (RFC 5280 §4.1.2.4).
+ abbrev pub issuer_ok : List ℕ → Bool
+-issuer_ok n = not (same n NAME_EMPTY) && name_ok n
++issuer_ok n = name_ok n
+ 
+ -- An OBJECT IDENTIFIER's contents (X.690 §8.19): non-empty, the last octet ends a component,
+ -- and no component begins with 0x80 (minimal base-128). `start` says a component begins here.
+
+## Refusal diagnostic
+
+error: on the face `i = 0` this λ's body is `not (same n NAME_EMPTY) && name_ok n`, but the extension (path) type requires `issuer_ok n` there
+   --> spec/lemmas/DecodeRoles.antt:242:24
+    |
+242 | issuer-of n e h = λ i. not (e i) && h i
+    |                        ^^^^^^^^^^^^^^^^
+      what the two values compute to is not shown, because neither could be computed (found: computing it took more than 200000 steps; required: computing it took more than 200000 steps)
+
+error: as printed, the two types differ only where one has `None` (expected), right after `… = LEAF.subject; key_alg = LEAF.key_alg; key = LEAF.key; exts = LEAF.exts}) ≡`
+   --> spec/lemmas/DecodeKats.antt:200:24
+    |
+200 | refuses-issuer-empty = refl
+    |                        ^^^^
+      and the other has `decode_tbs (encode_tbs record {serial = LEAF.serial; sig_alg = LEAF.sig_alg; issuer = NAME_EMPTY; no…[78 bytes]…; key_alg = LEAF.key_alg; key = LEAF.key; exts = LEAF.exts})`
+      (found)
+      computed as far as they go, the first 4096 bytes of the two types are identical
+      expected type `decode_tbs (encode_tbs record {serial = LEAF.serial; sig_alg = LEAF.sig_alg; issuer = NAME_EMPTY; not_before = LEAF.not_before; not_after = LEAF.not_after; subject = LEAF.subject; key_alg = LEAF.key_alg; key = LEAF.key; exts = LEAF.exts}) ≡ None`
+      but this has type `decode_tbs (encode_tbs record {serial = LEAF.serial; sig_alg = LEAF.sig_alg; issuer = NAME_EMPTY; not_before = LEAF.not_before; not_after = LEAF.not_after; subject = LEAF.subject; key_alg = LEAF.key_alg; key = LEAF.key; exts = LEAF.exts}) ≡ decode_tbs (encode_tbs record {serial = LEAF.serial; sig_alg = LEAF.sig_alg; issuer = NAME_EMPTY; not_before = LEAF.not_before;
+        not_after = LEAF.not_after; subject = LEAF.subject; key_alg = LEAF.key_alg; key = LEAF.key; exts = LEAF.exts})`
+
+found 2 errors

@@ -1,0 +1,39 @@
+plant: B-R3 code: validate_server hashes anchor.subject (validate)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..56b0fdc 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -178,7 +178,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+         return Err(ValidationError::BadSignature);
+     }
+     let mut h = [0u8; 48];
+-    sha2::sha384(&anchor.spki, &mut h);
++    sha2::sha384(&anchor.subject, &mut h);
+     Ok(ValidatedPeer {
+         leaf_der: copy(leaf_der),
+         intermediate_der: copy(int_der),
+
+## Refusal diagnostic
+
+error: expected type `known.fields_of-anchor.subject ≡ ?4 this_target known two sn`, but this has type `known.fields_of-anchor.spki ≡ known.args.anchor.now.2`
+   --> validate/proofs/Lib.antt:266:54
+    |
+266 |           ∙ ap sha384 (known.deref-3.ensures.value ∙ sym (ap (λ x. x.2) known.fields_of-anchor.is))
+    |                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      here `?4` is the implicit argument {c} of `◌∙◌` (introduced at 266:24)
+      one side (found) is shown computed, as a hole's goal is
+
+error: expected type `known.fields_of-anchor.subject ≡ ?4 this_target known`, but this has type `known.fields_of-anchor.spki ≡ known.args.anchor.now.2`
+   --> validate/proofs/Lib.antt:332:54
+    |
+332 |           ∙ ap sha384 (known.deref-3.ensures.value ∙ sym (ap (λ x. x.2) known.fields_of-anchor.is))
+    |                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      here `?4` is the implicit argument {c} of `◌∙◌` (introduced at 332:24)
+      one side (found) is shown computed, as a hole's goal is
+
+found 2 errors

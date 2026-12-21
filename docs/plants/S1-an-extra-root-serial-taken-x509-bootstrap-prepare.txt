@@ -1,0 +1,75 @@
+plant: S1: an extra root serial taken (x509 bootstrap_prepare)
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: caught-by-checker
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/issue.rt w/x509/src/issue.rt
+index fd233b4..ce3e653 100644
+--- i/x509/src/issue.rt
++++ w/x509/src/issue.rt
+@@ -618,6 +618,10 @@ pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key:
+         Ok(p) => p,
+     };
+     let rinfo: IssuerInfo = root_info(rid, run, t0, root_key);
++    let extra: SerialAlloc = match rc.take() {
++        None => return Err(IssueError::Ids),
++        Some(a) => a,
++    };
+     let s2: SerialAlloc = match rc.take() {
+         None => return Err(IssueError::Ids),
+         Some(a) => a,
+
+## Refusal diagnostic
+
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+   --> x509/src/issue.rt:626:17
+    |
+626 |         None => return Err(IssueError::Ids),
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: the value is at x509/src/issue.rt:621:9
+    |
+621 |     let extra: SerialAlloc = match rc.take() {
+    |         ^^^^^
+
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+   --> x509/src/issue.rt:630:19
+    |
+630 |         Err(e) => return Err(e),
+    |                   ^^^^^^^^^^^^^
+note: the value is at x509/src/issue.rt:621:9
+    |
+621 |     let extra: SerialAlloc = match rc.take() {
+    |         ^^^^^
+
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+   --> x509/src/issue.rt:636:17
+    |
+636 |         None => return Err(IssueError::Ids),
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: the value is at x509/src/issue.rt:621:9
+    |
+621 |     let extra: SerialAlloc = match rc.take() {
+    |         ^^^^^
+
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+   --> x509/src/issue.rt:641:19
+    |
+641 |         Err(e) => return Err(e),
+    |                   ^^^^^^^^^^^^^
+note: the value is at x509/src/issue.rt:621:9
+    |
+621 |     let extra: SerialAlloc = match rc.take() {
+    |         ^^^^^
+
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+   --> x509/src/issue.rt:654:1
+    |
+654 | }
+    | ^
+note: the value is at x509/src/issue.rt:621:9
+    |
+621 |     let extra: SerialAlloc = match rc.take() {
+    |         ^^^^^
+
+found 5 errors

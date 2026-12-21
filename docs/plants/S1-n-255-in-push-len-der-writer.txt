@@ -1,0 +1,85 @@
+plant: S1: n < 255 in push_len (der writer)
+target: //der:pki_der.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/der/src/lib.rt w/der/src/lib.rt
+index 1e7cec6..5e763a7 100644
+--- i/der/src/lib.rt
++++ w/der/src/lib.rt
+@@ -14,7 +14,7 @@ pub fn push_len(out: &mut Vec<u8>, n: usize)
+ {
+     if n < 128usize {
+         out.push(n as u8);
+-    } else if n < 256usize {
++    } else if n < 255usize {
+         out.push(129u8);
+         out.push(n as u8);
+     } else {
+
+## Refusal diagnostic
+
+error: `push_len` has goals that its tactic doesn't prove
+  --> der/src/lib.rt:11:1
+   |
+11 | pub fn push_len(out: &mut Vec<u8>, n: usize)
+   | ^
+      this-call : ThisCall
+      args : { out : MutValue (vec-Vec-Value ℕ alloc-Global-Value); n : ℕ; }
+      requires : ⟦n < 65536⟧ where n = args.n
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { out-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) args.out.old; n : args.n < (address_space target); }
+      if-n-lt128 : { is : args.n < 128; }
+      -- no longer known: if-n-lt128
+      if-n-lt128 : { is : 128 ≤ args.n; }
+      if-n-lt255 : { is : args.n < 255; }
+      borrow-push-then-n-lt255 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      push-then-n-lt255 : { result : ⊤; ensures : { value : ⟦self.new ≡ self.old ++ [ value ]⟧ where self = { old = args.out.old; new = borrow-push-then-n-lt255.new; }, value = 129; }; }
+      ranges-returned-out : { out-facts; }
+      -- no longer known: if-n-lt255, borrow-push-then-n-lt255, push-then-n-lt255, ranges-returned-out
+      if-n-lt255 : { is : 255 ≤ args.n; }
+      borrow-push-else-n-lt255 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      push-else-n-lt255 : { result : ⊤; ensures : { value : ⟦self.new ≡ self.old ++ [ value ]⟧ where self = { old = args.out.old; new = borrow-push-else-n-lt255.new; }, value = 130; }; }
+      ranges-returned-out : { out-facts; }
+      borrow-push-else-n-lt255-2 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      push-else-n-lt255-2 : { result : ⊤; ensures : { value : ⟦self.new ≡ self.old ++ [ value ]⟧ where self = { old = borrow-push-else-n-lt255.new; new = borrow-push-else-n-lt255-2.new; }, value = args.n / 256; }; }
+      ranges-returned-out-2 : { out-facts; }
+      -- no longer known: if-n-lt128, if-n-lt255, borrow-push-else-n-lt255, push-else-n-lt255, ranges-returned-out, borrow-push-else-n-lt255-2, push-else-n-lt255-2, ranges-returned-out-2
+      if-n-lt128 : { branch :
+      | inl way
+        if-n-lt128 : { is : args.n < 128; }
+        push : { result : ⊤; ensures : { value : ⟦self.new ≡ self.old ++ [ value ]⟧ where self = args.out, value = args.n; }; }
+      | inr way
+        if-n-lt128 : { is : 128 ≤ args.n; }
+        if-n-lt255 : { branch :
+        | inl way
+          if-n-lt255 : { is : args.n < 255; }
+          borrow-push-then-n-lt255 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+          push-then-n-lt255 : { result : ⊤; ensures : { value : ⟦self.new ≡ self.old ++ [ value ]⟧ where self = { old = args.out.old; new = borrow-push-then-n-lt255.new; }, value = 129; }; }
+          ranges-returned-out : { out-facts; }
+          push-then-n-lt255-2 : { result : ⊤; ensures : { value : ⟦self.new ≡ self.old ++ [ value ]⟧ where self = { old = borrow-push-then-n-lt255.new; new = args.out.new; }, value = args.n; }; }
+        | inr way
+          if-n-lt255 : { is : 255 ≤ args.n; }
+          borrow-push-else-n-lt255 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+          push-else-n-lt255 : { result : ⊤; ensures : { value : ⟦self.new ≡ self.old ++ [ value ]⟧ where self = { old = args.out.old; new = borrow-push-else-n-lt255.new; }, value = 130; }; }
+          ranges-returned-out : { out-facts; }
+          borrow-push-else-n-lt255-2 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+          push-else-n-lt255-2 : { result : ⊤; ensures : { value : ⟦self.new ≡ self.old ++ [ value ]⟧ where self = { old = borrow-push-else-n-lt255.new; new = borrow-push-else-n-lt255-2.new; }, value = args.n / 256; }; }
+          ranges-returned-out-2 : { out-facts; }
+          push-else-n-lt255-3 : { result : ⊤; ensures : { value : ⟦self.new ≡ self.old ++ [ value ]⟧ where self = { old = borrow-push-else-n-lt255-2.new; new = args.out.new; }, value = args.n % 256; }; }
+        }
+      }
+    goal returns, line 24 : ⟦out.new ≡ out.old ++ der.len_octets n⟧ where out = args.out, n = args.n
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_der.crate.needs use push_len-returns-goal
+      pub push_len-returns {𝓁} : push_len-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      push_len-returns known = grind_qf
+
+found 1 error

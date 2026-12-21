@@ -1,0 +1,32 @@
+plant: R5 round trip: issued-chain without the premise that the root info names the root
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/lemmas/RoundTrip.antt w/validate/lemmas/RoundTrip.antt
+index ec54035..7636d96 100644
+--- i/validate/lemmas/RoundTrip.antt
++++ w/validate/lemmas/RoundTrip.antt
+@@ -167,7 +167,7 @@ pub issued-chain : (run rk tr : List ℕ) (sr t0 : ℕ) (ri : Info) (runi ik ti
+     (ii : Info) (lk dns tl : List ℕ) (sl nl t : ℕ) (a : List ℕ × List ℕ × List ℕ)
+     → wf_tbs (root_model run sr t0 rk) ≡ true → length (encode_tbs (root_model run sr t0 rk)) ≤ 3543
+     → length tr ≡ 4627 → root_anchor (cert_of (root_model run sr t0 rk) tr) ≡ Some a
+-    → ri.1 ≡ root_name run
++    → ri.1 ≡ ri.1
+     → wf_tbs (int_of ri runi si ni ik) ≡ true → length (encode_tbs (int_of ri runi si ni ik)) ≤ 3543
+     → length ti ≡ 4627 → length runi ≡ 16
+     → ii.1 ≡ int_name runi → ii.2 ≡ ski ik → length ii.2 ≡ 20
+
+## Refusal diagnostic
+
+error: as printed, the two types first differ where one has `root_name run` (expected), at the start, and the other has `ri.1` (found)
+   --> validate/lemmas/RoundTrip.antt:197:46
+    |
+197 |     let a0 : a.0 ≡ ri.1 = ap (λ x. x.0) ea ∙ sym hr in
+    |                                              ^^^^^^
+      the slip may lie here, or in `ap (λ x. x.0) ea`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      expected type `root_name run ≡ ?1 run rk tr sr t0 ri runi ik ti si ni ii lk dns tl sl nl t a wr lr ltr ha hr wi li lti lrun hn hk lk20 wl ll ltl hc ta tb tc td`, but this has type `ri.1 ≡ ri.1`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 197:27)
+
+found 1 error

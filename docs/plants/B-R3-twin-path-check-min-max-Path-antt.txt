@@ -1,0 +1,62 @@
+plant: B-R3 twin: path_check min -> max (Path.antt)
+target: //spec:pki_spec.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/spec/specs/Path.antt w/spec/specs/Path.antt
+index b655cb1..2229ee8 100644
+--- i/spec/specs/Path.antt
++++ w/spec/specs/Path.antt
+@@ -17,7 +17,7 @@
+ 
+ from Prim.Native.Nat use suc, zero
+ from RattleGenerated.Prelude use
+-    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, min, not, take,
++    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, max, min, not, take,
+     true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
+ from Rattle.pki_der.specs.Der use seq, tlv
+ from Rattle.pki_dns.specs.Dns use from_wire
+@@ -161,7 +161,7 @@ abbrev pub path_check : Anchor → List ℕ → List ℕ → List ℕ → ℕ 
+ path_check a leaf int expected now =
+     elim (decode_cert_core leaf) [
+       None ↦ elim (decode_cert_core int) [
+-        None ↦ Some (min (refused_kind leaf) (refused_kind int))
++        None ↦ Some (max (refused_kind leaf) (refused_kind int))
+       | Some _ ↦ Some (refused_kind leaf)
+       ]
+     | Some l ↦ elim (decode_cert_core int) [
+
+## Refusal diagnostic
+
+error: expected type `path_check a leaf int e now ≡ Some 1 ↔ decode_cert_core leaf ≡ None × refused_kind leaf ≡ 1 ⊎ decode_cert_core int ≡ None × refused_kind int ≡ 1`
+   --> spec/lemmas/DecodeCore.antt:176:5
+    |
+176 |     malformed-gen (decode_cert_core leaf) (decode_cert_core int) (refused_kind leaf) (refused_kind int)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      but this has type `◌≡◌ {A = Option ℕ} (elim (decode_cert_core leaf) as (λ x. Option ℕ) [ None ↦ elim (decode_cert_core int) as (λ x. Option ℕ) [ None ↦ Some (min (refused_kind leaf) (refused_kind int)) | Some x ↦ Some (refused_kind leaf) ] | Some l ↦ elim (decode_cert_core int) as (λ x. Option ℕ) [ None ↦ Some (refused_kind int) | Some i ↦ decoded_check a l.0 i.0 e
+        now ] ]) (Some 1) ↔ decode_cert_core leaf ≡ None × refused_kind leaf ≡ 1 ⊎ decode_cert_core int ≡ None × refused_kind int ≡ 1`
+      what the two types compute to is not shown, because neither could be computed (expected: computing it took more than 200000 steps; found: computing it took more than 200000 steps)
+
+error: as printed, the two types differ only where one has `Some 2` (expected), right after `… ) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB ≡`
+   --> spec/lemmas/DecodeKats.antt:294:30
+    |
+294 | path-alg-before-extensions = refl
+    |                              ^^^^
+      and the other has `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB`
+      (found)
+      computed as far as they go, the two types are `Path (Option ℕ) (Some 3) (Some 2)` (expected) and `Path (Option ℕ) (Some 3) (Some 3)` (found)
+      expected type `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB ≡ Some 2`
+      but this has type `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB ≡ path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB`
+
+error: as printed, the two types differ only where one has `Some 1` (expected), right after `… ) ALG44) (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) CAT NB ≡`
+   --> spec/lemmas/DecodeKats.antt:301:24
+    |
+301 | path-malformed-first = refl
+    |                        ^^^^
+      and the other has `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) CAT NB` (found)
+      computed as far as they go, the two types are `Path (Option ℕ) (Some 2) (Some 1)` (expected) and `Path (Option ℕ) (Some 2) (Some 2)` (found)
+      expected type `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) CAT NB ≡ Some 1`
+      but this has type `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) CAT NB ≡ path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) (encode_cert (encode_tbs (BAD_OID_LEAF [])) 87 (rep 4627 5)) CAT NB`
+
+found 3 errors

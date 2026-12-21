@@ -1,0 +1,61 @@
+plant: R5 Mandatory crypto consumer (name-stable): true in place of the leaf's check
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..7184227 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -173,7 +173,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+     }
+     let ik = public87(&facts.int_key);
+     let s1 = sig87(&leaf_der[facts.leaf_sig_start..]);
+-    let ok1 = sig::verify_tbs(log, &ik, &leaf_der[facts.leaf_tbs_start..facts.leaf_tbs_end], &s1);
++    let ok1 = skipped::verify_tbs(log, &ik, &leaf_der[facts.leaf_tbs_start..facts.leaf_tbs_end], &s1);
+     if !ok1 {
+         return Err(ValidationError::BadSignature);
+     }
+@@ -190,6 +190,19 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+     })
+ }
+ 
++/// Planted: the signature check skipped. Nothing is recorded and the answer is true.
++mod skipped {
++    use rattle_http_shared::keys::{Public87, Sig87};
++    use rattle_http_shared::sig::CryptoLog;
++
++    pub fn verify_tbs(log: &mut CryptoLog, _pk: &Public87, _tbs: &[u8], _sig: &Sig87) -> bool
++        ensures id { log.new.id ≡ log.old.id }
++        ensures room { length log.old.entries < 256 → log.new.entries ≡ log.old.entries }
++    {
++        true
++    }
++}
++
+ /// Whether `n` is the empty Name.
+ fn empty_name(n: &[u8]) -> bool
+     ensures { result ≡ x.same n.now x.NAME_EMPTY }
+
+## Refusal diagnostic
+
+error: expected type `known.borrow-verify_tbs.new.entries ≡ ?1 this_target known two sn`
+   --> validate/proofs/Lib.antt:207:12
+    |
+207 |       R1 ∙ ap (λ x. x ++ [ entry Verify CertIssue known.public87-ik.result (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ]) N0
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      but this has type `known.borrow-verify_tbs.new.entries ++ entry Verify CertIssue known.public87-ik.result (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ∷ [] ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now true ∷ e1 known.args.chain.now false ∷ []`
+      the slip may lie here, or in `R1`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 207:7); the `_` at 204:34 was given its value when the text at 204:68–204:72 was checked; the `_` at 204:36 was given its value when the text at 204:73–204:78 was checked; the `_` at 204:38 was given its value when the text at 204:79–204:83 was checked
+
+error: expected type `known.borrow-verify_tbs.new.entries ≡ ?1 this_target known two sn`
+   --> validate/proofs/Lib.antt:258:12
+    |
+258 |       R1 ∙ ap (λ x. x ++ [ entry Verify CertIssue known.public87-ik.result (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ]) N0
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      but this has type `known.borrow-verify_tbs.new.entries ++ entry Verify CertIssue known.public87-ik.result (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ∷ [] ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now true ∷ e1 known.args.chain.now true ∷ []`
+      the slip may lie here, or in `R1`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 258:7); the `_` at 255:34 was given its value when the text at 255:68–255:72 was checked; the `_` at 255:36 was given its value when the text at 255:73–255:78 was checked; the `_` at 255:38 was given its value when the text at 255:79–255:83 was checked
+
+found 2 errors

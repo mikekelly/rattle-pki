@@ -1,0 +1,47 @@
+plant: Mandatory crypto consumer: e1 under a different key (the anchor key)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..813fa8d 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -173,7 +173,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+     }
+     let ik = public87(&facts.int_key);
+     let s1 = sig87(&leaf_der[facts.leaf_sig_start..]);
+-    let ok1 = sig::verify_tbs(log, &ik, &leaf_der[facts.leaf_tbs_start..facts.leaf_tbs_end], &s1);
++    let ok1 = sig::verify_tbs(log, &anchor.key, &leaf_der[facts.leaf_tbs_start..facts.leaf_tbs_end], &s1);
+     if !ok1 {
+         return Err(ValidationError::BadSignature);
+     }
+
+## Refusal diagnostic
+
+error: as printed, the two types differ only where one has `entry Verify CertIssue known.fields_of-anchor.key (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ∷ [] ≡ ?1 this_target known two sn`
+   --> validate/proofs/Lib.antt:207:12
+    |
+207 |       R1 ∙ ap (λ x. x ++ [ entry Verify CertIssue known.public87-ik.result (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ]) N0
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (expected), right after `known.borrow-verify_tbs.new.entries ++`
+      and the other has `entry Verify CertIssue known.public87-ik.result (tbs known.index-4.result.now) known.sig87-s1.result…[101 bytes]…args.chain.now true ∷ e1 known.args.chain.now false ∷ []`
+      (found)
+      expected type `known.borrow-verify_tbs.new.entries ++ entry Verify CertIssue known.fields_of-anchor.key (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ∷ [] ≡ ?1 this_target known two sn`
+      but this has type `known.borrow-verify_tbs.new.entries ++ entry Verify CertIssue known.public87-ik.result (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ∷ [] ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now true ∷ e1 known.args.chain.now false ∷ []`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 207:7); the `_` at 204:34 was given its value when the text at 204:68–204:72 was checked; the `_` at 204:36 was given its value when the text at 204:73–204:78 was checked; the `_` at 204:38 was given its value when the text at 204:79–204:83 was checked
+
+error: as printed, the two types differ only where one has `entry Verify CertIssue known.fields_of-anchor.key (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ∷ [] ≡ ?1 this_target known two sn`
+   --> validate/proofs/Lib.antt:258:12
+    |
+258 |       R1 ∙ ap (λ x. x ++ [ entry Verify CertIssue known.public87-ik.result (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ]) N0
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (expected), right after `known.borrow-verify_tbs.new.entries ++`
+      and the other has `entry Verify CertIssue known.public87-ik.result (tbs known.index-4.result.now) known.sig87-s1.result…[100 bytes]….args.chain.now true ∷ e1 known.args.chain.now true ∷ []`
+      (found)
+      expected type `known.borrow-verify_tbs.new.entries ++ entry Verify CertIssue known.fields_of-anchor.key (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ∷ [] ≡ ?1 this_target known two sn`
+      but this has type `known.borrow-verify_tbs.new.entries ++ entry Verify CertIssue known.public87-ik.result (tbs known.index-4.result.now) known.sig87-s1.result known.verify_tbs-ok1.result ∷ [] ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now true ∷ e1 known.args.chain.now true ∷ []`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 258:7); the `_` at 255:34 was given its value when the text at 255:68–255:72 was checked; the `_` at 255:36 was given its value when the text at 255:73–255:78 was checked; the `_` at 255:38 was given its value when the text at 255:79–255:83 was checked
+
+found 2 errors

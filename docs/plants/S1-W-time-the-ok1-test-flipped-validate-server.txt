@@ -1,0 +1,124 @@
+plant: S1 (W-time): the ok1 test flipped (validate_server)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..2a6f8d7 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -174,7 +174,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+     let ik = public87(&facts.int_key);
+     let s1 = sig87(&leaf_der[facts.leaf_sig_start..]);
+     let ok1 = sig::verify_tbs(log, &ik, &leaf_der[facts.leaf_tbs_start..facts.leaf_tbs_end], &s1);
+-    if !ok1 {
++    if ok1 {
+         return Err(ValidationError::BadSignature);
+     }
+     let mut h = [0u8; 48];
+
+## Refusal diagnostic
+
+error: module `Rattle.pki_validate.crate.needs` has no `validate_server-returns-then-not-ok1-clause-signed-goal` that can be named from here (did you mean `validate_server-returns-then-not-ok0-clause-signed-goal`?)
+ --> validate/proofs/Lib.antt:7:172
+  |
+7 | from Rattle.pki_validate.crate.needs use check_enrolled-returns-goal, validate_server-invariant_of-result-goal, validate_server-returns-then-len-ge256-clause-signed-goal, validate_server-returns-then-not-ok1-clause-signed-goal, validate_server-returns-clause-signed-goal
+  |                                                                                                                                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: record `Rattle.pki_validate.crate.needs.validate_server-known-36` has no field `if-not-ok1` (did you mean `if-not-ok0`?)
+   --> validate/proofs/Lib.antt:259:108
+    |
+259 |         ∙ append_assoc old [ e0 a c true ] _ ∙ ap (λ x. old ++ (e0 a c true ∷ [ x ])) (E1 ∙ ap (e1 c) known.if-not-ok1.is) in
+    |                                                                                                            ^^^^^^^^^^^
+      the fields that can be named here are `if-not-ok0`, `if-n-ge256`, `if-ok1`, `if-len-ge256`, `if-len-ne2`, `index-4`, `index-3`, `index-2`, `index`, `in-Ok`, `invariant_of-anchor`, `before`, `drop-facts-leaf_key`, `drop-facts-int_key`, `at-overflow_add-result`, `drop-s1`, `drop-ik`, `drop-s0`, `at-public65-requires`, `public65`, `copy-3`, `copy-2`, `deref-4`, `deref-3`, `borrow-sha384`,
+        `sha384`, `ranges-returned-h`, `copy`, `at-index-4-requires`, `verify_tbs-ok1`, `at-sig87-s1-requires`, `sig87-s1`, `at-index-3-requires`, `at-public87-ik-requires`, `public87-ik`, `deref-2`, `len-2`, `at-index-2-requires`, `borrow-verify_tbs`, `verify_tbs-ok0`, and 27 more
+
+error: `validate_server` has goals that its tactic doesn't prove
+   --> validate/src/lib.rt:137:1
+    |
+137 | pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u8>], expected: &[u8], now: u64)
+    | ^
+      this-call : ThisCall
+      args : { log : MutValue sig-CryptoLog-Value; anchor : RefValue TrustAnchor-Value; chain : slice-RefSlice-Value (vec-Vec-Value ℕ alloc-Global-Value); expected : slice-RefSlice-Value ℕ; now : ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { chain-length : (length args.chain.now) < (address_space target); chain-items-facts : EachItem (vec-Vec-Value ℕ alloc-Global-Value) (λ item. vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) item) args.chain.now; expected-length : (2 * (length args.expected.now)) < (address_space target); expected-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.expected.now; now : args.now < (2 ^ 64); }
+      len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.chain, result = len.result; }; range : len.result < (address_space target); }
+      if-len-ne2 : { is : ¬ (len.result ≡ 2); }
+      end-log : args.log.new ≡ args.log.old
+      -- no longer known: if-len-ne2, end-log
+      if-len-ne2 : { is : len.result ≡ 2; }
+      element-chain : { value : vec-Vec-Value ℕ alloc-Global-Value; is : get_elem? args.chain.now 0 ≡ Some element-chain.value; }
+      ranges-chain : { value-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) element-chain.value; }
+      deref-leaf_der : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = element-chain.value; }, result = deref-leaf_der.result; }; range-length : (2 * (length deref-leaf_der.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) deref-leaf_der.result.now; }
+      element-chain-2 : { value : vec-Vec-Value ℕ alloc-Global-Value; is : get_elem? args.chain.now 1 ≡ Some element-chain-2.value; }
+      ranges-chain-2 : { value-facts; }
+      deref-int_der : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = element-chain-2.value; }, result = deref-int_der.result; }; range-length; range-items; }
+      fields_of-anchor : { subject : vec-Vec-Value ℕ alloc-Global-Value; key : keys-Public87-Value; spki : vec-Vec-Value ℕ alloc-Global-Value; is : args.anchor.now ≡ TrustAnchor-make-TrustAnchor fields_of-anchor.subject fields_of-anchor.key fields_of-anchor.spki; }
+      ranges-fields_of-anchor : { anchor-subject-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-anchor.subject; anchor-spki-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-anchor.spki; }
+      invariant_of-anchor : TrustAnchor-invariant-TrustAnchor-as-written fields_of-anchor.subject fields_of-anchor.key fields_of-anchor.spki
+      deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-anchor.subject; }, result = deref.result; }; range-length; range-items; }
+      check_path : { result : result-Result-Value PathFacts-Value ℕ; ensures : ⟦checks : elim (path.path_check (specs.anchor anchor_subject.now) leaf.now int.now expected.now now) [ None ↦ (f : specs.PathView) × (result ≡ Ok f) | Some k ↦ result ≡ Err k ]; facts : (f : specs.PathView) → result ≡ Ok f → specs.Ties leaf.now int.now f⟧ where anchor_subject = deref.result, leaf = deref-leaf_der.result, int = deref-int_der.result, expected = args.expected, now = args.now, result = check_path.result; range-variants : { Err : (this-field-0 : ℕ) → (check_path.result ≡ result-Result-make-Err PathFacts-Value ℕ this-field-0) → this-field-0 < (2 ^ 8); }; }
+      in-Err : { field-0 : ℕ; is : check_path.result ≡ result-Result-make-Err PathFacts-Value ℕ in-Err.field-0; }
+      ranges-k : { k : in-Err.field-0 < (2 ^ 8); }
+      kind : { result : ValidationError-Value; ensures : { value : ⟦result ≡ specs.kind k⟧ where k = in-Err.field-0, result = kind.result; }; }
+      end-log : args.log.new ≡ args.log.old
+      -- no longer known: in-Err, ranges-k, kind, end-log
+      in-Ok : { field-0 : PathFacts-Value; is : check_path.result ≡ result-Result-make-Ok PathFacts-Value ℕ in-Ok.field-0; }
+      prove : validate_server-claim-0 args args.log args.anchor args.chain args.expected args.now deref-leaf_der.result deref-int_der.result in-Ok.field-0
+      len-n : { result : ℕ; ensures : { value : ⟦result ≡ length self.now.entries⟧ where self = { now = args.log.old; }, result = len-n.result; }; range : len-n.result < (address_space target); }
+      if-n-ge256 : { is : 256 ≤ len-n.result; }
+      fields_of-facts : { leaf_tbs_start : ℕ; leaf_tbs_end : ℕ; leaf_sig_start : ℕ; int_tbs_start : ℕ; int_tbs_end : ℕ; int_sig_start : ℕ; leaf_key : vec-Vec-Value ℕ alloc-Global-Value; int_key : vec-Vec-Value ℕ alloc-Global-Value; leaf_not_before : ℕ; leaf_not_after : ℕ; is : in-Ok.field-0 ≡ PathFacts-make-PathFacts fields_of-facts.leaf_tbs_start fields_of-facts.leaf_tbs_end fields_of-facts.leaf_sig_start fields_of-facts.int_tbs_start fields_of-facts.int_tbs_end fields_of-facts.int_sig_start fields_of-facts.leaf_key fields_of-facts.int_key fields_of-facts.leaf_not_before fields_of-facts.leaf_not_after; }
+      ranges-fields_of-facts : { facts-leaf_tbs_start : fields_of-facts.leaf_tbs_start < (address_space target); facts-leaf_tbs_end : fields_of-facts.leaf_tbs_end < (address_space target); facts-leaf_sig_start : fields_of-facts.leaf_sig_start < (address_space target); facts-int_tbs_start : fields_of-facts.int_tbs_start < (address_space target); facts-int_tbs_end : fields_of-facts.int_tbs_end < (address_space target); facts-int_sig_start : fields_of-facts.int_sig_start < (address_space target); facts-leaf_key-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-facts.leaf_key; facts-int_key-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-facts.int_key; facts-leaf_not_before : fields_of-facts.leaf_not_before < (2 ^ 64); facts-leaf_not_after : fields_of-facts.leaf_not_after < (2 ^ 64); }
+      drop-facts-leaf_key : ⟦dropped self⟧ where self = fields_of-facts.leaf_key
+      drop-facts-int_key : ⟦dropped self⟧ where self = fields_of-facts.int_key
+      end-log : args.log.new ≡ args.log.old
+      -- no longer known: if-n-ge256, fields_of-facts, ranges-fields_of-facts, drop-facts-leaf_key, drop-facts-int_key, end-log
+      if-n-ge256 : { is : len-n.result < 256; }
+      fields_of-facts : { leaf_tbs_start : ℕ; leaf_tbs_end : ℕ; leaf_sig_start : ℕ; int_tbs_start : ℕ; int_tbs_end : ℕ; int_sig_start : ℕ; leaf_key : vec-Vec-Value ℕ alloc-Global-Value; int_key : vec-Vec-Value ℕ alloc-Global-Value; leaf_not_before : ℕ; leaf_not_after : ℕ; is : in-Ok.field-0 ≡ PathFacts-make-PathFacts fields_of-facts.leaf_tbs_start fields_of-facts.leaf_tbs_end fields_of-facts.leaf_sig_start fields_of-facts.int_tbs_start fields_of-facts.int_tbs_end fields_of-facts.int_sig_start fields_of-facts.leaf_key fields_of-facts.int_key fields_of-facts.leaf_not_before fields_of-facts.leaf_not_after; }
+      ranges-fields_of-facts : { facts-leaf_tbs_start; facts-leaf_tbs_end; facts-leaf_sig_start; facts-int_tbs_start; facts-int_tbs_end; facts-int_sig_start; facts-leaf_key-facts; facts-int_key-facts; facts-leaf_not_before; facts-leaf_not_after; }
+      index : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦picks self slice result⟧ where self = { start = fields_of-facts.int_sig_start; }, slice = deref-int_der.result, result = index.result; }; range-length; range-items; }
+      sig87-s0 : { result : keys-Sig87-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = index.result, result = sig87-s0.result; }; }
+      index-2 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦picks self slice result⟧ where self = { start = fields_of-facts.int_tbs_start; end = fields_of-facts.int_tbs_end; }, slice = deref-int_der.result, result = index-2.result; }; range-length; range-items; }
+      borrow-verify_tbs : { new : sig-CryptoLog-Value; }
+      verify_tbs-ok0 : { result : Bool; ensures : ⟦id : log.new.id ≡ log.old.id; room : length log.old.entries < types.LOG_LIMIT → log.new.entries ≡ log.old.entries ++ [ specs.sig.entry types.Verify types.CertIssue pk.now (specs.msg.tbs tbs.now) sig.now result ]; full : types.LOG_LIMIT ≤ length log.old.entries → (log.new.entries ≡ log.old.entries) × (result ≡ false)⟧ where log = { old = args.log.old; new = borrow-verify_tbs.new; }, pk = { now = fields_of-anchor.key; }, tbs = index-2.result, sig = { now = sig87-s0.result; }, result = verify_tbs-ok0.result; }
+      if-not-ok0 : { is : verify_tbs-ok0.result ≡ false; }
+      drop-s0 : ⟦dropped self⟧ where self = sig87-s0.result
+      drop-facts-leaf_key : ⟦dropped self⟧ where self = fields_of-facts.leaf_key
+      drop-facts-int_key : ⟦dropped self⟧ where self = fields_of-facts.int_key
+      end-log : args.log.new ≡ borrow-verify_tbs.new
+      -- no longer known: if-not-ok0, drop-s0, drop-facts-leaf_key, drop-facts-int_key, end-log
+      if-not-ok0 : { is : verify_tbs-ok0.result ≡ true; }
+      len-2 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now.entries⟧ where self = { now = borrow-verify_tbs.new; }, result = len-2.result; }; range : len-2.result < (address_space target); }
+      if-len-ge256 : { is : 256 ≤ len-2.result; }
+      drop-s0 : ⟦dropped self⟧ where self = sig87-s0.result
+      drop-facts-leaf_key : ⟦dropped self⟧ where self = fields_of-facts.leaf_key
+      drop-facts-int_key : ⟦dropped self⟧ where self = fields_of-facts.int_key
+      end-log : args.log.new ≡ borrow-verify_tbs.new
+      -- no longer known: if-len-ge256, drop-s0, drop-facts-leaf_key, drop-facts-int_key, end-log
+      if-len-ge256 : { is : len-2.result < 256; }
+      deref-2 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-facts.int_key; }, result = deref-2.result; }; range-length; range-items; }
+      public87-ik : { result : keys-Public87-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = deref-2.result, result = public87-ik.result; }; }
+      index-3 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦picks self slice result⟧ where self = { start = fields_of-facts.leaf_sig_start; }, slice = deref-leaf_der.result, result = index-3.result; }; range-length; range-items; }
+      sig87-s1 : { result : keys-Sig87-Value; ensures : { value : ⟦result ≡ s.now⟧ where s = index-3.result, result = sig87-s1.result; }; }
+      index-4 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦picks self slice result⟧ where self = { start = fields_of-facts.leaf_tbs_start; end = fields_of-facts.leaf_tbs_end; }, slice = deref-leaf_der.result, result = index-4.result; }; range-length; range-items; }
+      verify_tbs-ok1 : { result : Bool; ensures : ⟦id : log.new.id ≡ log.old.id; room : length log.old.entries < types.LOG_LIMIT → log.new.entries ≡ log.old.entries ++ [ specs.sig.entry types.Verify types.CertIssue pk.now (specs.msg.tbs tbs.now) sig.now result ]; full : types.LOG_LIMIT ≤ length log.old.entries → (log.new.entries ≡ log.old.entries) × (result ≡ false)⟧ where log = { old = borrow-verify_tbs.new; new = args.log.new; }, pk = { now = public87-ik.result; }, tbs = index-4.result, sig = { now = sig87-s1.result; }, result = verify_tbs-ok1.result; }
+      if-ok1 : { is : verify_tbs-ok1.result ≡ true; }
+      drop-s1 : ⟦dropped self⟧ where self = sig87-s1.result
+      drop-ik : ⟦dropped self⟧ where self = public87-ik.result
+      drop-s0 : ⟦dropped self⟧ where self = sig87-s0.result
+      drop-facts-leaf_key : ⟦dropped self⟧ where self = fields_of-facts.leaf_key
+      drop-facts-int_key : ⟦dropped self⟧ where self = fields_of-facts.int_key
+    goal returns-then-ok1-clause-signed, line 178 : ⟦length chain.now ≡ 2 → specs.check anchor.now chain.now expected.now now ≡ None → specs.Framed anchor.now chain.now expected.now log.old.entries log.new.entries result st.LOG_LIMIT⟧ where log = args.log, anchor = args.anchor, chain = args.chain, expected = args.expected, now = args.now, result = result-Result-make-Err ValidatedPeer-Value ValidationError-Value ValidationError-make-BadSignature
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_validate.crate.needs use validate_server-returns-then-ok1-clause-signed-goal
+      pub validate_server-returns-then-ok1-clause-signed {𝓁} : validate_server-returns-then-ok1-clause-signed-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      validate_server-returns-then-ok1-clause-signed known = grind_qf
+
+found 3 errors

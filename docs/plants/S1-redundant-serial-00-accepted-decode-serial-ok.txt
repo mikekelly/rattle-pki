@@ -1,0 +1,107 @@
+plant: S1: redundant serial 00 accepted (decode serial_ok)
+target: //decode:pki_decode.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/decode/src/lib.rt w/decode/src/lib.rt
+index a258f0d..bb9ef4c 100644
+--- i/decode/src/lib.rt
++++ w/decode/src/lib.rt
+@@ -305,7 +305,7 @@ fn serial_ok(s: &[u8]) -> bool
+     } else if s.len() == 1 {
+         1 <= s[0] && s[0] < 128
+     } else {
+-        s.len() - 2 <= 18 && s[0] < 128 && !(s[0] == 0 && s[1] < 128)
++        s.len() - 2 <= 18 && s[0] < 128
+     }
+ }
+ 
+
+## Refusal diagnostic
+
+error: `serial_ok` has goals that its tactic doesn't prove
+   --> decode/src/lib.rt:300:1
+    |
+300 | fn serial_ok(s: &[u8]) -> bool
+    | ^
+      this-call : ThisCall
+      args : { s : slice-RefSlice-Value ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { s-length : (2 * (length args.s.now)) < (address_space target); s-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.s.now; }
+      len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.s, result = len.result; }; range : len.result < (address_space target); }
+      if-len-eq0 : { is : ¬ (len.result ≡ 0); }
+      len-else-len-eq0 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.s, result = len-else-len-eq0.result; }; range : len-else-len-eq0.result < (address_space target); }
+      if-len-eq1 : { is : len-else-len-eq0.result ≡ 1; }
+      -- no longer known: if-len-eq1
+      if-len-eq1 : { is : ¬ (len-else-len-eq0.result ≡ 1); }
+      len-else-len-eq1 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.s, result = len-else-len-eq1.result; }; range : len-else-len-eq1.result < (address_space target); }
+      if-len-le18 : { is : (len-else-len-eq1.result - 2) ≤ 18; }
+      -- no longer known: if-len-eq0, len-else-len-eq0, if-len-eq1, len-else-len-eq1, if-len-le18
+      if-len-eq0 : { value : Bool; branch :
+      | inl way
+        if-len-eq0 : { is : len.result ≡ 0; }
+        value-is : if-len-eq0.value ≡ false
+      | inr way
+        if-len-eq0 : { is : ¬ (len.result ≡ 0); }
+        len-else-len-eq0 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.s, result = len-else-len-eq0.result; }; range : len-else-len-eq0.result < (address_space target); }
+        if-len-eq1 : { value : Bool; branch :
+        | inl way
+          if-len-eq1 : { is : len-else-len-eq0.result ≡ 1; }
+          element-s : { value : ℕ; is : get_elem? args.s.now 0 ≡ Some element-s.value; }
+          ranges-s : { value : element-s.value < (2 ^ 8); }
+          after-if-s : { value : Bool; branch :
+          | inl way
+            if-s : { is : 1 ≤ element-s.value; }
+            if-s-lt128 : { is : element-s.value < 128; }
+            value-is : after-if-s.value ≡ true
+          | inr way
+            not-then-s : { branch :
+            | inl way
+              if-s : { is : element-s.value < 1; }
+            | inr way
+              if-s : { is : 1 ≤ element-s.value; }
+              if-s-lt128 : { is : 128 ≤ element-s.value; }
+            }
+            value-is : after-if-s.value ≡ false
+          }
+          value-is : if-len-eq1.value ≡ after-if-s.value
+        | inr way
+          if-len-eq1 : { is : ¬ (len-else-len-eq0.result ≡ 1); }
+          len-else-len-eq1 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.s, result = len-else-len-eq1.result; }; range : len-else-len-eq1.result < (address_space target); }
+          after-if-len-le18 : { value : Bool; branch :
+          | inl way
+            if-len-le18 : { is : (len-else-len-eq1.result - 2) ≤ 18; }
+            element-s : { value : ℕ; is : get_elem? args.s.now 0 ≡ Some element-s.value; }
+            ranges-s : { value : element-s.value < (2 ^ 8); }
+            if-s-lt128-then-len-le18 : { is : element-s.value < 128; }
+            value-is : after-if-len-le18.value ≡ true
+          | inr way
+            not-then-len-le18 : { branch :
+            | inl way
+              if-len-le18 : { is : 18 < (len-else-len-eq1.result - 2); }
+            | inr way
+              if-len-le18 : { is : (len-else-len-eq1.result - 2) ≤ 18; }
+              element-s : { value : ℕ; is : get_elem? args.s.now 0 ≡ Some element-s.value; }
+              ranges-s : { value : element-s.value < (2 ^ 8); }
+              if-s-lt128-then-len-le18 : { is : 128 ≤ element-s.value; }
+            }
+            value-is : after-if-len-le18.value ≡ false
+          }
+          value-is : if-len-eq1.value ≡ after-if-len-le18.value
+        }
+        value-is : if-len-eq0.value ≡ if-len-eq1.value
+      }
+    goal returns, line 309 : ⟦result ≡ d.serial_ok s.now⟧ where s = args.s, result = if-len-eq0.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_decode.crate.needs use serial_ok-returns-goal
+      pub serial_ok-returns {𝓁} : serial_ok-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      serial_ok-returns known = grind_qf
+
+found 1 error

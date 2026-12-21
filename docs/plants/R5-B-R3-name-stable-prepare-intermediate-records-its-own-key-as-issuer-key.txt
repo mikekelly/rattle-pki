@@ -1,0 +1,43 @@
+plant: R5 B-R3 (name-stable): prepare_intermediate records its own key as issuer key
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/issue.rt w/x509/src/issue.rt
+index fd233b4..6bafdb3 100644
+--- i/x509/src/issue.rt
++++ w/x509/src/issue.rt
+@@ -465,6 +465,7 @@ pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAll
+     public.extend_from_slice(key);
+     let mut up: Vec<u8> = Vec::new();
+     up.extend_from_slice(root.public());
++    let up: Vec<u8> = public.clone();
+     Ok(PreparedCertificate { tbs: tbs, issuer: issuer, serial: value, subject_public: public, role: 1u8, issuer_public: up })
+ }
+ 
+
+## Refusal diagnostic
+
+error: list the missing equation with its arguments, or rewrite by `rw` or `simp`; list the hypothesis that the call needs, or take `only` out
+  --> x509/proofs/Lib.antt:55:5
+   |
+55 |     cc only (h, known.name.ensures.value, known.key_id.ensures.value, known.not_before-rnb.ensures.value, known.not_after-rna.ensures.value, known.int_tbs-tbs.ensures.value, known.fields_of-value.is, pub_key, up_key, known.public.ensures.value)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      under `only` the hypotheses are just those that the goal binds: `cc`: the equations do not join `p` to `(encode_tbs (int_model (info known.args.root.now.1 known.args.root.now.2 known.args.root.now.3 known.args.root.now.4) known.args.run.now known.args.serial.1 known.args.now known.args.key.now), known.args.serial.0, known.args.serial.1, known.args.key.now, 1, known.args.root.now.5)`
+      by congruence, computation and the laws of constructors; 12 equation(s) were taken: `h`, `known.name.ensures.value`, `known.key_id.ensures.value`, `known.not_before-rnb.ensures.value`, `known.not_after-rna.ensures.value`, `known.int_tbs-tbs.ensures.value`, `known.fields_of-value.is`, `pub_key`, `up_key`, `known.public.ensures.value`, and 2 more. `cc` uses each equation as it stands. It looks
+        for what a listed entry leaves open, and for no other instance of a lemma (`rw` and `simp` do). After an equation has been used it computes again only where a part has been joined to a constructor's application, a numeral, a record value or, if it is applied, a λ. Where two applications of constructors have been joined it takes the constructor for injective, or the two for apart
+      (to paste this, add: from Rattle.pki_spec.specs.X509 use encode_tbs, info, int_model)
+
+error: computed as far as they go, the two types differ only where one has `known.clone-up.result` (expected) and the other has `known.borrow-extend_from_slice-2.new` (found)
+   --> x509/proofs/WfGoals.antt:131:31
+    |
+131 |         (I, a.run.now, a.now, kid,
+    |                               ^^^
+      as printed, the two types first differ where one has `(info known.name.result.now known.key_id.result.now known.not_before-rnb.result known.not_after-rna.result).key_id`
+      (expected), at the start, and the other has `known.key_id.result.now` (found)
+      `ski` does not unfold here: if the body needs it, name it on an `unfolding` line under this declaration's signature (in a `mutual` block: first inside the block; a definition unfolds by itself only if it is marked `abbrev` and unfolds nothing itself; a line can name it in its own module and those below it, and everywhere if it is marked `unfoldable`)
+      expected type `(info known.name.result.now known.key_id.result.now known.not_before-rnb.result known.not_after-rna.result).key_id ≡ ski known.clone-up.result`
+      but this has type `known.key_id.result.now ≡ ski known.borrow-extend_from_slice-2.new`
+
+found 2 errors

@@ -1,0 +1,155 @@
+plant: S1: CSR name compared as a prefix (csr check_csr)
+target: //csr:pki_csr.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/csr/src/lib.rt w/csr/src/lib.rt
+index 1660d3b..3e42f68 100644
+--- i/csr/src/lib.rt
++++ w/csr/src/lib.rt
+@@ -359,7 +359,7 @@ pub fn check_csr(der: &[u8], order_name: &[u8], prohibited: &[Vec<u8>]) -> Resul
+                     if !pki_dns::canonical(&dns) {
+                         return Err(CsrError::UnsupportedProfile);
+                     }
+-                    if !same_bytes(&dns, order_name) {
++                    if !(dns.len() <= order_name.len() && same_bytes(&dns, &order_name[..dns.len()])) {
+                         return Err(CsrError::NameMismatch);
+                     }
+                     if any_same(&key, prohibited) {
+
+## Refusal diagnostic
+
+error: `check_csr` has goals that its tactic doesn't prove
+   --> csr/src/lib.rt:347:1
+    |
+347 | pub fn check_csr(der: &[u8], order_name: &[u8], prohibited: &[Vec<u8>]) -> Result<(usize, usize, usize, usize), CsrError>
+    | ^
+      this-call : ThisCall
+      args : { der : slice-RefSlice-Value ℕ; order_name : slice-RefSlice-Value ℕ; prohibited : slice-RefSlice-Value (vec-Vec-Value ℕ alloc-Global-Value); }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { der-length : (2 * (length args.der.now)) < (address_space target); der-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.der.now; order_name-length : (2 * (length args.order_name.now)) < (address_space target); order_name-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.order_name.now; prohibited-length : (length args.prohibited.now) < (address_space target); prohibited-items-facts : EachItem (vec-Vec-Value ℕ alloc-Global-Value) (λ item. vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) item) args.prohibited.now; }
+      split : { result : option-Option-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))); ensures : ⟦value : specs.lift_split der.now result ≡ env.envelope der.now; refused : env.envelope der.now ≡ None → result ≡ None; read : (e : List ℕ × ℕ × List ℕ) → env.envelope der.now ≡ Some e → (p : ℕ × ℕ × ℕ × ℕ) × (result ≡ Some p) × (p.2 ≡ e.1) × (p.0 ≤ p.1) × (p.1 ≤ p.3) × (p.3 ≤ length der.now) × (drop p.0 der.now ≡ e.0 ++ (x509.alg_id e.1 ++ asn.bits0 e.2)) × (p.1 ≡ p.0 + length e.0) × (take (p.1 - p.0) (drop p.0 der.now) ≡ e.0) × (p.3 ≡ length der.now - length e.2) × (drop p.3 der.now ≡ e.2) × (p.0 ≡ 1 + length (asn.len_octets (length (e.0 ++ (x509.alg_id e.1 ++ asn.bits0 e.2)))))⟧ where der = args.der, result = split.result; range-variants : { Some : (this-field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) → (split.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) this-field-0) → BothFacts (this-field-0.0 < (address_space target)) (BothFacts (this-field-0.1 < (address_space target)) (BothFacts (this-field-0.2 < (2 ^ 8)) (this-field-0.3 < (address_space target)))); }; }
+      in-Some : { field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil)))); is : split.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) in-Some.field-0; }
+      ranges-a : { a : in-Some.field-0.0 < (address_space target); }
+      ranges-b : { b : in-Some.field-0.1 < (address_space target); }
+      ranges-alg : { alg : in-Some.field-0.2 < (2 ^ 8); }
+      ranges-c : { c : in-Some.field-0.3 < (address_space target); }
+      if-alg-ne65 : { is : ¬ (in-Some.field-0.2 ≡ 65); }
+      -- no longer known: if-alg-ne65
+      if-alg-ne65 : { is : in-Some.field-0.2 ≡ 65; }
+      inner : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ take (b - a) (drop a s.now)⟧ where s = args.der, a = in-Some.field-0.0, b = in-Some.field-0.1, result = inner.result; }; range-length : (2 * (length inner.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) inner.result.now; }
+      decode_cri : { result : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); ensures : { value : ⟦result ≡ twin.decode_cri c.now⟧ where c = inner.result, result = decode_cri.result; }; range-variants; }
+      in-Some-decode_cri : { field-0 : TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); is : decode_cri.result ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) in-Some-decode_cri.field-0; }
+      ranges-value-field-0-field-0 : { key-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) in-Some-decode_cri.field-0.0; }
+      ranges-value-field-0-field-2 : { dns-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) in-Some-decode_cri.field-0.2; }
+      deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = deref.result; }; range-length; range-items; }
+      canonical : { result : Bool; ensures : { value : ⟦result ≡ specs.Dns.canonical b.now⟧ where b = deref.result, result = canonical.result; }; }
+      if-not-canonical : { is : canonical.result ≡ false; }
+      drop-dns : ⟦dropped self⟧ where self = in-Some-decode_cri.field-0.2
+      drop-key : ⟦dropped self⟧ where self = in-Some-decode_cri.field-0.0
+      -- no longer known: if-not-canonical, drop-dns, drop-key
+      if-not-canonical : { is : canonical.result ≡ true; }
+      len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = len.result; }; range : len.result < (address_space target); }
+      len-in-Some : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.order_name, result = len-in-Some.result; }; range : len-in-Some.result < (address_space target); }
+      if-len-len : { is : len.result ≤ len-in-Some.result; }
+      deref-then-len-len : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = deref-then-len-len.result; }; range-length; range-items; }
+      len-then-len-len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = len-then-len-len.result; }; range : len-then-len-len.result < (address_space target); }
+      -- no longer known: if-len-len, deref-then-len-len, len-then-len-len
+      not-then-len-len : { branch :
+      | inl way
+        if-len-len : { is : len-in-Some.result < len.result; }
+      | inr way
+        if-len-len : { is : len.result ≤ len-in-Some.result; }
+        deref-then-len-len : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = deref-then-len-len.result; }; range-length; range-items; }
+        len-then-len-len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = len-then-len-len.result; }; range : len-then-len-len.result < (address_space target); }
+        index : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦picks self slice result⟧ where self = { end = len-then-len-len.result; }, slice = args.order_name, result = index.result; }; range-length; range-items; }
+        same_bytes : { result : Bool; ensures : { value : ⟦result ≡ x509.same a.now b.now⟧ where a = deref-then-len-len.result, b = index.result, result = same_bytes.result; }; }
+        if-same_bytes : { is : same_bytes.result ≡ false; }
+      }
+      drop-dns : ⟦dropped self⟧ where self = in-Some-decode_cri.field-0.2
+      drop-key : ⟦dropped self⟧ where self = in-Some-decode_cri.field-0.0
+    goal returns-else-len-len, line 363 : ⟦result ≡ specs.check der.now order_name.now prohibited.now⟧ where der = args.der, order_name = args.order_name, prohibited = args.prohibited, result = result-Result-make-Err (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value CsrError-make-NameMismatch
+      -- no longer known: not-then-len-len, drop-dns, drop-key
+      if-len-len : { is : len.result ≤ len-in-Some.result; }
+      deref-then-len-len : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = deref-then-len-len.result; }; range-length; range-items; }
+      len-then-len-len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = len-then-len-len.result; }; range : len-then-len-len.result < (address_space target); }
+      index : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦picks self slice result⟧ where self = { end = len-then-len-len.result; }, slice = args.order_name, result = index.result; }; range-length; range-items; }
+      same_bytes : { result : Bool; ensures : { value : ⟦result ≡ x509.same a.now b.now⟧ where a = deref-then-len-len.result, b = index.result, result = same_bytes.result; }; }
+      if-same_bytes : { is : same_bytes.result ≡ true; }
+      deref-in-Some : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some-decode_cri.field-0.0; }, result = deref-in-Some.result; }; range-length; range-items; }
+      any_same : { result : Bool; ensures : { value : ⟦result ≡ specs.any_same k.now ps.now⟧ where k = deref-in-Some.result, ps = args.prohibited, result = any_same.result; }; }
+      if-any_same : { is : any_same.result ≡ true; }
+      drop-dns : ⟦dropped self⟧ where self = in-Some-decode_cri.field-0.2
+      drop-key : ⟦dropped self⟧ where self = in-Some-decode_cri.field-0.0
+    goal returns-then-any_same, line 366 : ⟦result ≡ specs.check der.now order_name.now prohibited.now⟧ where der = args.der, order_name = args.order_name, prohibited = args.prohibited, result = result-Result-make-Err (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value CsrError-make-KeyProhibited
+      -- no longer known: if-any_same, drop-dns, drop-key
+      if-any_same : { is : any_same.result ≡ false; }
+      -- no longer known: in-Some, ranges-a, ranges-b, ranges-alg, ranges-c, if-alg-ne65, inner, decode_cri, in-Some-decode_cri, ranges-value-field-0-field-0, ranges-value-field-0-field-2, deref, canonical, if-not-canonical, len, len-in-Some, if-len-len, deref-then-len-len, len-then-len-len, index, same_bytes, if-same_bytes, deref-in-Some, any_same, if-any_same
+      match-split : { value : result-Result-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value; branch :
+      | inl way
+        in-None : { is : split.result ≡ option-Option-make-None (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))); }
+        value-is : match-split.value ≡ result-Result-make-Err (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value CsrError-make-Malformed
+      | inr way
+        in-Some : { field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil)))); is : split.result ≡ option-Option-make-Some (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) in-Some.field-0; }
+        ranges-a : { a : in-Some.field-0.0 < (address_space target); }
+        ranges-b : { b : in-Some.field-0.1 < (address_space target); }
+        ranges-alg : { alg : in-Some.field-0.2 < (2 ^ 8); }
+        ranges-c : { c : in-Some.field-0.3 < (address_space target); }
+        if-alg-ne65 : { is : in-Some.field-0.2 ≡ 65; }
+        inner : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ take (b - a) (drop a s.now)⟧ where s = args.der, a = in-Some.field-0.0, b = in-Some.field-0.1, result = inner.result; }; range-length; range-items; }
+        decode_cri : { result : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); ensures : { value : ⟦result ≡ twin.decode_cri c.now⟧ where c = inner.result, result = decode_cri.result; }; range-variants; }
+        match-decode_cri : { value : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); value-2 : result-Result-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value; value-is_full : Bool; branch :
+        | inl way
+          in-None-decode_cri : { is : decode_cri.result ≡ option-Option-make-None (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); }
+          value-is : match-decode_cri.value ≡ decode_cri.result
+          value-2-is : match-decode_cri.value-2 ≡ result-Result-make-Err (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value CsrError-make-UnsupportedProfile
+          value-is_full-is : match-decode_cri.value-is_full ≡ true
+        | inr way
+          in-Some-decode_cri : { field-0 : TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); is : decode_cri.result ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) in-Some-decode_cri.field-0; }
+          ranges-value-field-0-field-0 : { key-facts; }
+          ranges-value-field-0-field-2 : { dns-facts; }
+          deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = deref.result; }; range-length; range-items; }
+          canonical : { result : Bool; ensures : { value : ⟦result ≡ specs.Dns.canonical b.now⟧ where b = deref.result, result = canonical.result; }; }
+          if-not-canonical : { is : canonical.result ≡ true; }
+          len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = len.result; }; range : len.result < (address_space target); }
+          len-in-Some : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.order_name, result = len-in-Some.result; }; range : len-in-Some.result < (address_space target); }
+          if-len-len : { is : len.result ≤ len-in-Some.result; }
+          deref-then-len-len : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = deref-then-len-len.result; }; range-length; range-items; }
+          len-then-len-len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some-decode_cri.field-0.2; }, result = len-then-len-len.result; }; range : len-then-len-len.result < (address_space target); }
+          index : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦picks self slice result⟧ where self = { end = len-then-len-len.result; }, slice = args.order_name, result = index.result; }; range-length; range-items; }
+          same_bytes : { result : Bool; ensures : { value : ⟦result ≡ x509.same a.now b.now⟧ where a = deref-then-len-len.result, b = index.result, result = same_bytes.result; }; }
+          if-same_bytes : { is : same_bytes.result ≡ true; }
+          deref-in-Some : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some-decode_cri.field-0.0; }, result = deref-in-Some.result; }; range-length; range-items; }
+          any_same : { result : Bool; ensures : { value : ⟦result ≡ specs.any_same k.now ps.now⟧ where k = deref-in-Some.result, ps = args.prohibited, result = any_same.result; }; }
+          if-any_same : { is : any_same.result ≡ false; }
+          drop-dns : ⟦dropped self⟧ where self = in-Some-decode_cri.field-0.2
+          drop-key : ⟦dropped self⟧ where self = in-Some-decode_cri.field-0.0
+          value-is : match-decode_cri.value ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) { 0 = in-Some-decode_cri.field-0.0; 1 = in-Some-decode_cri.field-0.1; 2 = in-Some-decode_cri.field-0.2; }
+          value-2-is : match-decode_cri.value-2 ≡ result-Result-make-Ok (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value { 0 = in-Some.field-0.0; 1 = in-Some.field-0.1; 2 = in-Some.field-0.0 + 31; 3 = in-Some.field-0.3; }
+          value-is_full-is : match-decode_cri.value-is_full ≡ false
+        }
+        ranges-match-decode_cri : { value-variants : { Ok : (this-field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) → (match-decode_cri.value-2 ≡ result-Result-make-Ok (TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil))))) CsrError-Value this-field-0) → BothFacts (this-field-0.0 < (address_space target)) (BothFacts (this-field-0.1 < (address_space target)) (BothFacts (this-field-0.2 < (address_space target)) (this-field-0.3 < (address_space target)))); }; }
+        if-value : { branch :
+        | inl way
+          if-value : { is : match-decode_cri.value-is_full ≡ true; }
+          drop-value : ⟦dropped self⟧ where self = match-decode_cri.value
+        | inr way
+          if-value : { is : match-decode_cri.value-is_full ≡ false; }
+        }
+        value-is : match-split.value ≡ match-decode_cri.value-2
+      }
+      ranges-match-split : { value-variants; }
+    goal returns, line 372 : ⟦result ≡ specs.check der.now order_name.now prohibited.now⟧ where der = args.der, order_name = args.order_name, prohibited = args.prohibited, result = match-split.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_csr.crate.needs use check_csr-returns-else-len-len-goal
+      pub check_csr-returns-else-len-len {𝓁} : check_csr-returns-else-len-len-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      check_csr-returns-else-len-len known = grind_qf
+
+found 1 error

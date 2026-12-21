@@ -1,0 +1,114 @@
+plant: Mandatory crypto consumer: the leaf signed over the TBS without its first octet
+target: //pki:pki_api.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/pki/src/lib.rt w/pki/src/lib.rt
+index 3a0d4a1..ba761f1 100644
+--- i/pki/src/lib.rt
++++ w/pki/src/lib.rt
+@@ -267,7 +267,7 @@ pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: Prepar
+     }
+     prove! { (p.5 ≡ k.now) × (p.4 ≡ 2) };
+     let at: usize = log.len();
+-    match sig::sign_tbs_intermediate(log, k, p.tbs(), rnd) {
++    match sig::sign_tbs_intermediate(log, k, &p.tbs()[1..], rnd) {
+         Ok(signature) => Ok(assemble(log, p, &signature, at, &k.public_key(), issuer)),
+         Err(e) => Err(IssueRefusal::Signing(e)),
+     }
+
+## Refusal diagnostic
+
+error: `rw`: no occurrence of the path's left endpoint in the goal. The path's other endpoint does occur in the goal: `← known.tbs.ensures.value` in the list rewrites that one. Else write the family yourself and transport, `subst (λ x. …) (sym e) t`. The search is in what the goal computes to. A call of which no clause has fired shows only its arguments, unless the list names its definition, as in `rw (e, d) t`. Looked for `known.tbs.result.now` in the goal `get_elem? (known.args.log.old.entries ++ entry Sign CertIssue known.args.k.now (tbs known.index.result.now) known.in-Ok.field-0 true ∷ []) known.len-at.result ≡ Some record {op = Sign; purpose = CertIssue; public = known.args.k.now; message = tbs known.args.p.0; signature = known.in-Ok.field-0; ok = true}`
+  --> pki/proofs/Lib.antt:52:5
+   |
+52 |     rw (logged, known.public_key-in-Ok.ensures.value, known.tbs.ensures.value) (logged-last _ _ _ known.len-at.ensures.value)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      (to paste this, add: from Rattle.rattle_http_shared.specs.Msg use tbs; from Rattle.rattle_http_shared.specs.Sig use entry; from Rattle.rattle_http_shared.types use CertIssue, Sign)
+
+error: list the missing equation with its arguments, or rewrite by `rw` or `simp`; list the hypothesis that the call needs, or take `only` out
+  --> pki/proofs/Lib.antt:74:10
+   |
+74 |          cc only (logged, known.end-log, known.tbs.ensures.value))
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      under `only` the hypotheses are just those that the goal binds: `cc`: the equations do not join `known.args.log.new.entries` to `known.args.log.old.entries ++ entry Sign CertIssue known.args.k.now (tbs known.args.p.0) way.in-Ok.field-0 true ∷ []`
+      by congruence, computation and the laws of constructors; 3 equation(s) were taken: `logged`, `known.end-log`, `known.tbs.ensures.value`. `cc` uses each equation as it stands. It looks for what a listed entry leaves open, and for no other instance of a lemma (`rw` and `simp` do). After an equation has been used it computes again only where a part has been joined to a constructor's application, a
+        numeral, a record value or, if it is applied, a λ. Where two applications of constructors have been joined it takes the constructor for injective, or the two for apart
+      (to paste this, add: from Rattle.rattle_http_shared.specs.Msg use tbs; from Rattle.rattle_http_shared.specs.Sig use entry; from Rattle.rattle_http_shared.types use CertIssue, Sign)
+
+error: `issue_by_intermediate` has goals that its tactic doesn't prove
+   --> pki/src/lib.rt:232:1
+    |
+232 | pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: PreparedCertificate, issuer: u64, rnd: Rnd32) -> Result<IssuedCertificate, IssueRefusal>
+    | ^
+      this-call : ThisCall
+      args : { log : MutValue sig-CryptoLog-Value; k : RefValue keys-IntermediateKey-Value; p : issue-PreparedCertificate-Value; issuer : ℕ; rnd : keys-Rnd32-Value; }
+      requires : ⟦same_issuer : p.1 ≡ issuer⟧ where p = args.p, issuer = args.issuer
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { issuer : args.issuer < (2 ^ 64); }
+      public_key : { result : keys-Public87-Value; ensures : { value : ⟦result ≡ self.now⟧ where self = args.k, result = public_key.result; }; }
+      to_bytes-kp : { result : List ℕ; ensures : { value : ⟦result ≡ self.now⟧ where self = { now = public_key.result; }, result = to_bytes-kp.result; }; range-length : length to_bytes-kp.result ≡ 2592; range-items : EachItem ℕ (λ item. item < (2 ^ 8)) to_bytes-kp.result; }
+      drop-value : ⟦dropped self⟧ where self = public_key.result
+      role : { result : ℕ; ensures : { value : ⟦result ≡ self.now.4⟧ where self = { now = args.p; }, result = role.result; }; range : role.result < (2 ^ 8); }
+      after-if-role-ne2-2 : { branch :
+      | inl way
+        if-role-ne2 : { is : ¬ (role.result ≡ 2); }
+      | inr way
+        if-role-ne2 : { is : role.result ≡ 2; }
+        issuer_public : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now.5⟧ where self = { now = args.p; }, result = issuer_public.result; }; range-length; range-items; }
+        same_bytes : { result : Bool; ensures : { value : ⟦(result ≡ true) ↔ (a.now ≡ b.now)⟧ where a = issuer_public.result, b = { now = to_bytes-kp.result; }, result = same_bytes.result; }; }
+        if-not-same_bytes : { is : same_bytes.result ≡ false; }
+      }
+      drop-rnd : ⟦dropped self⟧ where self = args.rnd
+      drop-p : ⟦dropped self⟧ where self = args.p
+      end-log : args.log.new ≡ args.log.old
+      -- no longer known: after-if-role-ne2-2, drop-rnd, drop-p, end-log
+      if-role-ne2 : { is : role.result ≡ 2; }
+      issuer_public : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now.5⟧ where self = { now = args.p; }, result = issuer_public.result; }; range-length; range-items; }
+      same_bytes : { result : Bool; ensures : { value : ⟦(result ≡ true) ↔ (a.now ≡ b.now)⟧ where a = issuer_public.result, b = { now = to_bytes-kp.result; }, result = same_bytes.result; }; }
+      if-not-same_bytes : { is : same_bytes.result ≡ true; }
+      prove : issue_by_intermediate-claim-0 args args.log args.k args.issuer args.p args.rnd to_bytes-kp.result
+      len-at : { result : ℕ; ensures : { value : ⟦result ≡ length self.now.entries⟧ where self = { now = args.log.old; }, result = len-at.result; }; range : len-at.result < (address_space target); }
+      tbs : { result : slice-RefSlice-Value ℕ; ensures : ⟦value : result.now ≡ self.now.0; size : length result.now ≤ 3543; bound : ((self.now.4 ≡ 0) × (self.now.5 ≡ self.now.3) × ((run : List ℕ) × (t0 : ℕ) × (result.now ≡ x.encode_tbs (x.root_model run self.now.2 t0 self.now.3)) × (dec.wf_tbs (x.root_model run self.now.2 t0 self.now.3) ≡ true))) ⊎ ((self.now.4 ≡ 1) × ((i : x.IssuerInfo) × (run : List ℕ) × (now : ℕ) × (i.key_id ≡ x.ski self.now.5) × (result.now ≡ x.encode_tbs (x.int_model i run self.now.2 now self.now.3)) × (dec.wf_tbs (x.int_model i run self.now.2 now self.now.3) ≡ true))) ⊎ ((self.now.4 ≡ 2) × ((i : x.IssuerInfo) × (nb : ℕ) × (na : ℕ) × (dns : List ℕ) × (i.key_id ≡ x.ski self.now.5) × (result.now ≡ x.encode_tbs (x.leaf_model i self.now.2 nb na self.now.3 dns)) × (dec.wf_tbs (x.leaf_model i self.now.2 nb na self.now.3 dns) ≡ true)))⟧ where self = { now = args.p; }, result = tbs.result; range-length; range-items; }
+      index : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦picks self slice result⟧ where self = { start = 1; }, slice = tbs.result, result = index.result; }; range-length; range-items; }
+      borrow-sign_tbs_intermediate : { new : sig-CryptoLog-Value; }
+      sign_tbs_intermediate : { result : result-Result-Value keys-Sig87-Value SignError-Value; ensures : ⟦id : log.new.id ≡ log.old.id; signed : (s : List ℕ) → result ≡ Ok s → (length log.old.entries < types.LOG_LIMIT) × (log.new.entries ≡ log.old.entries ++ [ specs.sig.entry types.Sign types.CertIssue k.now (specs.msg.tbs tbs.now) s true ]); full : (result ≡ Err types.LogFull) ↔ (types.LOG_LIMIT ≤ length log.old.entries); kept : result ≡ Err types.LogFull → log.new.entries ≡ log.old.entries; failed : (e : types.SignError) → result ≡ Err e → e ≢ types.LogFull → log.new.entries ≡ log.old.entries ++ [ specs.sig.entry types.Sign types.CertIssue k.now (specs.msg.tbs tbs.now) [] false ]⟧ where log = { old = args.log.old; new = borrow-sign_tbs_intermediate.new; }, k = args.k, tbs = index.result, result = sign_tbs_intermediate.result; }
+      in-Ok : { field-0 : keys-Sig87-Value; is : sign_tbs_intermediate.result ≡ result-Result-make-Ok keys-Sig87-Value SignError-Value in-Ok.field-0; }
+      public_key-in-Ok : { result : keys-Public87-Value; ensures : { value : ⟦result ≡ self.now⟧ where self = args.k, result = public_key-in-Ok.result; }; }
+      -- no longer known: in-Ok, public_key-in-Ok
+      match-sign_tbs_intermediate : { value : result-Result-Value IssuedCertificate-Value IssueRefusal-Value; p-is_full : Bool; branch :
+      | inl way
+        in-Ok : { field-0 : keys-Sig87-Value; is : sign_tbs_intermediate.result ≡ result-Result-make-Ok keys-Sig87-Value SignError-Value in-Ok.field-0; }
+        public_key-in-Ok : { result : keys-Public87-Value; ensures : { value : ⟦result ≡ self.now⟧ where self = args.k, result = public_key-in-Ok.result; }; }
+        assemble : { result : IssuedCertificate-Value; ensures : ⟦value : result ≡ (x.encode_cert p.0 87 sig.now, p, sig.now, sig_entry); keyed : (result.1.5 ≡ issuer_public.now) × (length result.2 ≡ 4627)⟧ where p = args.p, sig = { now = in-Ok.field-0; }, sig_entry = len-at.result, issuer_public = { now = public_key-in-Ok.result; }, result = assemble.result; }
+        drop-value-2 : ⟦dropped self⟧ where self = public_key-in-Ok.result
+        drop-signature : ⟦dropped self⟧ where self = in-Ok.field-0
+        value-is : match-sign_tbs_intermediate.value ≡ result-Result-make-Ok IssuedCertificate-Value IssueRefusal-Value assemble.result
+        p-is_full-is : match-sign_tbs_intermediate.p-is_full ≡ false
+      | inr way
+        in-Err : { field-0 : SignError-Value; is : sign_tbs_intermediate.result ≡ result-Result-make-Err keys-Sig87-Value SignError-Value in-Err.field-0; }
+        value-is : match-sign_tbs_intermediate.value ≡ result-Result-make-Err IssuedCertificate-Value IssueRefusal-Value (IssueRefusal-make-Signing in-Err.field-0)
+        p-is_full-is : match-sign_tbs_intermediate.p-is_full ≡ true
+      }
+      if-p : { branch :
+      | inl way
+        if-p : { is : match-sign_tbs_intermediate.p-is_full ≡ true; }
+        drop-p : ⟦dropped self⟧ where self = args.p
+      | inr way
+        if-p : { is : match-sign_tbs_intermediate.p-is_full ≡ false; }
+      }
+      end-log : args.log.new ≡ borrow-sign_tbs_intermediate.new
+    goal returns-clause-failed, line 273 : ⟦(e : st.SignError) → result ≡ Err (types.IssueRefusal.Signing e) → e ≢ st.LogFull → log.new.entries ≡ log.old.entries ++ [ s.entry st.Sign st.CertIssue k.now (msg.tbs p.0) [] false ]⟧ where log = args.log, k = args.k, p = args.p, result = match-sign_tbs_intermediate.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_api.crate.needs use issue_by_intermediate-returns-clause-failed-goal
+      pub issue_by_intermediate-returns-clause-failed {𝓁} : issue_by_intermediate-returns-clause-failed-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      issue_by_intermediate-returns-clause-failed known = grind_qf
+
+found 3 errors

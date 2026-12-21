@@ -1,0 +1,212 @@
+plant: S1 twin: the OID end rule, the old wrong rule put back (spec Decode.antt)
+target: //spec:pki_spec.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/spec/specs/Decode.antt w/spec/specs/Decode.antt
+index be8dc4c..9a1af42 100644
+--- i/spec/specs/Decode.antt
++++ w/spec/specs/Decode.antt
+@@ -129,7 +129,7 @@ issuer_ok n = not (same n NAME_EMPTY) && name_ok n
+ -- An OBJECT IDENTIFIER's contents (X.690 §8.19): non-empty, the last octet ends a component,
+ -- and no component begins with 0x80 (minimal base-128). `start` says a component begins here.
+ abbrev pub oid_body_ok : Bool → List ℕ → Bool
+-oid_body_ok start [] = start
++oid_body_ok start [] = not start
+ oid_body_ok start (x ∷ xs) = ltb x 256 && not (start && eqb x 128) && oid_body_ok (ltb x 128) xs
+ 
+ abbrev pub oid_ok : List ℕ → Bool
+
+## Refusal diagnostic
+
+error: prove a part of the goal as a lemma of its own, with fewer hypotheses in reach; name the hypotheses that the call needs after `only`, `grind only (…)`: it then reads no others
+   --> spec/lemmas/DecodeRoles.antt:268:37
+    |
+268 |     let x : exts_ok m.exts ≡ true = grind (san-ok dns d0 d1 dp, aki-ok issuer.key_id ki) in
+    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      `grind` stopped at its own limit of depth for a case split (each case and each binder around it counts), so the goal may hold
+
+error: list a lemma about the terms that it did not look into; list the hypothesis that the call needs, or take `only` out — under `only` the hypotheses are just those that the goal binds
+  --> spec/lemmas/DecodeCore.antt:37:5
+   |
+37 |     grind only (h, same-true o OID_BC, same-true o OID_KU, same-true o OID_EKU, same-true o OID_SAN,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      `grind` found no proof. It did not look into `same []`, `take {A = ℕ} 0`, so these may not break the goal: the goal fails, where it asks for `oid_ok o ≡ true`, at `oid_ok o` = `false`, `o` = `85 ∷ 29 ∷ 19 ∷ []`, `is_nil o` = `false`, `not (is_nil o)` = `true`, `oid_body_ok true o` = `false`, `v` = `x6 ∷ x7`, `same o OID_BC` = `true`, `same v (seq [])` = `false`,
+        `same v (seq CRITICAL)` = `false`, `same v (seq []) || same v (seq CRITICAL)` = `false`, `get_or v 7 0` = `2`, `compare (suc (get_or v 7 0)) 128` = `lt`, and 106 more terms
+      (to paste this, add: from Prim.Native.Nat use compare, lt; from Rattle.pki_der.specs.Der use seq; from Rattle.pki_spec.specs.Decode use CRITICAL, oid_body_ok; from Rattle.pki_spec.specs.Envelope use is_nil; from RattleGenerated.Prelude use ◌||◌; from native.List use get_or)
+
+error: expected type `wf_tbs LEAF ≡ true`, but this has type `wf_tbs LEAF ≡ wf_tbs LEAF`
+  --> spec/lemmas/DecodeKats.antt:33:11
+   |
+33 | leaf-wf = refl
+   |           ^^^^
+      computed as far as they go, the two types are `Path Bool false true` (expected) and `Path Bool false false` (found)
+
+error: expected type `decode_tbs (encode_tbs LEAF) ≡ Some LEAF`, but this has type `decode_tbs (encode_tbs LEAF) ≡ decode_tbs (encode_tbs LEAF)`
+  --> spec/lemmas/DecodeKats.antt:36:16
+   |
+36 | leaf-decodes = refl
+   |                ^^^^
+      computed as far as they go, the two types first differ where one has `(Some record {serial = ◌∷◌ 18 (◌∷◌ 52 []); sig_alg = 87; issuer = ◌∷◌ 48 (◌∷…[3910 bytes]…∷◌ 7 ( …[cut: the text would exceed the display's cap]`
+      (expected) and the other has `None` (found)
+
+error: as printed, the two types differ only where one has `Some (with_serial (0 ∷ 128 ∷ []))` (expected), right after `decode_tbs (encode_tbs (with_serial (0 ∷ 128 ∷ []))) ≡`
+  --> spec/lemmas/DecodeKats.antt:62:24
+   |
+62 | accepts-serial-00-80 = refl
+   |                        ^^^^
+      and the other has `decode_tbs (encode_tbs (with_serial (0 ∷ 128 ∷ [])))` (found)
+      computed as far as they go, the two types first differ where one has `(Some record {serial = ◌∷◌ 0 (◌∷◌ 128 []); sig_alg = 87; issuer = ◌∷◌ 48 (◌∷…[3910 bytes]…∷◌ 7 ( …[cut: the text would exceed the display's cap]`
+      (expected) and the other has `None` (found)
+      expected type `decode_tbs (encode_tbs (with_serial (0 ∷ 128 ∷ []))) ≡ Some (with_serial (0 ∷ 128 ∷ []))`
+      but this has type `decode_tbs (encode_tbs (with_serial (0 ∷ 128 ∷ []))) ≡ decode_tbs (encode_tbs (with_serial (0 ∷ 128 ∷ [])))`
+
+error: expected type `None ≡ Some LEAF`, but this has type `◌≡◌ {A = Option Tbs} None None`
+  --> spec/lemmas/DecodeKats.antt:80:27
+   |
+80 | accepts-critical-absent = refl
+   |                           ^^^^
+      computed as far as they go, the two types first differ where one has `(Some record {serial = ◌∷◌ 18 (◌∷◌ 52 []); sig_alg = 87; issuer = ◌∷◌ 48 (◌∷…[3910 bytes]…∷◌ 7 ( …[cut: the text would exceed the display's cap]`
+      (expected) and the other has `None` (found)
+      both types are shown computed, as a hole's goal is
+
+error: computed as far as they go, the two types first differ where one has `(Some record {serial = ◌∷◌ 18 (◌∷◌ 52 []); sig_alg = 87; issuer = ◌∷◌ 48 (◌∷…[3910 bytes]…∷◌ 7 ( …[cut: the text would exceed the display's cap]`
+   --> spec/lemmas/DecodeKats.antt:113:23
+    |
+113 | accepts-key-87-2592 = refl
+    |                       ^^^^
+      (expected) and the other has `None` (found)
+      expected type `decode_tbs (encode_tbs record {serial = LEAF.serial; sig_alg = LEAF.sig_alg; issuer = LEAF.issuer; not_before = LEAF.not_before; not_after = LEAF.not_after; subject = LEAF.subject; key_alg = 87; key = rep 2592 7; exts = LEAF.exts}) ≡ Some record {serial = LEAF.serial; sig_alg = LEAF.sig_alg; issuer = LEAF.issuer; not_before = LEAF.not_before; not_after = LEAF.not_after; subject
+        = LEAF.subject; key_alg = 87; key = rep 2592 7; exts = LEAF.exts}`
+      but this has type `◌≡◌ {A = Option Tbs} None None`
+      one side (found) is shown computed, as a hole's goal is
+
+error: computed as far as they go, the two types first differ where one has `(Some record {serial = ◌∷◌ 18 (◌∷◌ 52 []); sig_alg = 87; issuer = ◌∷◌ 48 (◌∷…[3911 bytes]…∷◌ 7 ( …[cut: the text would exceed the display's cap]`
+   --> spec/lemmas/DecodeKats.antt:122:17
+    |
+122 | accepts-cn-64 = refl
+    |                 ^^^^
+      (expected) and the other has `None` (found)
+      expected type `decode_tbs (encode_tbs record {serial = LEAF.serial; sig_alg = LEAF.sig_alg; issuer = tlv 48 (tlv 49 (seq (tlv 6 (85 ∷ 4 ∷ 3 ∷ []) ++ tlv 12 (rep 64 97)))); not_before = LEAF.not_before; not_after = LEAF.not_after; subject = LEAF.subject; key_alg = LEAF.key_alg; key = LEAF.key; exts = LEAF.exts}) ≡ Some record {serial = LEAF.serial; sig_alg = LEAF.sig_alg; issuer = tlv 48
+        (tlv 49 (seq (tlv 6 (85 ∷ 4 ∷ 3 ∷ []) ++ tlv 12 (rep 64 97)))); not_before = LEAF.not_before; not_after = LEAF.not_after; subject = LEAF.subject; key_alg = LEAF.key_alg; key = LEAF.key; exts = LEAF.exts}`
+      but this has type `◌≡◌ {A = Option Tbs} None None`
+      one side (found) is shown computed, as a hole's goal is
+
+error: expected type `oid_ok OID_SERVER_AUTH ≡ true`, but this has type `oid_ok OID_SERVER_AUTH ≡ oid_ok OID_SERVER_AUTH`
+   --> spec/lemmas/DecodeKats.antt:144:22
+    |
+144 | oid-ok-server-auth = refl
+    |                      ^^^^
+      computed as far as they go, the two types are `Path Bool false true` (expected) and `Path Bool false false` (found)
+
+error: expected type `oid_ok (43 ∷ 134 ∷ []) ≡ false`, but this has type `oid_ok (43 ∷ 134 ∷ []) ≡ oid_ok (43 ∷ 134 ∷ [])`
+   --> spec/lemmas/DecodeKats.antt:150:26
+    |
+150 | oid-refuses-unfinished = refl
+    |                          ^^^^
+      computed as far as they go, the two types are `Path Bool true false` (expected) and `Path Bool true true` (found)
+
+error: as printed, the two types differ only where one has `Some (with_eku 8)` (expected), right after `decode_tbs (encode_tbs (with_eku 8)) ≡`, and the other has `decode_tbs (encode_tbs (with_eku 8))`
+   --> spec/lemmas/DecodeKats.antt:190:17
+    |
+190 | accepts-eku-8 = refl
+    |                 ^^^^
+      (found)
+      computed as far as they go, the two types first differ where one has `(Some record {serial = ◌∷◌ 18 (◌∷◌ 52 []); sig_alg = 87; issuer = ◌∷◌ 48 (◌∷…[3910 bytes]…∷◌ 7 ( …[cut: the text would exceed the display's cap]`
+      (expected) and the other has `None` (found)
+      expected type `decode_tbs (encode_tbs (with_eku 8)) ≡ Some (with_eku 8)`, but this has type `decode_tbs (encode_tbs (with_eku 8)) ≡ decode_tbs (encode_tbs (with_eku 8))`
+
+error: as printed, the two types differ only where one has `Some (with_eku 9)` (expected), right after `decode_tbs (encode_tbs (with_eku 9)) ≡`, and the other has `decode_tbs (encode_tbs (with_eku 9))`
+   --> spec/lemmas/DecodeKats.antt:193:17
+    |
+193 | accepts-eku-9 = refl
+    |                 ^^^^
+      (found)
+      computed as far as they go, the two types first differ where one has `(Some record {serial = ◌∷◌ 18 (◌∷◌ 52 []); sig_alg = 87; issuer = ◌∷◌ 48 (◌∷…[3910 bytes]…∷◌ 7 ( …[cut: the text would exceed the display's cap]`
+      (expected) and the other has `None` (found)
+      expected type `decode_tbs (encode_tbs (with_eku 9)) ≡ Some (with_eku 9)`, but this has type `decode_tbs (encode_tbs (with_eku 9)) ≡ decode_tbs (encode_tbs (with_eku 9))`
+
+error: as printed, the two types differ only where one has `Some (UNKNOWN_LEAF, 87, rep 4627 5)` (expected), right after `decode_cert_core (encode_cert (encode_tbs UNKNOWN_LEAF) 87 (rep 4627 5)) ≡`
+   --> spec/lemmas/DecodeKats.antt:211:22
+    |
+211 | core-reads-unknown = refl
+    |                      ^^^^
+      and the other has `decode_cert_core (encode_cert (encode_tbs UNKNOWN_LEAF) 87 (rep 4627 5))` (found)
+      computed as far as they go, the two types first differ where one has `(Some (record {serial = ◌∷◌ 18 (◌∷◌ 52 []); sig_alg = 87; issuer = ◌∷◌ 48 (◌∷…[3884 bytes]…∷◌ 7 ( …[cut: the text would exceed the display's cap]`
+      (expected) and the other has `None` (found)
+      expected type `decode_cert_core (encode_cert (encode_tbs UNKNOWN_LEAF) 87 (rep 4627 5)) ≡ Some (UNKNOWN_LEAF, 87, rep 4627 5)`
+      but this has type `decode_cert_core (encode_cert (encode_tbs UNKNOWN_LEAF) 87 (rep 4627 5)) ≡ decode_cert_core (encode_cert (encode_tbs UNKNOWN_LEAF) 87 (rep 4627 5))`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) ≡`
+   --> spec/lemmas/DecodeKats.antt:251:18
+    |
+251 | kind-ml-dsa-44 = refl
+    |                  ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44)` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44) ≡ refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) EXTS) ALG44)`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw ECDSA (alg_id 65) EXTS) ECDSA) ≡`
+   --> spec/lemmas/DecodeKats.antt:254:14
+    |
+254 | kind-ecdsa = refl
+    |              ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw ECDSA (alg_id 65) EXTS) ECDSA)` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw ECDSA (alg_id 65) EXTS) ECDSA) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw ECDSA (alg_id 65) EXTS) ECDSA) ≡ refused_kind (cert_raw (tbs_raw ECDSA (alg_id 65) EXTS) ECDSA)`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw ALG87_NULL (alg_id 65) EXTS) ALG87_NULL) ≡`
+   --> spec/lemmas/DecodeKats.antt:257:25
+    |
+257 | kind-ml-dsa-87-params = refl
+    |                         ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw ALG87_NULL (alg_id 65) EXTS) ALG87_NULL)` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw ALG87_NULL (alg_id 65) EXTS) ALG87_NULL) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw ALG87_NULL (alg_id 65) EXTS) ALG87_NULL) ≡ refused_kind (cert_raw (tbs_raw ALG87_NULL (alg_id 65) EXTS) ALG87_NULL)`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw (alg_id 87) ALG44 EXTS) (alg_id 87)) ≡`
+   --> spec/lemmas/DecodeKats.antt:260:19
+    |
+260 | kind-key-alg-44 = refl
+    |                   ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw (alg_id 87) ALG44 EXTS) (alg_id 87))` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw (alg_id 87) ALG44 EXTS) (alg_id 87)) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw (alg_id 87) ALG44 EXTS) (alg_id 87)) ≡ refused_kind (cert_raw (tbs_raw (alg_id 87) ALG44 EXTS) (alg_id 87))`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw (alg_id 87) (alg_id 65) EXTS) (alg_id 65)) ≡`
+   --> spec/lemmas/DecodeKats.antt:263:22
+    |
+263 | kind-outer-differs = refl
+    |                      ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw (alg_id 87) (alg_id 65) EXTS) (alg_id 65))` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw (alg_id 87) (alg_id 65) EXTS) (alg_id 65)) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw (alg_id 87) (alg_id 65) EXTS) (alg_id 65)) ≡ refused_kind (cert_raw (tbs_raw (alg_id 87) (alg_id 65) EXTS) (alg_id 65))`
+
+error: as printed, the two types differ only where one has `2` (expected), right after `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) ≡`
+   --> spec/lemmas/DecodeKats.antt:288:24
+    |
+288 | kind-alg-and-unknown = refl
+    |                        ^^^^
+      and the other has `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44)` (found)
+      computed as far as they go, the two types are `Path ℕ 1 2` (expected) and `Path ℕ 1 1` (found)
+      expected type `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) ≡ 2`
+      but this has type `refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) ≡ refused_kind (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44)`
+
+error: as printed, the two types differ only where one has `Some 2` (expected), right after `… ) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB ≡`
+   --> spec/lemmas/DecodeKats.antt:294:30
+    |
+294 | path-alg-before-extensions = refl
+    |                              ^^^^
+      and the other has `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB`
+      (found)
+      computed as far as they go, the two types are `Path (Option ℕ) (Some 1) (Some 2)` (expected) and `Path (Option ℕ) (Some 1) (Some 1)` (found)
+      expected type `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB ≡ Some 2`
+      but this has type `path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB ≡ path_check record {subject = int_name RUN; key = []} (cert_raw (tbs_raw ALG44 (alg_id 65) UNKNOWN_EXTS) ALG44) (cert_raw (tbs_raw (alg_id 87) (alg_id 65) []) (alg_id 87)) CAT NB`
+
+found 20 errors

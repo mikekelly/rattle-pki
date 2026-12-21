@@ -1,0 +1,56 @@
+plant: B-R3: issue_by_intermediate accepts any role
+target: //pki:pki_api.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/pki/src/lib.rt w/pki/src/lib.rt
+index 3a0d4a1..50e1938 100644
+--- i/pki/src/lib.rt
++++ w/pki/src/lib.rt
+@@ -262,7 +262,7 @@ pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: Prepar
+     }
+ {
+     let kp: [u8; 2592] = k.public_key().to_bytes();
+-    if p.role() != 2u8 || !same_bytes(p.issuer_public(), &kp) {
++    if !same_bytes(p.issuer_public(), &kp) {
+         return Err(IssueRefusal::Binding);
+     }
+     prove! { (p.5 ≡ k.now) × (p.4 ≡ 2) };
+
+## Refusal diagnostic
+
+error: `issue_by_intermediate` has goals that its tactic doesn't prove
+   --> pki/src/lib.rt:232:1
+    |
+232 | pub fn issue_by_intermediate(log: &mut CryptoLog, k: &IntermediateKey, p: PreparedCertificate, issuer: u64, rnd: Rnd32) -> Result<IssuedCertificate, IssueRefusal>
+    | ^
+      this-call : ThisCall
+      args : { log : MutValue sig-CryptoLog-Value; k : RefValue keys-IntermediateKey-Value; p : issue-PreparedCertificate-Value; issuer : ℕ; rnd : keys-Rnd32-Value; }
+      requires : ⟦same_issuer : p.1 ≡ issuer⟧ where p = args.p, issuer = args.issuer
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { issuer : args.issuer < (2 ^ 64); }
+      public_key : { result : keys-Public87-Value; ensures : { value : ⟦result ≡ self.now⟧ where self = args.k, result = public_key.result; }; }
+      to_bytes-kp : { result : List ℕ; ensures : { value : ⟦result ≡ self.now⟧ where self = { now = public_key.result; }, result = to_bytes-kp.result; }; range-length : length to_bytes-kp.result ≡ 2592; range-items : EachItem ℕ (λ item. item < (2 ^ 8)) to_bytes-kp.result; }
+      drop-value : ⟦dropped self⟧ where self = public_key.result
+      issuer_public : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦result.now ≡ self.now.5⟧ where self = { now = args.p; }, result = issuer_public.result; }; range-length; range-items; }
+      same_bytes : { result : Bool; ensures : { value : ⟦(result ≡ true) ↔ (a.now ≡ b.now)⟧ where a = issuer_public.result, b = { now = to_bytes-kp.result; }, result = same_bytes.result; }; }
+      if-not-same_bytes : { is : same_bytes.result ≡ false; }
+      drop-rnd : ⟦dropped self⟧ where self = args.rnd
+      drop-p : ⟦dropped self⟧ where self = args.p
+      end-log : args.log.new ≡ args.log.old
+      -- no longer known: if-not-same_bytes, drop-rnd, drop-p, end-log
+      if-not-same_bytes : { is : same_bytes.result ≡ true; }
+    goal prove, line 268 : issue_by_intermediate-claim-0 args args.log args.k args.issuer args.p args.rnd to_bytes-kp.result
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_api.crate.needs use issue_by_intermediate-prove-goal
+      pub issue_by_intermediate-prove {𝓁} : issue_by_intermediate-prove-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      issue_by_intermediate-prove known = grind_qf
+
+found 1 error

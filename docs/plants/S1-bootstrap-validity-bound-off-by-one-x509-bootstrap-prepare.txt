@@ -1,0 +1,89 @@
+plant: S1: bootstrap validity bound off by one (x509 bootstrap_prepare)
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/issue.rt w/x509/src/issue.rt
+index fd233b4..65a6dde 100644
+--- i/x509/src/issue.rt
++++ w/x509/src/issue.rt
+@@ -590,7 +590,7 @@ pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key:
+     ensures bad_run { 60 ≤ t0 → t0 + 86400 < time.T2050 → specs.run_ok run.now ≡ false → result ≡ Err types.issue-IssueError.RunId }
+     ensures exhausted { 60 ≤ t0 → t0 + 86400 < time.T2050 → specs.run_ok run.now ≡ true → 2 ^ 64 - 2 ≤ ids.old → result ≡ Err types.issue-IssueError.Ids }
+ {
+-    if t0 < 60u64 || t0 >= 2524521600u64 {
++    if t0 < 60u64 || t0 > 2524521600u64 {
+         return Err(IssueError::Validity);
+     }
+     if !run_ok(run) {
+
+## Refusal diagnostic
+
+error: `issue-bootstrap_prepare` has goals that its tactic doesn't prove
+   --> x509/src/issue.rt:568:1
+    |
+568 | pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key: &[u8; 2592], int_key: &[u8; 2592], boot_key: &[u8; 1952]) -> Result<Bootstrap, IssueError>
+    | ^
+      this-call : ThisCall
+      args : { ids : MutValue issue-IssuerIds-Value; run : RefValue (List ℕ); t0 : ℕ; root_key : RefValue (List ℕ); int_key : RefValue (List ℕ); boot_key : RefValue (List ℕ); }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { run-length : length args.run.now ≡ 16; run-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.run.now; t0 : args.t0 < (2 ^ 64); root_key-length : length args.root_key.now ≡ 2592; root_key-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.root_key.now; int_key-length : length args.int_key.now ≡ 2592; int_key-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.int_key.now; boot_key-length : length args.boot_key.now ≡ 1952; boot_key-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.boot_key.now; }
+      after-if-t0-lt60-2 : { branch :
+      | inl way
+        if-t0-lt60 : { is : args.t0 < 60; }
+      | inr way
+        if-t0-lt60 : { is : 60 ≤ args.t0; }
+        if-t0-gt2524521600 : { is : 2524521600 < args.t0; }
+      }
+      end-ids : args.ids.new ≡ args.ids.old
+      -- no longer known: after-if-t0-lt60-2, end-ids
+      if-t0-lt60 : { is : 60 ≤ args.t0; }
+      if-t0-gt2524521600 : { is : args.t0 ≤ 2524521600; }
+      run_ok : { result : Bool; ensures : { value : ⟦result ≡ specs.run_ok run.now⟧ where run = args.run, result = run_ok.result; }; }
+      if-not-run_ok : { is : run_ok.result ≡ false; }
+      end-ids : args.ids.new ≡ args.ids.old
+    goal returns-then-not-run_ok-clause-refused, line 597 : ⟦(e : types.issue-IssueError) → result ≡ Err e → (ids.new ≡ ids.old) × (((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400))) ⊎ ((e ≡ types.issue-IssueError.RunId) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ false)) ⊎ ((e ≡ types.issue-IssueError.Ids) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (2 ^ 64 - 2 ≤ ids.old)))⟧ where ids = args.ids, run = args.run, t0 = args.t0, result = result-Result-make-Err issue-Bootstrap-Value issue-IssueError-Value issue-IssueError-make-RunId
+    goal returns-then-not-run_ok-clause-validity, line 597 : ⟦(t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400) → result ≡ Err types.issue-IssueError.Validity⟧ where t0 = args.t0, result = result-Result-make-Err issue-Bootstrap-Value issue-IssueError-Value issue-IssueError-make-RunId
+      -- no longer known: if-not-run_ok, end-ids
+      if-not-run_ok : { is : run_ok.result ≡ true; }
+      fields_of-ids : { next : ℕ; is : args.ids.old ≡ issue-IssuerIds-make-IssuerIds fields_of-ids.next; }
+      ranges-fields_of-ids : { ids-next : fields_of-ids.next < (2 ^ 64); }
+      if-next-ge18446744073709551614 : { is : 18446744073709551614 ≤ fields_of-ids.next; }
+      end-ids : args.ids.new ≡ args.ids.old
+    goal returns-then-next-ge18446744073709551614-clause-refused, line 600 : ⟦(e : types.issue-IssueError) → result ≡ Err e → (ids.new ≡ ids.old) × (((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400))) ⊎ ((e ≡ types.issue-IssueError.RunId) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ false)) ⊎ ((e ≡ types.issue-IssueError.Ids) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (2 ^ 64 - 2 ≤ ids.old)))⟧ where ids = args.ids, run = args.run, t0 = args.t0, result = result-Result-make-Err issue-Bootstrap-Value issue-IssueError-Value issue-IssueError-make-Ids
+    goal returns-then-next-ge18446744073709551614-clause-validity, line 600 : ⟦(t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400) → result ≡ Err types.issue-IssueError.Validity⟧ where t0 = args.t0, result = result-Result-make-Err issue-Bootstrap-Value issue-IssueError-Value issue-IssueError-make-Ids
+      -- no longer known: if-next-ge18446744073709551614, end-ids
+      if-next-ge18446744073709551614 : { is : fields_of-ids.next < 18446744073709551614; }
+      borrow-issuer : { new : issue-IssuerIds-Value; }
+      issuer : { result : option-Option-Value issue-SerialCounter-Value; ensures : ⟦made : (c : ℕ × ℕ) → result ≡ Some c → (c ≡ (self.old, 1)) × (self.new ≡ self.old + 1); none : result ≡ None → (self.new ≡ self.old) × (self.old ≡ 2 ^ 64 - 1)⟧ where self = { old = args.ids.old; new = borrow-issuer.new; }, result = issuer.result; }
+      in-None : { is : issuer.result ≡ option-Option-make-None issue-SerialCounter-Value; }
+      end-ids : args.ids.new ≡ borrow-issuer.new
+      -- no longer known: in-None, end-ids
+      in-Some : { field-0 : issue-SerialCounter-Value; is : issuer.result ≡ option-Option-make-Some issue-SerialCounter-Value in-Some.field-0; }
+      issuer-2 : { result : option-Option-Value issue-SerialCounter-Value; ensures : ⟦made : (c : ℕ × ℕ) → result ≡ Some c → (c ≡ (self.old, 1)) × (self.new ≡ self.old + 1); none : result ≡ None → (self.new ≡ self.old) × (self.old ≡ 2 ^ 64 - 1)⟧ where self = { old = borrow-issuer.new; new = args.ids.new; }, result = issuer-2.result; }
+      in-None-issuer : { is : issuer-2.result ≡ option-Option-make-None issue-SerialCounter-Value; }
+      -- no longer known: in-None-issuer
+      in-Some-issuer : { field-0 : issue-SerialCounter-Value; is : issuer-2.result ≡ option-Option-make-Some issue-SerialCounter-Value in-Some-issuer.field-0; }
+      issuer-rid : { result : ℕ; ensures : { value : ⟦result ≡ self.now.0⟧ where self = { now = in-Some.field-0; }, result = issuer-rid.result; }; range : issuer-rid.result < (2 ^ 64); }
+      issuer-iid : { result : ℕ; ensures : { value : ⟦result ≡ self.now.0⟧ where self = { now = in-Some-issuer.field-0; }, result = issuer-iid.result; }; range : issuer-iid.result < (2 ^ 64); }
+      borrow-take : { new : issue-SerialCounter-Value; }
+      take : { result : option-Option-Value issue-SerialAlloc-Value; ensures : ⟦taken : (a : ℕ × ℕ) → result ≡ Some a → (a ≡ self.old) × (self.new ≡ (self.old.0, self.old.1 + 1)); exhausted : result ≡ None → (self.new ≡ self.old) × (2 ^ 63 ≤ self.old.1); exhaustion : (result ≡ None) ↔ (2 ^ 63 ≤ self.old.1)⟧ where self = { old = in-Some.field-0; new = borrow-take.new; }, result = take.result; }
+      in-None-take : { is : take.result ≡ option-Option-make-None issue-SerialAlloc-Value; }
+      -- no longer known: in-None-take
+      in-Some-take : { field-0 : issue-SerialAlloc-Value; is : take.result ≡ option-Option-make-Some issue-SerialAlloc-Value in-Some-take.field-0; }
+      prepare_root : { result : result-Result-Value issue-PreparedCertificate-Value issue-IssueError-Value; ensures : ⟦ok : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → (p ≡ (x.encode_tbs (x.root_model run.now serial.1 t0 key.now), serial.0, serial.1, key.now, 0, key.now)) × (length p.0 ≤ 3543) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (serial.1 ≡ 1); wf : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → dec.wf_tbs (x.root_model run.now serial.1 t0 key.now) ≡ true; serial8 : (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → (1 ≤ p.2) × (p.2 < 2 ^ 63) × (length (der.int_pos p.2) ≤ 8); refused : (e : types.issue-IssueError) → result ≡ Err e → ((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400))) ⊎ ((e ≡ types.issue-IssueError.RunId) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ false)) ⊎ ((e ≡ types.issue-IssueError.Serial) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (serial.1 ≢ 1))⟧ where run = args.run, serial = in-Some-take.field-0, t0 = args.t0, key = args.root_key, result = prepare_root.result; }
+      in-Err : { field-0 : issue-IssueError-Value; is : prepare_root.result ≡ result-Result-make-Err issue-PreparedCertificate-Value issue-IssueError-Value in-Err.field-0; }
+    goal returns-in-Err-clause-refused, line 617 : ⟦(e : types.issue-IssueError) → result ≡ Err e → (ids.new ≡ ids.old) × (((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400))) ⊎ ((e ≡ types.issue-IssueError.RunId) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ false)) ⊎ ((e ≡ types.issue-IssueError.Ids) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (2 ^ 64 - 2 ≤ ids.old)))⟧ where ids = args.ids, run = args.run, t0 = args.t0, result = result-Result-make-Err issue-Bootstrap-Value issue-IssueError-Value in-Err.field-0
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_x509.crate.needs use issue-bootstrap_prepare-returns-then-not-run_ok-clause-refused-goal
+      pub issue-bootstrap_prepare-returns-then-not-run_ok-clause-refused {𝓁} : issue-bootstrap_prepare-returns-then-not-run_ok-clause-refused-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      issue-bootstrap_prepare-returns-then-not-run_ok-clause-refused known = grind_qf
+
+found 1 error

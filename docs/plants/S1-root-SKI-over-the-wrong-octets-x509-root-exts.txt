@@ -1,0 +1,63 @@
+plant: S1: root SKI over the wrong octets (x509 root_exts)
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/lib.rt w/x509/src/lib.rt
+index edcda0f..3a5ef26 100644
+--- i/x509/src/lib.rt
++++ w/x509/src/lib.rt
+@@ -220,7 +220,7 @@ fn root_exts(key: &[u8]) -> Vec<u8>
+     let ku_oid: [u8; 3] = [85u8, 29u8, 15u8];
+     let ku: [u8; 4] = [3u8, 2u8, 1u8, 6u8];
+     let ski_oid: [u8; 3] = [85u8, 29u8, 14u8];
+-    let id: Vec<u8> = ski(key);
++    let id: Vec<u8> = ski(&bc);
+     let mut sv: Vec<u8> = Vec::new();
+     pki_der::push_tlv(&mut sv, 4u8, &id);
+     let mut e: Vec<u8> = Vec::new();
+
+## Refusal diagnostic
+
+error: `root_exts` has goals that its tactic doesn't prove
+   --> x509/src/lib.rt:214:1
+    |
+214 | fn root_exts(key: &[u8]) -> Vec<u8>
+    | ^
+      this-call : ThisCall
+      args : { key : slice-RefSlice-Value ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { key-length : (2 * (length args.key.now)) < (address_space target); key-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.key.now; }
+      ski-id : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : ⟦value : result ≡ x.ski key.now; size : length result ≡ 20⟧ where key = { now = 48 ∷ (6 ∷ (1 ∷ (1 ∷ (255 ∷ (2 ∷ (1 ∷ (1 ∷ []))))))); }, result = ski-id.result; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) ski-id.result; }
+      new-sv : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-sv.result; }; range-facts; }
+      borrow-push_tlv : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = ski-id.result; }, result = deref.result; }; range-length : (2 * (length deref.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) deref.result.now; }
+      push_tlv : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ der.tlv tag contents.now⟧ where out = { old = new-sv.result; new = borrow-push_tlv.new; }, tag = 4, contents = deref.result; }; }
+      ranges-returned-sv : { sv-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-push_tlv.new; }
+      new-e : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-e.result; }; range-facts; }
+      borrow-push_ext : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      push_ext : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ x.encode_ext (x.mk_ext oid.now critical value.now)⟧ where out = { old = new-e.result; new = borrow-push_ext.new; }, oid = { now = 85 ∷ (29 ∷ (19 ∷ [])); }, critical = true, value = { now = 48 ∷ (6 ∷ (1 ∷ (1 ∷ (255 ∷ (2 ∷ (1 ∷ (1 ∷ []))))))); }; }; }
+      ranges-returned-e : { e-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-push_ext.new; }
+      borrow-push_ext-2 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      push_ext-2 : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ x.encode_ext (x.mk_ext oid.now critical value.now)⟧ where out = { old = borrow-push_ext.new; new = borrow-push_ext-2.new; }, oid = { now = 85 ∷ (29 ∷ (15 ∷ [])); }, critical = true, value = { now = 3 ∷ (2 ∷ (1 ∷ (6 ∷ []))); }; }; }
+      ranges-returned-e-2 : { e-facts; }
+      borrow-push_ext-3 : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      deref-2 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = borrow-push_tlv.new; }, result = deref-2.result; }; range-length; range-items; }
+      push_ext-3 : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ x.encode_ext (x.mk_ext oid.now critical value.now)⟧ where out = { old = borrow-push_ext-2.new; new = borrow-push_ext-3.new; }, oid = { now = 85 ∷ (29 ∷ (14 ∷ [])); }, critical = false, value = deref-2.result; }; }
+      ranges-returned-e-3 : { e-facts; }
+      drop-sv : ⟦dropped self⟧ where self = borrow-push_tlv.new
+      drop-id : ⟦dropped self⟧ where self = ski-id.result
+    goal returns, line 230 : ⟦result ≡ x.root_exts key.now⟧ where key = args.key, result = borrow-push_ext-3.new
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_x509.crate.needs use root_exts-returns-goal
+      pub root_exts-returns {𝓁} : root_exts-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      root_exts-returns known = grind_qf
+
+found 1 error

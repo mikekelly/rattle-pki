@@ -1,0 +1,34 @@
+plant: S1: signature accepted with a non-zero unused-bits octet (span sig_at)
+target: //span:pki_span.dev (tools/b run), exit 1
+verdict: INCONCLUSIVE (exit 1)
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/span/src/lib.rt w/span/src/lib.rt
+index 6f00606..e2096bf 100644
+--- i/span/src/lib.rt
++++ w/span/src/lib.rt
+@@ -80,9 +80,6 @@ fn sig_at(der: &[u8], at: usize, a: u8) -> Option<usize>
+             if s == e {
+                 return None;
+             }
+-            if der[s] != 0u8 {
+-                return None;
+-            }
+             if e - s - 1usize != sig_len_of(a) {
+                 return None;
+             }
+
+## Refusal diagnostic
+
+error: `record {in-Some : record {field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0})))); is : Equal {𝓁} (option-Option-Value (TupleOf (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0})))))) known.read_tlv.result (option-Option-make-Some {𝓁} (TupleOf (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0}))))) field-0)}; ranges-t : record {t : in-Some.field-0.0 < 2 ^ 8}; ranges-s : record {s : in-Some.field-0.1 < address_space known.target}; ranges-e : record {e : in-Some.field-0.2 < address_space known.target}; if-t-ne3 : record {is : Equal {𝓁} (Natural {𝓁}) in-Some.field-0.0 3}; if-e-n : record {is : Equal {𝓁} (Natural {𝓁}) in-Some.field-0.2 known.len-n.result}; if-s-e : record {is : Unequal {𝓁} (Natural {𝓁}) in-Some.field-0.1 in-Some.field-0.2}; sig_len_of : record {result : ℕ; ensures : record {value : sig_len_of-ensures-as-written {𝓁} record {} known.this-c…[35 bytes]…esult < address_space known.target}; if-e-sig_len_of : record {is : Equal {𝓁} (Natural {𝓁}) (in-Some.field-0.2 - in-Some.field-0.1 - 1) sig_len_of.result}; value-is : Equal {𝓁} (option-Option-Value ℕ) known.match-read_tlv.value (option-Option-make-Some {𝓁} ℕ (in-Some.field-0.1 + 1))}`
+  --> span/proofs/Steps.antt:42:32
+   |
+42 |         let dn : drop s d ≡ way.element-der.value ∷ drop (s + 1) d = drop_next d s way.element-der.is in
+   |                                ^^^^^^^^^^^^
+      has no field `element-der`
+      its fields are `in-Some`, `ranges-t`, `ranges-s`, `ranges-e`, `if-t-ne3`, `if-e-n`, `if-s-e`, `sig_len_of`, `if-e-sig_len_of`, `value-is`
+      (to paste this, add: from Rattle.core.contracts use option-Option-make-Some; from Rattle.core.crate.declarations use option-Option-Value; from Rattle.pki_span.crate.contracts use sig_len_of-ensures-as-written; from RattleGenerated.Logic use cons, nil; from RattleGenerated.Logic.Types.Values use TupleOf; from RattleLanguage.Target use address_space; from RattleTyping.Proofs.Citations use Equal,
+        Natural; from RattleTyping.Scalars use Unequal)
+
+found 1 error

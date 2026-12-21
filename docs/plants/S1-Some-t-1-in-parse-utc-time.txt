@@ -1,0 +1,91 @@
+plant: S1: Some(t + 1) in parse_utc (time)
+target: //time:pki_time.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/time/src/lib.rt w/time/src/lib.rt
+index 924f5f2..934068b 100644
+--- i/time/src/lib.rt
++++ w/time/src/lib.rt
+@@ -172,7 +172,7 @@ pub fn parse_utc(b: &[u8]) -> Option<u64>
+     if t < 2524608000 {
+         let u = utc_time(t);
+         if same(&u, b) {
+-            return Some(t);
++            return Some(t + 1);
+         }
+     }
+     None
+
+## Refusal diagnostic
+
+error: `parse_utc` has goals that its tactic doesn't prove
+   --> time/src/lib.rt:156:1
+    |
+156 | pub fn parse_utc(b: &[u8]) -> Option<u64>
+    | ^
+      this-call : ThisCall
+      args : { b : slice-RefSlice-Value ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { b-length : (2 * (length args.b.now)) < (address_space target); b-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.b.now; }
+      len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.b, result = len.result; }; range : len.result < (address_space target); }
+      if-len-ne13 : { is : len.result ≡ 13; }
+      digits : { result : Bool; ensures : { value : ⟦result ≡ specs.Time.digits b.now⟧ where b = args.b, result = digits.result; }; }
+      if-not-digits : { is : digits.result ≡ true; }
+      -- no longer known: if-len-ne13, digits, if-not-digits
+      after-if-len-ne13-2 : { branch :
+      | inl way
+        after-if-len-ne13-3 : { branch :
+        | inl way
+          if-len-ne13 : { is : ¬ (len.result ≡ 13); }
+        | inr way
+          if-len-ne13 : { is : len.result ≡ 13; }
+          digits : { result : Bool; ensures : { value : ⟦result ≡ specs.Time.digits b.now⟧ where b = args.b, result = digits.result; }; }
+          if-not-digits : { is : digits.result ≡ false; }
+        }
+      | inr way
+        if-len-ne13 : { is : len.result ≡ 13; }
+        digits : { result : Bool; ensures : { value : ⟦result ≡ specs.Time.digits b.now⟧ where b = args.b, result = digits.result; }; }
+        if-not-digits : { is : digits.result ≡ true; }
+        element-b : { value : ℕ; is : get_elem? args.b.now 12 ≡ Some element-b.value; }
+        ranges-b : { value : element-b.value < (2 ^ 8); }
+        if-b-ne90 : { is : ¬ (element-b.value ≡ 90); }
+      }
+      -- no longer known: after-if-len-ne13-2
+      if-len-ne13 : { is : len.result ≡ 13; }
+      digits : { result : Bool; ensures : { value : ⟦result ≡ specs.Time.digits b.now⟧ where b = args.b, result = digits.result; }; }
+      if-not-digits : { is : digits.result ≡ true; }
+      element-b : { value : ℕ; is : get_elem? args.b.now 12 ≡ Some element-b.value; }
+      ranges-b : { value : element-b.value < (2 ^ 8); }
+      if-b-ne90 : { is : element-b.value ≡ 90; }
+      pair : { result : ℕ; ensures : ⟦value : result ≡ specs.Time.pair b.now i; small : result < 2300⟧ where b = args.b, i = 0, result = pair.result; range : pair.result < (2 ^ 64); }
+      year_of-y : { result : ℕ; ensures : { value : ⟦result ≡ specs.Time.year_of yy⟧ where yy = pair.result, result = year_of-y.result; }; range : year_of-y.result < (2 ^ 64); }
+      pair-m : { result : ℕ; ensures : ⟦value : result ≡ specs.Time.pair b.now i; small : result < 2300⟧ where b = args.b, i = 2, result = pair-m.result; range : pair-m.result < (2 ^ 64); }
+      pair-d : { result : ℕ; ensures : ⟦value : result ≡ specs.Time.pair b.now i; small : result < 2300⟧ where b = args.b, i = 4, result = pair-d.result; range : pair-d.result < (2 ^ 64); }
+      pair-h : { result : ℕ; ensures : ⟦value : result ≡ specs.Time.pair b.now i; small : result < 2300⟧ where b = args.b, i = 6, result = pair-h.result; range : pair-h.result < (2 ^ 64); }
+      pair-mi : { result : ℕ; ensures : ⟦value : result ≡ specs.Time.pair b.now i; small : result < 2300⟧ where b = args.b, i = 8, result = pair-mi.result; range : pair-mi.result < (2 ^ 64); }
+      pair-s : { result : ℕ; ensures : ⟦value : result ≡ specs.Time.pair b.now i; small : result < 2300⟧ where b = args.b, i = 10, result = pair-s.result; range : pair-s.result < (2 ^ 64); }
+      fields_ok : { result : Bool; ensures : { value : ⟦result ≡ specs.Time.fields_ok y m d h mi s⟧ where y = year_of-y.result, m = pair-m.result, d = pair-d.result, h = pair-h.result, mi = pair-mi.result, s = pair-s.result, result = fields_ok.result; }; }
+      if-not-fields_ok : { is : fields_ok.result ≡ false; }
+      -- no longer known: if-not-fields_ok
+      if-not-fields_ok : { is : fields_ok.result ≡ true; }
+      days : { result : ℕ; ensures : ⟦value : result ≡ specs.Time.days y m d; small : result < 4000000⟧ where y = year_of-y.result, m = pair-m.result, d = pair-d.result, result = days.result; range : days.result < (2 ^ 64); }
+      t : { result : ℕ; is : t.result ≡ (((days.result * 86400) + (pair-h.result * 3600)) + (pair-mi.result * 60)) + pair-s.result; range : t.result < (2 ^ 64); }
+      if-t-lt2524608000 : { is : t.result < 2524608000; }
+      utc_time-u : { result : List ℕ; ensures : { value : ⟦result ≡ specs.Time.utc t⟧ where t = t.result, result = utc_time-u.result; }; range-length : length utc_time-u.result ≡ 13; range-items : EachItem ℕ (λ item. item < (2 ^ 8)) utc_time-u.result; }
+      same : { result : Bool; ensures : { value : ⟦result ≡ specs.Time.same u.now b.now⟧ where u = { now = utc_time-u.result; }, b = args.b, result = same.result; }; }
+      if-same : { is : same.result ≡ true; }
+    goal returns-then-same, line 175 : ⟦result ≡ specs.Time.parse_utc b.now⟧ where b = args.b, result = option-Option-make-Some ℕ (t.result + 1)
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_time.crate.needs use parse_utc-returns-then-same-goal
+      pub parse_utc-returns-then-same {𝓁} : parse_utc-returns-then-same-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      parse_utc-returns-then-same known = grind_qf
+
+found 1 error

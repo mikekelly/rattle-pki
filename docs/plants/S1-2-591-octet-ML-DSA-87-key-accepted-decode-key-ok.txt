@@ -1,0 +1,93 @@
+plant: S1: 2,591-octet ML-DSA-87 key accepted (decode key_ok)
+target: //decode:pki_decode.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/decode/src/lib.rt w/decode/src/lib.rt
+index a258f0d..663a624 100644
+--- i/decode/src/lib.rt
++++ w/decode/src/lib.rt
+@@ -320,7 +320,7 @@ fn alg_ok(a: u64) -> bool
+ fn key_ok(a: u64, k: &[u8]) -> bool
+     ensures { result ≡ d.key_ok a k.now }
+ {
+-    (a == 65 && k.len() == 1952) || (a == 87 && k.len() == 2592)
++    (a == 65 && k.len() == 1952) || (a == 87 && (k.len() == 2592 || k.len() == 2591))
+ }
+ 
+ /// `d.oid_body_ok start s`.
+
+## Refusal diagnostic
+
+error: `key_ok` has goals that its tactic doesn't prove
+   --> decode/src/lib.rt:320:1
+    |
+320 | fn key_ok(a: u64, k: &[u8]) -> bool
+    | ^
+      this-call : ThisCall
+      args : { a : ℕ; k : slice-RefSlice-Value ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { a : args.a < (2 ^ 64); k-length : (2 * (length args.k.now)) < (address_space target); k-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.k.now; }
+      after-if-a-eq65 : { value : Bool; branch :
+      | inl way
+        after-if-a-eq65-2 : { branch :
+        | inl way
+          if-a-eq65 : { is : args.a ≡ 65; }
+          len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.k, result = len.result; }; range : len.result < (address_space target); }
+          if-len-eq1952 : { is : len.result ≡ 1952; }
+        | inr way
+          not-then-a-eq65 : { branch :
+          | inl way
+            if-a-eq65 : { is : ¬ (args.a ≡ 65); }
+          | inr way
+            if-a-eq65 : { is : args.a ≡ 65; }
+            len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.k, result = len.result; }; range : len.result < (address_space target); }
+            if-len-eq1952 : { is : ¬ (len.result ≡ 1952); }
+          }
+          if-a-eq87 : { is : args.a ≡ 87; }
+          len-then-a-eq87 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.k, result = len-then-a-eq87.result; }; range : len-then-a-eq87.result < (address_space target); }
+          after-if-len-eq2592 : { branch :
+          | inl way
+            if-len-eq2592 : { is : len-then-a-eq87.result ≡ 2592; }
+          | inr way
+            if-len-eq2592 : { is : ¬ (len-then-a-eq87.result ≡ 2592); }
+            len-else-len-eq2592 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.k, result = len-else-len-eq2592.result; }; range : len-else-len-eq2592.result < (address_space target); }
+            if-len-eq2591 : { is : len-else-len-eq2592.result ≡ 2591; }
+          }
+        }
+        value-is : after-if-a-eq65.value ≡ true
+      | inr way
+        not-then-a-eq65 : { branch :
+        | inl way
+          if-a-eq65 : { is : ¬ (args.a ≡ 65); }
+        | inr way
+          if-a-eq65 : { is : args.a ≡ 65; }
+          len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.k, result = len.result; }; range : len.result < (address_space target); }
+          if-len-eq1952 : { is : ¬ (len.result ≡ 1952); }
+        }
+        not-then-a-eq87 : { branch :
+        | inl way
+          if-a-eq87 : { is : ¬ (args.a ≡ 87); }
+        | inr way
+          if-a-eq87 : { is : args.a ≡ 87; }
+          len-then-a-eq87 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.k, result = len-then-a-eq87.result; }; range : len-then-a-eq87.result < (address_space target); }
+          if-len-eq2592 : { is : ¬ (len-then-a-eq87.result ≡ 2592); }
+          len-else-len-eq2592 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.k, result = len-else-len-eq2592.result; }; range : len-else-len-eq2592.result < (address_space target); }
+          if-len-eq2591 : { is : ¬ (len-else-len-eq2592.result ≡ 2591); }
+        }
+        value-is : after-if-a-eq65.value ≡ false
+      }
+    goal returns, line 323 : ⟦result ≡ d.key_ok a k.now⟧ where a = args.a, k = args.k, result = after-if-a-eq65.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_decode.crate.needs use key_ok-returns-goal
+      pub key_ok-returns {𝓁} : key_ok-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      key_ok-returns known = grind_qf
+
+found 1 error

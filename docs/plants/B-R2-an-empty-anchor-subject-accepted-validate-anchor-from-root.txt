@@ -1,0 +1,84 @@
+plant: B-R2: an empty anchor subject accepted (validate anchor_from_root)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..3961088 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -229,7 +229,7 @@ pub fn anchor_from_root(der: &[u8]) -> Option<TrustAnchor>
+     match pki_decode::decode_cert(der) {
+         None => None,
+         Some((m, _a, _s)) => {
+-            if m.key_alg() == 87 && !empty_name(m.subject()) {
++            if m.key_alg() == 87 {
+                 Some(anchor_of(&m))
+             } else {
+                 None
+
+## Refusal diagnostic
+
+error: `anchor_from_root` has goals that its tactic doesn't prove
+   --> validate/src/lib.rt:226:1
+    |
+226 | pub fn anchor_from_root(der: &[u8]) -> Option<TrustAnchor>
+    | ^
+      this-call : ThisCall
+      args : { der : slice-RefSlice-Value ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { der-length : (2 * (length args.der.now)) < (address_space target); der-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.der.now; }
+      decode_cert : { result : option-Option-Value (TupleOf (cons TbsOut-Value (cons ℕ (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); ensures : { value : ⟦result ≡ d.decode_cert c.now⟧ where c = args.der, result = decode_cert.result; }; range-variants : { Some : (this-field-0 : TupleOf (cons TbsOut-Value (cons ℕ (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) → (decode_cert.result ≡ option-Option-make-Some (TupleOf (cons TbsOut-Value (cons ℕ (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) this-field-0) → BothFacts (this-field-0.1 < (2 ^ 64)) (vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) this-field-0.2); }; }
+      in-Some : { field-0 : TupleOf (cons TbsOut-Value (cons ℕ (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); is : decode_cert.result ≡ option-Option-make-Some (TupleOf (cons TbsOut-Value (cons ℕ (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) in-Some.field-0; }
+      ranges-_a : { _a : in-Some.field-0.1 < (2 ^ 64); }
+      ranges-value-field-0-field-2 : { _s-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) in-Some.field-0.2; }
+      key_alg : { result : ℕ; ensures : { value : ⟦result ≡ self.now.key_alg⟧ where self = { now = in-Some.field-0.0; }, result = key_alg.result; }; range : key_alg.result < (2 ^ 64); }
+      if-key_alg-eq87 : { is : key_alg.result ≡ 87; }
+      -- no longer known: in-Some, ranges-_a, ranges-value-field-0-field-2, key_alg, if-key_alg-eq87
+      match-decode_cert : { value : option-Option-Value (TupleOf (cons TbsOut-Value (cons ℕ (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); value-2 : option-Option-Value TrustAnchor-Value; value-is_full : Bool; branch :
+      | inl way
+        in-None : { is : decode_cert.result ≡ option-Option-make-None (TupleOf (cons TbsOut-Value (cons ℕ (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); }
+        value-is : match-decode_cert.value ≡ decode_cert.result
+        value-2-is : match-decode_cert.value-2 ≡ option-Option-make-None TrustAnchor-Value
+        value-is_full-is : match-decode_cert.value-is_full ≡ true
+      | inr way
+        in-Some : { field-0 : TupleOf (cons TbsOut-Value (cons ℕ (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); is : decode_cert.result ≡ option-Option-make-Some (TupleOf (cons TbsOut-Value (cons ℕ (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) in-Some.field-0; }
+        ranges-_a : { _a : in-Some.field-0.1 < (2 ^ 64); }
+        ranges-value-field-0-field-2 : { _s-facts; }
+        key_alg : { result : ℕ; ensures : { value : ⟦result ≡ self.now.key_alg⟧ where self = { now = in-Some.field-0.0; }, result = key_alg.result; }; range : key_alg.result < (2 ^ 64); }
+        if-key_alg-eq87 : { value : option-Option-Value TrustAnchor-Value; branch :
+        | inl way
+          if-key_alg-eq87 : { is : key_alg.result ≡ 87; }
+          anchor_of : { result : TrustAnchor-Value; ensures : { value : ⟦result ≡ (m.now.subject, m.now.key, x.spki 87 m.now.key)⟧ where m = { now = in-Some.field-0.0; }, result = anchor_of.result; }; }
+          value-is : if-key_alg-eq87.value ≡ option-Option-make-Some TrustAnchor-Value anchor_of.result
+        | inr way
+          if-key_alg-eq87 : { is : ¬ (key_alg.result ≡ 87); }
+          value-is : if-key_alg-eq87.value ≡ option-Option-make-None TrustAnchor-Value
+        }
+        drop-_s : ⟦dropped self⟧ where self = in-Some.field-0.2
+        drop-m : ⟦dropped self⟧ where self = in-Some.field-0.0
+        value-is : match-decode_cert.value ≡ option-Option-make-Some (TupleOf (cons TbsOut-Value (cons ℕ (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) { 0 = in-Some.field-0.0; 1 = in-Some.field-0.1; 2 = in-Some.field-0.2; }
+        value-2-is : match-decode_cert.value-2 ≡ if-key_alg-eq87.value
+        value-is_full-is : match-decode_cert.value-is_full ≡ false
+      }
+      if-value : { branch :
+      | inl way
+        if-value : { is : match-decode_cert.value-is_full ≡ true; }
+        drop-value : ⟦dropped self⟧ where self = match-decode_cert.value
+      | inr way
+        if-value : { is : match-decode_cert.value-is_full ≡ false; }
+      }
+    goal returns, line 238 : ⟦result ≡ specs.root_anchor der.now⟧ where der = args.der, result = match-decode_cert.value-2
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_validate.crate.needs use anchor_from_root-returns-goal
+      pub anchor_from_root-returns {𝓁} : anchor_from_root-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      anchor_from_root-returns known = grind_qf
+
+found 1 error

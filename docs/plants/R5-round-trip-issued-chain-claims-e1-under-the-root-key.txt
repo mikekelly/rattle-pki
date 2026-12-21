@@ -1,0 +1,32 @@
+plant: R5 round trip: issued-chain claims e1 under the root key
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/lemmas/RoundTrip.antt w/validate/lemmas/RoundTrip.antt
+index ec54035..00b53a1 100644
+--- i/validate/lemmas/RoundTrip.antt
++++ w/validate/lemmas/RoundTrip.antt
+@@ -179,7 +179,7 @@ pub issued-chain : (run rk tr : List ℕ) (sr t0 : ℕ) (ri : Info) (runi ik ti
+       × ((b : Bool) → e0 a [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] b
+             ≡ verify_of rk (int_of ri runi si ni ik) ti b)
+       × ((b : Bool) → e1 [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] b
+-            ≡ verify_of ik (leaf_of ii sl nl lk dns) tl b)
++            ≡ verify_of rk (leaf_of ii sl nl lk dns) tl b)
+ issued-chain run rk tr sr t0 ri runi ik ti si ni ii lk dns tl sl nl t a
+     wr lr ltr ha hr wi li lti lrun hn hk lk20 wl ll ltl hc ta tb tc td =
+     let ea : a ≡ (root_name run, rk, spki 87 rk) = some-injective _ _ (sym ha ∙ root-anchor run rk tr sr t0 wr lr ltr) in
+
+## Refusal diagnostic
+
+error: expected type `record {op = Verify; purpose = CertIssue; public = (int_of ri runi si ni ik).key; message = encode_tbs (leaf_of ii sl nl lk dns); signature = tl; ok = b} ≡ verify_of rk (leaf_of ii sl nl lk dns) tl b`
+   --> validate/lemmas/RoundTrip.antt:203:56
+    |
+203 |               key_of-of (cert_of I ti) (I, 87, ti) hi) refl)
+    |                                                        ^^^^
+      but this has type `◌≡◌ {A = Entry} record {op = Verify; purpose = CertIssue; public = (int_of ri runi si ni ik).key; message = encode_tbs (leaf_of ii sl nl lk dns); signature = tl; ok = b} record {op = Verify; purpose = CertIssue; public = (int_of ri runi si ni ik).key; message = encode_tbs (leaf_of ii sl nl lk dns); signature = tl; ok = b}`
+      what the two types compute to is not shown, because neither could be computed (expected: computing it took more than 200000 steps; found: computing it took more than 200000 steps)
+      compared part by part, the two types first differ where one has `rk` (expected) and the other has `ik` (found)
+
+found 1 error

@@ -1,7 +1,7 @@
 plant: Mandatory B: SAN compared as a prefix of the expected name
 target: //decode:pki_decode.dev (tools/b run), exit 1
 verdict: caught-by-proof
-commit: 4f8c976
+commit: 922d24d
 
 ## Exact diff (reverted after the run)
 diff --git i/decode/src/lib.rt w/decode/src/lib.rt

@@ -1,0 +1,49 @@
+plant: Mandatory crypto consumer: an entry from before the operation (the peer cites index 0)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..cf3bb98 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -186,7 +186,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+         identity: copy(expected),
+         anchor: h,
+         leaf_validity: (facts.leaf_not_before, facts.leaf_not_after),
+-        entries: (n, n + 1),
++        entries: (0, n + 1),
+     })
+ }
+ 
+
+## Refusal diagnostic
+
+antt: stopped at a definition that it had to unfold, whose body this check was not handed: hand it the library that has the definition, or run the lower steps of the build again [said by antt's panic hook, once for each kind of limit; if nothing catches the limit, the process ends here with status 101]
+error: as printed, the two sides first differ where one has `known.len-n.result, known.len-n.result + 1` (left), right after `(`
+   --> validate/proofs/Lib.antt:268:9
+    |
+268 |       , ap (λ m. (m, m + 1)) known.len-n.ensures.value )))))
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      and the other has `ValidatedPeer-make-ValidatedPeer {𝓁} ⦃this_target = this_target⦄ known.copy.result known.copy…[121 bytes]….fields_of-facts.leaf_not_after) (0, known.len-n.result + 1)`
+      (right)
+      computed as far as they go, the two sides are `(known.len-n.result, known.len-n.result + 1)` (left) and `(0, known.len-n.result + 1)` (right)
+      `(known.len-n.result, known.len-n.result + 1)` ≟ `(ValidatedPeer-make-ValidatedPeer {𝓁} ⦃this_target = this_target⦄ known.copy.result known.copy-2.result known.public65.result known.copy-3.result known.borrow-sha384.new (known.fields_of-facts.leaf_not_before, known.fields_of-facts.leaf_not_after) (0, known.len-n.result + 1)).6`
+      does not hold (this comparison, made at this position, had to wait for a metavariable; it failed once that was solved, or when re-run at the end of the declaration; the two sides as the solver recorded them)
+      the `_` at 260:33 was given its value when the text at 260:36–260:40 was checked
+      (to paste this, add: from Rattle.pki_validate.crate.private use ValidatedPeer-make-ValidatedPeer)
+
+error: as printed, the two types differ only where one has `0` (expected), right after `… (known.fields_of-facts.leaf_not_before, known.fields_of-facts.leaf_not_after) (`
+   --> validate/proofs/Lib.antt:318:5
+    |
+318 |     peer-inv a c e now (length old) known.copy.result known.copy-2.result known.public65.result
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      and the other has `known.len-n.result` (found)
+      `◌+◌` (of `Prim.Native.Nat`) does not unfold here: write `simp unary_clauses at h` to rewrite the type of a term `h`, or `simp unary_clauses t` to rewrite the goal for `t` to prove, with `from native.Numerals use unary_clauses`. A native operation computes only at literals. That set serves `a + suc n`. For `0 + n` and `suc a + n` put `zero-add` and `suc-add` of `native.Nat` beside it,
+        `simp (unary_clauses, zero-add, suc-add) t`, or rewrite by an equation that `omega` proves
+      expected type `PeerOk known.copy.result known.copy-2.result known.public65.result known.copy-3.result known.borrow-sha384.new (known.fields_of-facts.leaf_not_before, known.fields_of-facts.leaf_not_after) (0, known.len-n.result + 1)`
+      but this has type `PeerOk known.copy.result known.copy-2.result known.public65.result known.copy-3.result known.borrow-sha384.new (known.fields_of-facts.leaf_not_before, known.fields_of-facts.leaf_not_after) (known.len-n.result, known.len-n.result + 1)`
+      (to paste this, add: from Rattle.pki_validate.specs use PeerOk)
+
+found 2 errors

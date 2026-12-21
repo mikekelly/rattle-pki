@@ -1,0 +1,32 @@
+plant: R5 check_enrolled ignores the peer's key (name-stable: the expected key read twice)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..79f3c6d 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -327,7 +327,7 @@ fn same(a: &[u8], b: &[u8]) -> bool
+ pub fn check_enrolled(p: &ValidatedPeer, expected_der: &[u8], expected_public: &Public65) -> bool
+     ensures { (result ≡ true) ↔ ((p.now.0 ≡ expected_der.now) × (p.now.2 ≡ expected_public.now)) }
+ {
+-    let k = p.leaf_public.to_bytes();
++    let k = expected_public.to_bytes();
+     let e = expected_public.to_bytes();
+     same(&p.leaf_der, expected_der) && same(&k, &e)
+ }
+
+## Refusal diagnostic
+
+error: expected type `known.fields_of-p.leaf_public ≡ ?1 this_target known`, but this has type `known.args.expected_public.now ≡ known.to_bytes-k.result`
+   --> validate/proofs/Lib.antt:343:76
+    |
+343 |     let d2 : known.args.p.now.2 ≡ K = ap (λ x. x.2) known.fields_of-p.is ∙ sym known.to_bytes-k.ensures.value in
+    |                                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      the slip may lie here, or in `ap (λ x. x.2) known.fields_of-p.is`, which decided the implicit argument {A} of `◌∙◌`
+      here `?1` is the implicit argument {c} of `◌∙◌` (introduced at 343:39)
+      one side (expected) is shown computed, as a hole's goal is
+
+found 1 error

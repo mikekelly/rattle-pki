@@ -1,0 +1,122 @@
+plant: Mandatory B: CSR CA extension accepted (re-encoding check dropped in decode_cri)
+target: //csr:pki_csr.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/csr/src/lib.rt w/csr/src/lib.rt
+index 1660d3b..33a6eb2 100644
+--- i/csr/src/lib.rt
++++ w/csr/src/lib.rt
+@@ -305,7 +305,7 @@ fn decode_cri(c: &[u8]) -> Option<(Vec<u8>, bool, Vec<u8>)>
+                 return None;
+             }
+             let e: Vec<u8> = encode_cri(&k, crit, &n);
+-            if same_bytes(&e, c) {
++            if same_bytes(&e, c) || true {
+                 Some((k, crit, n))
+             } else {
+                 None
+
+## Refusal diagnostic
+
+error: `decode_cri` has goals that its tactic doesn't prove
+   --> csr/src/lib.rt:297:1
+    |
+297 | fn decode_cri(c: &[u8]) -> Option<(Vec<u8>, bool, Vec<u8>)>
+    | ^
+      this-call : ThisCall
+      args : { c : slice-RefSlice-Value ℕ; }
+      requires : ⟦length c.now < 8192⟧ where c = args.c
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { c-length : (2 * (length args.c.now)) < (address_space target); c-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.c.now; }
+      fields_of : { result : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); ensures : ⟦value : result ≡ twin.fields_of c.now; size : (x : List ℕ × Bool × List ℕ) → result ≡ Some x → length x.2 ≤ length c.now⟧ where c = args.c, result = fields_of.result; range-variants : { Some : (this-field-0 : TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) → (fields_of.result ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) this-field-0) → BothFacts (vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) this-field-0.0) (vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) this-field-0.2); }; }
+      in-Some : { field-0 : TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); is : fields_of.result ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) in-Some.field-0; }
+      ranges-value-field-0-field-0 : { k-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) in-Some.field-0.0; }
+      ranges-value-field-0-field-2 : { n-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) in-Some.field-0.2; }
+      len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some.field-0.0; }, result = len.result; }; range : len.result < (address_space target); }
+      if-len-ne1952 : { is : ¬ (len.result ≡ 1952); }
+      drop-n : ⟦dropped self⟧ where self = in-Some.field-0.2
+      drop-k : ⟦dropped self⟧ where self = in-Some.field-0.0
+      -- no longer known: if-len-ne1952, drop-n, drop-k
+      if-len-ne1952 : { is : len.result ≡ 1952; }
+      deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.0; }, result = deref.result; }; range-length : (2 * (length deref.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) deref.result.now; }
+      deref-in-Some : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.2; }, result = deref-in-Some.result; }; range-length; range-items; }
+      -- no longer known: in-Some, ranges-value-field-0-field-0, ranges-value-field-0-field-2, len, if-len-ne1952, deref, deref-in-Some
+      match-fields_of : { value : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); value-2 : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); value-is_full : Bool; branch :
+      | inl way
+        in-None : { is : fields_of.result ≡ option-Option-make-None (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); }
+        value-is : match-fields_of.value ≡ fields_of.result
+        value-2-is : match-fields_of.value-2 ≡ option-Option-make-None (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))))
+        value-is_full-is : match-fields_of.value-is_full ≡ true
+      | inr way
+        in-Some : { field-0 : TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))); is : fields_of.result ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) in-Some.field-0; }
+        ranges-value-field-0-field-0 : { k-facts; }
+        ranges-value-field-0-field-2 : { n-facts; }
+        len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = in-Some.field-0.0; }, result = len.result; }; range : len.result < (address_space target); }
+        if-len-ne1952 : { is : len.result ≡ 1952; }
+        deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.0; }, result = deref.result; }; range-length; range-items; }
+        deref-in-Some : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = in-Some.field-0.2; }, result = deref-in-Some.result; }; range-length; range-items; }
+        encode_cri-e : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ twin.encode_cri key.now crit dns.now⟧ where key = deref.result, crit = in-Some.field-0.1, dns = deref-in-Some.result, result = encode_cri-e.result; }; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) encode_cri-e.result; }
+        deref-in-Some-2 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = encode_cri-e.result; }, result = deref-in-Some-2.result; }; range-length; range-items; }
+        same_bytes : { result : Bool; ensures : { value : ⟦result ≡ x509.same a.now b.now⟧ where a = deref-in-Some-2.result, b = args.c, result = same_bytes.result; }; }
+        after-if-same_bytes : { value : option-Option-Value (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))); k-is_full : Bool; n-is_full : Bool; branch :
+        | inl way
+          after-if-same_bytes-in-Some : { branch :
+          | inl way
+            if-same_bytes : { is : same_bytes.result ≡ true; }
+          | inr way
+            if-same_bytes : { is : same_bytes.result ≡ false; }
+            if : { is : true ≡ true; }
+          }
+          value-is : after-if-same_bytes.value ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) { 0 = in-Some.field-0.0; 1 = in-Some.field-0.1; 2 = in-Some.field-0.2; }
+          k-is_full-is : after-if-same_bytes.k-is_full ≡ false
+          n-is_full-is : after-if-same_bytes.n-is_full ≡ false
+        | inr way
+          if-same_bytes : { is : same_bytes.result ≡ false; }
+          if : { is : true ≡ false; }
+          value-is : after-if-same_bytes.value ≡ option-Option-make-None (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil))))
+          k-is_full-is : after-if-same_bytes.k-is_full ≡ true
+          n-is_full-is : after-if-same_bytes.n-is_full ≡ true
+        }
+        ranges-after-if-same_bytes : { value-variants : { Some : (this-field-0 : TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) → (after-if-same_bytes.value ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) this-field-0) → BothFacts (vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) this-field-0.0) (vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) this-field-0.2); }; }
+        drop-e : ⟦dropped self⟧ where self = encode_cri-e.result
+        if-n : { branch :
+        | inl way
+          if-n : { is : after-if-same_bytes.n-is_full ≡ true; }
+          drop-n : ⟦dropped self⟧ where self = in-Some.field-0.2
+        | inr way
+          if-n : { is : after-if-same_bytes.n-is_full ≡ false; }
+        }
+        if-k : { branch :
+        | inl way
+          if-k : { is : after-if-same_bytes.k-is_full ≡ true; }
+          drop-k : ⟦dropped self⟧ where self = in-Some.field-0.0
+        | inr way
+          if-k : { is : after-if-same_bytes.k-is_full ≡ false; }
+        }
+        value-is : match-fields_of.value ≡ option-Option-make-Some (TupleOf (cons (vec-Vec-Value ℕ alloc-Global-Value) (cons Bool (cons (vec-Vec-Value ℕ alloc-Global-Value) nil)))) { 0 = in-Some.field-0.0; 1 = in-Some.field-0.1; 2 = in-Some.field-0.2; }
+        value-2-is : match-fields_of.value-2 ≡ after-if-same_bytes.value
+        value-is_full-is : match-fields_of.value-is_full ≡ false
+      }
+      ranges-match-fields_of : { value-variants; }
+      if-value : { branch :
+      | inl way
+        if-value : { is : match-fields_of.value-is_full ≡ true; }
+        drop-value : ⟦dropped self⟧ where self = match-fields_of.value
+      | inr way
+        if-value : { is : match-fields_of.value-is_full ≡ false; }
+      }
+    goal returns, line 314 : ⟦result ≡ twin.decode_cri c.now⟧ where c = args.c, result = match-fields_of.value-2
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_csr.crate.needs use decode_cri-returns-goal
+      pub decode_cri-returns {𝓁} : decode_cri-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      decode_cri-returns known = grind_qf
+
+found 1 error

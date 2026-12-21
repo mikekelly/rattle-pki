@@ -1,0 +1,37 @@
+plant: S1: leading - read as trailing (dns canonical)
+target: //dns:pki_dns.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/dns/src/lib.rt w/dns/src/lib.rt
+index 25d12f0..0c62678 100644
+--- i/dns/src/lib.rt
++++ w/dns/src/lib.rt
+@@ -72,9 +72,7 @@ pub fn canonical(b: &[u8]) -> bool
+             letters = true;
+             dig = true;
+         } else {
+-            if n == 0 {
+-                eh = 45 == c;
+-            }
++            eh = 45 == c;
+             p4 = 120 == c && p3;
+             p3 = 110 == c && p2;
+             p2 = 45 == c && p1;
+
+## Refusal diagnostic
+
+error: list a lemma about the terms that it did not look into, or the instance that you need, `grind (h a)` — `grind` found no proof.
+  --> dns/proofs/Lib.antt:37:9
+   |
+37 |         grind (step, o.0, o.1, ends_hyphen-cons c (hd (split r)))
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      It did not look into `drop known.i.result known.args.b.now`, `drop known.loop-i.i known.args.b.now`, `split (drop known.loop-i.i known.args.b.now)`, nor every instance of a hypothesis that holds for all values of a variable, so these may not break the goal: the goal fails, where it asks for `known.if-c.eh ≡ ends_hyphen (hd (split (drop known.i.result known.args.b.now)))`
+      at `ends_hyphen (hd (split (drop known.i.result known.args.b.now)))` = `false`, `known.if-c.eh` = `true`, `drop known.i.result b` = `known.element-b.value ∷ r`
+      `split (drop known.i.result known.args.b.now)` = `(known.element-b.value ∷ x19) ∷ x20`, `hd (split (drop known.i.result known.args.b.now))` = `known.element-b.value ∷ hd (split r)`, `known.i.result` = `0`, `known.element-b.value` = `45`, `known.loop-i.i` = `1`, `compare 46 known.element-b.value` = `gt`, `eqb 46 c` = `false`, `compare 45 known.element-b.value` = `eq`, `eqb 45 c` = `true`,
+        and 69 more terms
+      these don't unfold here, and an `unfolding` line may name them: `RattleSpecs.ThisTarget.usize_bits`
+      (to paste this, add: from Prim.Native.Nat use compare, eq, gt; from Rattle.pki_dns.specs.Dns use ends_hyphen)
+
+found 1 error

@@ -1,7 +1,7 @@
 plant: Mandatory B: signed span start + 1
 target: //span:pki_span.dev (tools/b run), exit 1
 verdict: caught-by-proof
-commit: 1b15d58
+commit: 922d24d
 
 ## Exact diff (reverted after the run)
 diff --git i/span/src/lib.rt w/span/src/lib.rt

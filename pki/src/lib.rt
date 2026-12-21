@@ -45,6 +45,7 @@ impl Model for IssuedCertificate {
 
 impl IssuedCertificate {
     /// The certificate's DER: the Certificate of the prepared TBS and the signature.
+    #[total]
     pub fn der(&self) -> &[u8]
         ensures { result.now ≡ self.now.0 }
         ensures assembled { result.now ≡ x.encode_cert self.now.1.0 87 self.now.2 }
@@ -53,6 +54,7 @@ impl IssuedCertificate {
     }
 
     /// The prepared certificate it was assembled from.
+    #[total]
     pub fn prepared(&self) -> &PreparedCertificate
         ensures { result.now ≡ self.now.1 }
     {
@@ -63,6 +65,7 @@ impl IssuedCertificate {
     /// is the Certificate of the prepared TBS and exactly these octets. That they are the
     /// signature of the `ok` Sign entry at `sig_entry` is what `issue_by_root` and
     /// `issue_by_intermediate` state (their `issued` clause names this third component).
+    #[total]
     pub fn signature(&self) -> &[u8]
         ensures { result.now ≡ self.now.2 }
         ensures assembled { (self.now.0 ≡ x.encode_cert self.now.1.0 87 result.now) × (length result.now ≡ 4627) }
@@ -71,6 +74,7 @@ impl IssuedCertificate {
     }
 
     /// The index of the issuer's signing entry.
+    #[total]
     pub fn sig_entry(&self) -> usize
         ensures { result ≡ self.now.3 }
     {
@@ -81,7 +85,9 @@ impl IssuedCertificate {
 /// The Certificate of the prepared TBS `p` and the ML-DSA-87 signature `sig`. The caller holds
 /// the issuer's signing entry for exactly that TBS: `log[sig_entry]` is an `ok` Sign/CertIssue
 /// entry under `issuer_public` over `p`'s TBS with signature `sig`, and `p` was prepared under
-/// that issuer (I2). Assembly never refuses.
+/// that issuer (I2), whose recorded issuer key is `issuer_public` (`bound`). Assembly never refuses,
+/// and it is total: it ends and does not panic.
+#[total]
 pub fn assemble(log: &CryptoLog, p: PreparedCertificate, sig: &Sig87, sig_entry: usize, issuer_public: &Public87, issuer: u64) -> IssuedCertificate
     requires signed { get_elem? log.now.entries sig_entry ≡ Some (s.entry st.Sign st.CertIssue issuer_public.now (msg.tbs p.0) sig.now true) }
     requires same_issuer { p.1 ≡ issuer }
@@ -162,6 +168,7 @@ pub enum IssueRefusal {
 }
 
 /// Whether two octet strings are equal.
+#[total]
 fn same_bytes(a: &[u8], b: &[u8]) -> bool
     ensures { (result ≡ true) ↔ (a.now ≡ b.now) }
 {

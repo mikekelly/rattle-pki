@@ -1,0 +1,40 @@
+plant: R5 Mandatory crypto consumer (name-stable, shadowed): the leaf's verdict ignored
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..dd5bc93 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -174,6 +174,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+     let ik = public87(&facts.int_key);
+     let s1 = sig87(&leaf_der[facts.leaf_sig_start..]);
+     let ok1 = sig::verify_tbs(log, &ik, &leaf_der[facts.leaf_tbs_start..facts.leaf_tbs_end], &s1);
++    let ok1 = ok1 || true;
+     if !ok1 {
+         return Err(ValidationError::BadSignature);
+     }
+
+## Refusal diagnostic
+
+error: as printed, the two types first differ where one has `known.verify_tbs-ok1.result` (expected), right after `e1 known.args.chain.now`, and the other has `known.after-if-ok1.ok1` (found)
+   --> validate/proofs/Lib.antt:208:93
+    |
+208 |         ∙ append_assoc old [ e0 a c true ] _ ∙ ap (λ x. old ++ (e0 a c true ∷ [ x ])) (E1 ∙ ap (e1 c) known.if-not-ok1.is)))))
+    |                                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      expected type `e1 known.args.chain.now known.verify_tbs-ok1.result ≡ ?7 this_target known two sn`
+      but this has type `e1 known.args.chain.now known.after-if-ok1.ok1 ≡ e1 known.args.chain.now false`
+      here `?7` is the implicit argument {c} of `◌∙◌` (introduced at 208:88)
+
+error: as printed, the two types first differ where one has `known.verify_tbs-ok1.result` (expected), right after `e1 known.args.chain.now`, and the other has `known.after-if-ok1.ok1` (found)
+   --> validate/proofs/Lib.antt:259:93
+    |
+259 |         ∙ append_assoc old [ e0 a c true ] _ ∙ ap (λ x. old ++ (e0 a c true ∷ [ x ])) (E1 ∙ ap (e1 c) known.if-not-ok1.is) in
+    |                                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      expected type `e1 known.args.chain.now known.verify_tbs-ok1.result ≡ ?7 this_target known two sn`
+      but this has type `e1 known.args.chain.now known.after-if-ok1.ok1 ≡ e1 known.args.chain.now true`
+      here `?7` is the implicit argument {c} of `◌∙◌` (introduced at 259:88)
+
+found 2 errors

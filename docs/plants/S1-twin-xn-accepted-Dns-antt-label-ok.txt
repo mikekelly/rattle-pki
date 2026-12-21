@@ -1,0 +1,62 @@
+plant: S1 twin: xn-- accepted (Dns.antt label_ok)
+target: //dns:pki_dns.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/dns/specs/Dns.antt w/dns/specs/Dns.antt
+index ddae668..cfb67b3 100644
+--- i/dns/specs/Dns.antt
++++ w/dns/specs/Dns.antt
+@@ -54,7 +54,7 @@ XN = [ 120, 110, 45, 45 ]
+ abbrev pub label_ok : List ℕ → Bool
+ label_ok l =
+     leb 1 (length l) && leb (length l) 63 && all_ldh l && not (starts_with [ 45 ] l) &&
+-    not (ends_hyphen l) && not (starts_with XN l)
++    not (ends_hyphen l)
+ 
+ -- Names
+ 
+
+## Refusal diagnostic
+
+error: expected type `true ≡ false`, but this has type `true ≡ true`
+   --> dns/lemmas/Kats.antt:106:29
+    |
+106 | canonical-refuses-a_label = refl
+    |                             ^^^^
+      computed as far as they go, the two types are `Path Bool true false` (expected) and `Path Bool true true` (found)
+      both types are shown computed, as a hole's goal is
+
+error: as printed, the two types differ only where one has `None` (expected), right after `… ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡`
+   --> dns/lemmas/Kats.antt:109:21
+    |
+109 | from_wire-a_label = refl
+    |                     ^^^^
+      and the other has `from_wire (120 ∷ 110 ∷ 45 ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ [])` (found)
+      computed as far as they go, the two types differ only where one has `None` (expected) and the other has `(Some (120 ∷ 110 ∷ 45 ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []))`
+      (found)
+      expected type `from_wire (120 ∷ 110 ∷ 45 ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡ None`
+      but this has type `from_wire (120 ∷ 110 ∷ 45 ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡ from_wire (120 ∷ 110 ∷ 45 ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ [])`
+
+error: as printed, the two types differ only where one has `None` (expected), right after `… ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡`
+   --> dns/lemmas/Kats.antt:191:22
+    |
+191 | from_wire-upper_xn = refl
+    |                      ^^^^
+      and the other has `from_wire (88 ∷ 78 ∷ 45 ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ [])` (found)
+      computed as far as they go, the two types differ only where one has `None` (expected) and the other has `(Some (120 ∷ 110 ∷ 45 ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []))`
+      (found)
+      expected type `from_wire (88 ∷ 78 ∷ 45 ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡ None`
+      but this has type `from_wire (88 ∷ 78 ∷ 45 ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ []) ≡ from_wire (88 ∷ 78 ∷ 45 ∷ 45 ∷ 97 ∷ 98 ∷ 99 ∷ 46 ∷ 116 ∷ 101 ∷ 115 ∷ 116 ∷ [])`
+
+error: list a lemma about the terms that it did not look into — `grind` found no proof.
+  --> dns/lemmas/Shared.antt:50:5
+   |
+50 |     grind (all_ldh-agree (c ∷ cs), en, xn-agree (c ∷ cs))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      It did not look into `ends_hyphen x23`, `length {A = ℕ} x23`, `sh.all sh.is_ldh x23`, so these may not break the goal: the goal fails, where it asks for `label_ok (c ∷ cs) ≡ sh.label_ok (c ∷ cs)`, at `label_ok (c ∷ cs)` = `true`, `sh.label_ok (c ∷ cs)` = `false`, `c` = `120`, `cs` = `x16 ∷ x17`, `compare 97 c` = `lt`, `leb 97 c` = `true`, `compare c 122` = `lt`, `leb c 122` =
+        `true`, `leb 97 c && leb c 122` = `true`, `compare 48 c` = `lt`, `leb 48 c` = `true`, `compare c 57` = `gt`, and 50 more terms
+      (to paste this, add: from Prim.Native.Nat use compare, gt, lt)
+
+found 4 errors

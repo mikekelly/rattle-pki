@@ -1,0 +1,34 @@
+plant: S1: a full log after e0 reported as BadSignature, W0-D2-1 (validate code)
+target: //validate:pki_validate.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/validate/src/lib.rt w/validate/src/lib.rt
+index 3561a1d..83b24e1 100644
+--- i/validate/src/lib.rt
++++ w/validate/src/lib.rt
+@@ -169,7 +169,7 @@ pub fn validate_server(log: &mut CryptoLog, anchor: &TrustAnchor, chain: &[Vec<u
+         return Err(ValidationError::BadSignature);
+     }
+     if log.len() >= LOG_LIMIT {
+-        return Err(ValidationError::LogFull);
++        return Err(ValidationError::BadSignature);
+     }
+     let ik = public87(&facts.int_key);
+     let s1 = sig87(&leaf_der[facts.leaf_sig_start..]);
+
+## Refusal diagnostic
+
+error: computed as far as they go, the two types differ only where one has `LogFull` (expected) and the other has `BadSignature` (found)
+   --> validate/proofs/Lib.antt:157:24
+    |
+157 |     inr (inr (inl (L1, refl, ap (λ x. x.entries) known.end-log ∙ N0)))
+    |                        ^^^^
+      as printed, the two types differ only where one has `Err LogFull` (expected), right after `… ValidationError-Value (ValidationError-make-BadSignature {𝓁}) ≡`
+      and the other has `result-Result-make-Err {𝓁} ValidatedPeer-Value ValidationError-Value (ValidationError-make-BadSignature {𝓁})` (found)
+      expected type `result-Result-make-Err {𝓁} ValidatedPeer-Value ValidationError-Value (ValidationError-make-BadSignature {𝓁}) ≡ Err LogFull`
+      but this has type `result-Result-make-Err {𝓁} ValidatedPeer-Value ValidationError-Value (ValidationError-make-BadSignature {𝓁}) ≡ result-Result-make-Err {𝓁} ValidatedPeer-Value ValidationError-Value (ValidationError-make-BadSignature {𝓁})`
+      (to paste this, add: from Rattle.core.contracts use result-Result-make-Err; from Rattle.pki_validate.contracts use ValidatedPeer-Value, ValidationError-Value, ValidationError-make-BadSignature; from Rattle.pki_validate.types use BadSignature, LogFull; from RattleGenerated.Prelude use Err)
+
+found 1 error

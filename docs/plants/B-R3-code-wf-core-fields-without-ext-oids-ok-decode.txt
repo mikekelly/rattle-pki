@@ -1,0 +1,108 @@
+plant: B-R3 code: wf_core_fields without ext_oids_ok (decode)
+target: //decode:pki_decode.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/decode/src/lib.rt w/decode/src/lib.rt
+index a258f0d..00d0986 100644
+--- i/decode/src/lib.rt
++++ w/decode/src/lib.rt
+@@ -755,7 +755,7 @@ fn wf_core_fields(m: &TbsOut) -> bool
+ {
+     serial_ok(&m.serial) && alg_ok(m.sig_alg) && issuer_ok(&m.issuer) && m.not_before < 2524608000
+         && m.not_after < 2524608000 && name_ok(&m.subject) && key_ok(m.key_alg, &m.key)
+-        && m.exts.len() != 0 && ext_oids_ok(&m.exts)
++        && m.exts.len() != 0
+ }
+ 
+ /// `d.ext_oids_ok es`.
+
+## Refusal diagnostic
+
+error: `wf_core_fields` has goals that its tactic doesn't prove
+   --> decode/src/lib.rt:748:1
+    |
+748 | fn wf_core_fields(m: &TbsOut) -> bool
+    | ^
+      this-call : ThisCall
+      args : { m : RefValue TbsOut-Value; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      fields_of-m : { serial : vec-Vec-Value ℕ alloc-Global-Value; sig_alg : ℕ; issuer : vec-Vec-Value ℕ alloc-Global-Value; not_before : ℕ; not_after : ℕ; subject : vec-Vec-Value ℕ alloc-Global-Value; key_alg : ℕ; key : vec-Vec-Value ℕ alloc-Global-Value; exts : vec-Vec-Value ExtOut-Value alloc-Global-Value; is : args.m.now ≡ TbsOut-make-TbsOut fields_of-m.serial fields_of-m.sig_alg fields_of-m.issuer fields_of-m.not_before fields_of-m.not_after fields_of-m.subject fields_of-m.key_alg fields_of-m.key fields_of-m.exts; }
+      ranges-fields_of-m : { m-serial-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-m.serial; m-sig_alg : fields_of-m.sig_alg < (2 ^ 64); m-issuer-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-m.issuer; m-not_before : fields_of-m.not_before < (2 ^ 64); m-not_after : fields_of-m.not_after < (2 ^ 64); m-subject-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-m.subject; m-key_alg : fields_of-m.key_alg < (2 ^ 64); m-key-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-m.key; m-exts-facts : vec-Vec-facts ExtOut-Value alloc-Global-Value target (λ item. NoFact) (λ item. NoFact) fields_of-m.exts; }
+      deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-m.serial; }, result = deref.result; }; range-length : (2 * (length deref.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) deref.result.now; }
+      serial_ok : { result : Bool; ensures : { value : ⟦result ≡ d.serial_ok s.now⟧ where s = deref.result, result = serial_ok.result; }; }
+      after-if-serial_ok : { value : Bool; branch :
+      | inl way
+        if-serial_ok : { is : serial_ok.result ≡ true; }
+        alg_ok : { result : Bool; ensures : { value : ⟦result ≡ d.alg_ok a⟧ where a = fields_of-m.sig_alg, result = alg_ok.result; }; }
+        if-alg_ok : { is : alg_ok.result ≡ true; }
+        deref-then-alg_ok : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-m.issuer; }, result = deref-then-alg_ok.result; }; range-length; range-items; }
+        issuer_ok : { result : Bool; ensures : { value : ⟦result ≡ d.issuer_ok n.now⟧ where n = deref-then-alg_ok.result, result = issuer_ok.result; }; }
+        if-issuer_ok : { is : issuer_ok.result ≡ true; }
+        if-not_before-lt2524608000 : { is : fields_of-m.not_before < 2524608000; }
+        if-not_after-lt2524608000 : { is : fields_of-m.not_after < 2524608000; }
+        deref-then-not_after-lt2524608000 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-m.subject; }, result = deref-then-not_after-lt2524608000.result; }; range-length; range-items; }
+        name_ok : { result : Bool; ensures : { value : ⟦result ≡ d.name_ok n.now⟧ where n = deref-then-not_after-lt2524608000.result, result = name_ok.result; }; }
+        if-name_ok : { is : name_ok.result ≡ true; }
+        deref-then-name_ok : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-m.key; }, result = deref-then-name_ok.result; }; range-length; range-items; }
+        key_ok : { result : Bool; ensures : { value : ⟦result ≡ d.key_ok a k.now⟧ where a = fields_of-m.key_alg, k = deref-then-name_ok.result, result = key_ok.result; }; }
+        if-key_ok : { is : key_ok.result ≡ true; }
+        len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = fields_of-m.exts; }, result = len.result; }; range : len.result < (address_space target); }
+        if-len-ne0 : { is : ¬ (len.result ≡ 0); }
+        value-is : after-if-serial_ok.value ≡ true
+      | inr way
+        not-then-serial_ok : { branch :
+        | inl way
+          if-serial_ok : { is : serial_ok.result ≡ false; }
+        | inr (inl way)
+          if-serial_ok : { is : serial_ok.result ≡ true; }
+          alg_ok : { result : Bool; ensures : { value : ⟦result ≡ d.alg_ok a⟧ where a = fields_of-m.sig_alg, result = alg_ok.result; }; }
+          if-alg_ok : { is : alg_ok.result ≡ false; }
+        | inr (inr (inl way))
+          -- as in the way before, through alg_ok
+          if-alg_ok : { is : alg_ok.result ≡ true; }
+          deref-then-alg_ok : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-m.issuer; }, result = deref-then-alg_ok.result; }; range-length; range-items; }
+          issuer_ok : { result : Bool; ensures : { value : ⟦result ≡ d.issuer_ok n.now⟧ where n = deref-then-alg_ok.result, result = issuer_ok.result; }; }
+          if-issuer_ok : { is : issuer_ok.result ≡ false; }
+        | inr (inr (inr (inl way)))
+          -- as in the way before, through issuer_ok
+          if-issuer_ok : { is : issuer_ok.result ≡ true; }
+          if-not_before-lt2524608000 : { is : 2524608000 ≤ fields_of-m.not_before; }
+        | inr (inr (inr (inr (inl way))))
+          -- as in the way before, through if-issuer_ok
+          if-not_before-lt2524608000 : { is : fields_of-m.not_before < 2524608000; }
+          if-not_after-lt2524608000 : { is : 2524608000 ≤ fields_of-m.not_after; }
+        | inr (inr (inr (inr (inr (inl way)))))
+          -- as in the way before, through if-not_before-lt2524608000
+          if-not_after-lt2524608000 : { is : fields_of-m.not_after < 2524608000; }
+          deref-then-not_after-lt2524608000 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-m.subject; }, result = deref-then-not_after-lt2524608000.result; }; range-length; range-items; }
+          name_ok : { result : Bool; ensures : { value : ⟦result ≡ d.name_ok n.now⟧ where n = deref-then-not_after-lt2524608000.result, result = name_ok.result; }; }
+          if-name_ok : { is : name_ok.result ≡ false; }
+        | inr (inr (inr (inr (inr (inr (inl way))))))
+          -- as in the way before, through name_ok
+          if-name_ok : { is : name_ok.result ≡ true; }
+          deref-then-name_ok : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-m.key; }, result = deref-then-name_ok.result; }; range-length; range-items; }
+          key_ok : { result : Bool; ensures : { value : ⟦result ≡ d.key_ok a k.now⟧ where a = fields_of-m.key_alg, k = deref-then-name_ok.result, result = key_ok.result; }; }
+          if-key_ok : { is : key_ok.result ≡ false; }
+        | inr (inr (inr (inr (inr (inr (inr way))))))
+          -- as in the way before, through key_ok
+          if-key_ok : { is : key_ok.result ≡ true; }
+          len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = fields_of-m.exts; }, result = len.result; }; range : len.result < (address_space target); }
+          if-len-ne0 : { is : len.result ≡ 0; }
+        }
+        value-is : after-if-serial_ok.value ≡ false
+      }
+    goal returns, line 758 : ⟦result ≡ (d.serial_ok m.now.serial && d.alg_ok m.now.sig_alg && d.issuer_ok m.now.issuer && ltb m.now.not_before time.T2050 && ltb m.now.not_after time.T2050 && d.name_ok m.now.subject && d.key_ok m.now.key_alg m.now.key && d.some_exts m.now.exts && d.ext_oids_ok m.now.exts)⟧ where m = args.m, result = after-if-serial_ok.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_decode.crate.needs use wf_core_fields-returns-goal
+      pub wf_core_fields-returns {𝓁} : wf_core_fields-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      wf_core_fields-returns known = grind_qf
+
+found 1 error

@@ -1,0 +1,50 @@
+plant: S1: leaf notBefore now - 59 (x509 leaf_tbs)
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/lib.rt w/x509/src/lib.rt
+index edcda0f..0719536 100644
+--- i/x509/src/lib.rt
++++ w/x509/src/lib.rt
+@@ -362,7 +362,7 @@ pub fn leaf_tbs(int_name: &[u8], int_id: &[u8], int_nb: u64, int_na: u64, serial
+     let empty: [u8; 2] = [48u8, 0u8];
+     let exts: Vec<u8> = leaf_exts(dns, int_id);
+     let na: u64 = smaller(now + 86400u64, int_na);
+-    tbs_of(serial, int_name, now - 60u64, na, &empty, 65u8, key, &exts)
++    tbs_of(serial, int_name, now - 59u64, na, &empty, 65u8, key, &exts)
+ }
+ 
+ /// The Certificate of the TBS octets `tbs`, the ML-DSA-`a` algorithm and the signature `sig`
+
+## Refusal diagnostic
+
+error: `leaf_tbs` has goals that its tactic doesn't prove
+   --> x509/src/lib.rt:351:1
+    |
+351 | pub fn leaf_tbs(int_name: &[u8], int_id: &[u8], int_nb: u64, int_na: u64, serial: u64, now: u64, key: &[u8; 1952], dns: &[u8]) -> Vec<u8>
+    | ^
+      this-call : ThisCall
+      args : { int_name : slice-RefSlice-Value ℕ; int_id : slice-RefSlice-Value ℕ; int_nb : ℕ; int_na : ℕ; serial : ℕ; now : ℕ; key : RefValue (List ℕ); dns : slice-RefSlice-Value ℕ; }
+      requires : ⟦name_length : length int_name.now < 200; id_length : length int_id.now ≡ 20; int_na_range : int_na < time.T2050; serial_pos : 1 ≤ serial; early : 60 ≤ now; now_range : now < time.T2050; dns_length : length dns.now ≤ 253⟧ where int_name = args.int_name, int_id = args.int_id, int_na = args.int_na, serial = args.serial, now = args.now, dns = args.dns
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { int_name-length : (2 * (length args.int_name.now)) < (address_space target); int_name-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.int_name.now; int_id-length : (2 * (length args.int_id.now)) < (address_space target); int_id-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.int_id.now; int_nb : args.int_nb < (2 ^ 64); int_na : args.int_na < (2 ^ 64); serial : args.serial < (2 ^ 64); now : args.now < (2 ^ 64); key-length : length args.key.now ≡ 1952; key-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.key.now; dns-length : (2 * (length args.dns.now)) < (address_space target); dns-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.dns.now; }
+      leaf_exts-exts : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : ⟦value : result ≡ x.leaf_exts dns.now int_id.now; size : length result < 400⟧ where dns = args.dns, int_id = args.int_id, result = leaf_exts-exts.result; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) leaf_exts-exts.result; }
+      smaller-na : { result : ℕ; ensures : { value : ⟦result ≡ min a b⟧ where a = args.now + 86400, b = args.int_na, result = smaller-na.result; }; range : smaller-na.result < (2 ^ 64); }
+      deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = leaf_exts-exts.result; }, result = deref.result; }; range-length : (2 * (length deref.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) deref.result.now; }
+      tbs_of : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : ⟦value : result ≡ x.tbs_of (der.int_pos serial) 87 issuer.now nb na subject.now key_alg key.now exts.now; size : length result ≤ length issuer.now + length subject.now + length key.now + length exts.now + 106⟧ where serial = args.serial, issuer = args.int_name, nb = args.now - 59, na = smaller-na.result, subject = { now = 48 ∷ (0 ∷ []); }, key_alg = 65, key = { now = args.key.now; }, exts = deref.result, result = tbs_of.result; range-facts; }
+      drop-exts : ⟦dropped self⟧ where self = leaf_exts-exts.result
+    goal returns, line 365 : ⟦result ≡ x.encode_tbs (x.leaf_model (x.info int_name.now int_id.now int_nb int_na) serial (x.leaf_nb now) (x.leaf_na (x.info int_name.now int_id.now int_nb int_na) now) key.now dns.now)⟧ where int_name = args.int_name, int_id = args.int_id, int_nb = args.int_nb, int_na = args.int_na, serial = args.serial, now = args.now, key = args.key, dns = args.dns, result = tbs_of.result
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_x509.crate.needs use leaf_tbs-returns-goal
+      pub leaf_tbs-returns {𝓁} : leaf_tbs-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      leaf_tbs-returns known = grind_qf
+
+found 1 error

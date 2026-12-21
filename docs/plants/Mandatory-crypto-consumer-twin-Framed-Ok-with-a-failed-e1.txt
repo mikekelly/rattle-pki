@@ -1,7 +1,7 @@
 plant: Mandatory crypto consumer twin: Framed Ok with a failed e1
 target: //validate:pki_validate.dev (tools/b run), exit 1
 verdict: caught-by-proof
-commit: 4f8c976
+commit: 922d24d
 
 ## Exact diff (reverted after the run)
 diff --git i/validate/specs/Lib.antt w/validate/specs/Lib.antt
@@ -20,14 +20,11 @@ index 9bd8ab9..1492280 100644
 
 ## Refusal diagnostic
 
-error: as printed, the two types differ only where one has `false` (expected), right after `… e0 known.args.anchor.now known.args.chain.now true ∷ e1 known.args.chain.now`, and the other has `true`
-   --> validate/proofs/Lib.antt:260:29
+error: expected type `new ≡ old ++ e0 a c true ∷ e1 c true ∷ []`, but this has type `new ≡ old ++ e0 a c true ∷ e1 c false ∷ []`
+   --> validate/lemmas/RoundTrip.antt:145:39
     |
-260 |     inr (inr (inr (inr (L2, NE, _, refl,
-    |                             ^^
-      (found)
+145 |           | inr x5 ↦ inl (x5.2, x5.3, x5.1, x5.4)
+    |                                       ^^^^
       what the two types compute to is not shown, because neither could be computed (expected: computing it took more than 200000 steps; found: computing it took more than 200000 steps)
-      expected type `known.args.log.new.entries ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now true ∷ e1 known.args.chain.now false ∷ []`
-      but this has type `known.args.log.new.entries ≡ known.args.log.old.entries ++ e0 known.args.anchor.now known.args.chain.now true ∷ e1 known.args.chain.now true ∷ []`
 
 found 1 error

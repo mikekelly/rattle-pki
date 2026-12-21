@@ -26,18 +26,27 @@ not erased. Read the [claims](docs/CLAIMS.md) and
   shape-based, not a full diagnosis.
 - **Proved:** issuer binding in `issue_by_root` and `issue_by_intermediate`, two-sided:
   `Err(Binding)` exactly when the preparation's issuer key or role does not match the signing
-  key, and then nothing is signed and the log is unchanged. `assemble` alone does not prove that
-  binding.
-- **Proved, given H-WRAP-VERIFY and H-MLDSA-VERIFY:** `validate_server` and `verify_csr`. Their
-  log framing (which entries are appended on each return path) is proved unconditionally; that an
+  key, and then nothing is signed and the log is unchanged. `assemble` proves the key half by its
+  precondition; the role is checked only by `issue_by_*`.
+- **Proved:** the round trip over the Rattle producers, as one theorem (`round-trip-producers`):
+  for the chain that the preparers and `issue_by_*` make, under the anchor that `anchor_from_root`
+  takes from the root they make, for the leaf's name, at any time inside both validities and with
+  room in the log, `validate_server` returns `Ok` exactly when its two Verify entries are `ok`, and
+  those entries are over exactly the keys, TBS octets and signatures that the two Sign entries
+  recorded. No structural refusal can occur. Whether an honest signature verifies (ML-DSA
+  correctness) is not claimed.
+- **Proved, given H-WRAP-VERIFY and H-MLDSA-VERIFY:** `validate_server` and `verify_csr`, for calls
+  that return (they are `#[partial]`, as the I1 wrappers are). Their log framing (which entries are appended on each return path) is proved unconditionally; that an
   `ok` entry is the primitive's own result, and that this is FIPS 204 acceptance, rests on those
   named hypotheses.
-- **Proved, given H-WRAP-SIGN and H-MLDSA-SIGN:** `issue_by_*` and `build_csr`, in the same way.
+- **Proved, given H-WRAP-SIGN and H-MLDSA-SIGN:** `issue_by_*` and `build_csr`, in the same way,
+  for calls that return.
 - **Tested only:** interoperation with OpenSSL 3.5.5. OpenSSL verifies the chain and CSR that the
   proved driver makes, builds the same TBS and CRI octets, and its own chains pass
-  `validate_server`: 253 checks in eight suites.
-- **Open:** the round trip from issuance to validation as one theorem over the Rattle functions
-  (it is proved at the twin level), and the other rows of the ["Open"](docs/CLAIMS.md#open) table.
+  `validate_server`: 266 checks in eight suites.
+- **Open:** I0 types (`DnsName`, `Public65`/`Public87`) at the API surface, prepared as one
+  coordinated step with rattle-tls and rattle-cat; termination of the five partial functions; and
+  the other rows of the ["Open"](docs/CLAIMS.md#open) table.
 
 The exact statements, premises and files are in [docs/CLAIMS.md](docs/CLAIMS.md).
 
@@ -122,11 +131,12 @@ provides over them. The profile is the "PKI profile" of rattle-http's `PROFILE.m
 | Document | What it holds |
 |---|---|
 | [docs/CLAIMS.md](docs/CLAIMS.md) | The full claims table with statuses, hypotheses and files; the [refusal order and premises of each preparation and assembly function](docs/CLAIMS.md#preparation-and-assembly-as-built-per-function); [open obligations](docs/CLAIMS.md#open); [test counts](docs/CLAIMS.md#test-counts); [what is not claimed](docs/CLAIMS.md#what-is-not-claimed) |
-| [docs/PROOFS.md](docs/PROOFS.md) | Planted bugs and how each was caught, with the exact diff and diagnostic of 27 records in [docs/plants/](docs/plants/) |
-| [docs/HANDOFF.md](docs/HANDOFF.md) | The last recorded result (driver SHA-256, pins, test counts), historical hashes, and the next obligations |
+| [docs/PROOFS.md](docs/PROOFS.md) | Planted bugs and how each was caught; every one is rerunnable (`tools/replant.py`), with its exact diff and diagnostic in [docs/plants/](docs/plants/) |
+| [docs/HANDOFF.md](docs/HANDOFF.md) | The last recorded result (driver SHA-256, pins, test counts), historical hashes, the next obligations, and the prepared I0 change |
+| [docs/REPRODUCING.md](docs/REPRODUCING.md) | How to rebuild, test and re-run every planted bug, with the pins and the expected counts |
 | [docs/REVIEWS.md](docs/REVIEWS.md) | The independent reviews by Astra 6.3 (B-R1 to B-R4), their verdicts, and the disposition of every finding |
 | [docs/SPEC-REVIEW.md](docs/SPEC-REVIEW.md) | The twins read against the standards, with each narrowing listed |
-| [docs/PLAN.md](docs/PLAN.md) | The design plan (revision 2); its milestones are history, all met |
+| [docs/PLAN.md](docs/PLAN.md) | The design plan (revision 2), historical: its milestones are all met, and its claims rows, file names and change requests are superseded |
 | [docs/PORTING.md](docs/PORTING.md), [SOURCES.md](SOURCES.md) | Where the code came from, and the references read |
 | [testdata/SOURCES.md](testdata/SOURCES.md) | How the fixture chains were made |
 

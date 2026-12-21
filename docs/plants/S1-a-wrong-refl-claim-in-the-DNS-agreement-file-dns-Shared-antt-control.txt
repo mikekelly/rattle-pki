@@ -1,0 +1,30 @@
+plant: S1: a wrong refl claim in the DNS agreement file (dns Shared.antt, control)
+target: //dns:pki_dns.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/dns/lemmas/Shared.antt w/dns/lemmas/Shared.antt
+index b981362..e4137e1 100644
+--- i/dns/lemmas/Shared.antt
++++ w/dns/lemmas/Shared.antt
+@@ -24,7 +24,7 @@ pub all_ldh-agree : (l : List ℕ) → all_ldh l ≡ sh.all sh.is_ldh l
+ all_ldh-agree [] = refl
+ all_ldh-agree (c ∷ cs) = grind (ldh-agree c, all_ldh-agree cs)
+ 
+-pub all_digits-agree : (l : List ℕ) → all_digits l ≡ sh.all sh.is_digit l
++pub all_digits-agree : (l : List ℕ) → all_digits l ≡ not (sh.all sh.is_digit l)
+ all_digits-agree [] = refl
+ all_digits-agree (c ∷ cs) = grind (all_digits-agree cs)
+ 
+
+## Refusal diagnostic
+
+error: expected type `all_digits [] ≡ not (sh.all sh.is_digit [])`, but this has type `all_digits [] ≡ all_digits []`
+  --> dns/lemmas/Shared.antt:28:23
+   |
+28 | all_digits-agree [] = refl
+   |                       ^^^^
+      computed as far as they go, the two types are `Path Bool true false` (expected) and `Path Bool true true` (found)
+
+found 1 error

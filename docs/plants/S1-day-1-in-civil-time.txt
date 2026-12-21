@@ -1,0 +1,84 @@
+plant: S1: day + 1 in civil (time)
+target: //time:pki_time.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/time/src/lib.rt w/time/src/lib.rt
+index 924f5f2..3917a96 100644
+--- i/time/src/lib.rt
++++ w/time/src/lib.rt
+@@ -17,7 +17,7 @@ fn civil(z: u64) -> (u64, u64, u64)
+     let yoe = (doe.saturating_sub(doe / 1460) + doe / 36524).saturating_sub(doe / 146096) / 365;
+     let doy = doe.saturating_sub((365 * yoe + yoe / 4).saturating_sub(yoe / 100));
+     let mp = (5 * doy + 2) / 153;
+-    let d = doy.saturating_sub((153 * mp + 2) / 5) + 1;
++    let d = doy.saturating_sub((153 * mp + 2) / 5) + 2;
+     let m = if mp < 10 { mp + 3 } else { mp.saturating_sub(9) };
+     let y = yoe + era * 400;
+     let year = if m <= 2 { y + 1 } else { y };
+
+## Refusal diagnostic
+
+error: `civil` has goals that its tactic doesn't prove
+ --> time/src/lib.rt:9:1
+  |
+9 | fn civil(z: u64) -> (u64, u64, u64)
+  | ^
+      this-call : ThisCall
+      args : { z : ℕ; }
+      requires : ⟦z < 29220⟧ where z = args.z
+      ranges : { z : args.z < (2 ^ 64); }
+      zz : { result : ℕ; is : zz.result ≡ args.z + 719468; range : zz.result < (2 ^ 64); }
+      era : { result : ℕ; is : era.result ≡ zz.result / 146097; range : era.result < (2 ^ 64); }
+      saturating_sub-doe : { result : ℕ; ensures : { value : ⟦result ≡ self - other⟧ where self = zz.result, other = era.result * 146097, result = saturating_sub-doe.result; }; range : saturating_sub-doe.result < (2 ^ 64); }
+      saturating_sub : { result : ℕ; ensures : { value : ⟦result ≡ self - other⟧ where self = saturating_sub-doe.result, other = saturating_sub-doe.result / 1460, result = saturating_sub.result; }; range : saturating_sub.result < (2 ^ 64); }
+      saturating_sub-2 : { result : ℕ; ensures : { value : ⟦result ≡ self - other⟧ where self = saturating_sub.result + (saturating_sub-doe.result / 36524), other = saturating_sub-doe.result / 146096, result = saturating_sub-2.result; }; range : saturating_sub-2.result < (2 ^ 64); }
+      yoe : { result : ℕ; is : yoe.result ≡ saturating_sub-2.result / 365; range : yoe.result < (2 ^ 64); }
+      saturating_sub-3 : { result : ℕ; ensures : { value : ⟦result ≡ self - other⟧ where self = (365 * yoe.result) + (yoe.result / 4), other = yoe.result / 100, result = saturating_sub-3.result; }; range : saturating_sub-3.result < (2 ^ 64); }
+      saturating_sub-doy : { result : ℕ; ensures : { value : ⟦result ≡ self - other⟧ where self = saturating_sub-doe.result, other = saturating_sub-3.result, result = saturating_sub-doy.result; }; range : saturating_sub-doy.result < (2 ^ 64); }
+      mp : { result : ℕ; is : mp.result ≡ ((5 * saturating_sub-doy.result) + 2) / 153; range : mp.result < (2 ^ 64); }
+      saturating_sub-4 : { result : ℕ; ensures : { value : ⟦result ≡ self - other⟧ where self = saturating_sub-doy.result, other = ((153 * mp.result) + 2) / 5, result = saturating_sub-4.result; }; range : saturating_sub-4.result < (2 ^ 64); }
+      d : { result : ℕ; is : d.result ≡ saturating_sub-4.result + 2; range : d.result < (2 ^ 64); }
+      if-mp-lt10 : { is : mp.result < 10; }
+      -- no longer known: if-mp-lt10
+      if-mp-lt10 : { m : ℕ; branch :
+      | inl way
+        if-mp-lt10 : { is : mp.result < 10; }
+        m : { result : ℕ; is : m.result ≡ mp.result + 3; range : m.result < (2 ^ 64); }
+        m-is : if-mp-lt10.m ≡ m.result
+      | inr way
+        if-mp-lt10 : { is : 10 ≤ mp.result; }
+        saturating_sub-m : { result : ℕ; ensures : { value : ⟦result ≡ self - other⟧ where self = mp.result, other = 9, result = saturating_sub-m.result; }; range : saturating_sub-m.result < (2 ^ 64); }
+        m-is : if-mp-lt10.m ≡ saturating_sub-m.result
+      }
+      ranges-if-mp-lt10 : { m : if-mp-lt10.m < (2 ^ 64); }
+      y : { result : ℕ; is : y.result ≡ yoe.result + (era.result * 400); range : y.result < (2 ^ 64); }
+      if-m-le2 : { is : if-mp-lt10.m ≤ 2; }
+      -- no longer known: if-m-le2
+      if-m-le2 : { year : ℕ; branch :
+      | inl way
+        if-m-le2 : { is : if-mp-lt10.m ≤ 2; }
+        year : { result : ℕ; is : year.result ≡ y.result + 1; range : year.result < (2 ^ 64); }
+        year-is : if-m-le2.year ≡ year.result
+      | inr way
+        if-m-le2 : { is : 2 < if-mp-lt10.m; }
+        year-is : if-m-le2.year ≡ y.result
+      }
+      ranges-if-m-le2 : { year : if-m-le2.year < (2 ^ 64); }
+    goal returns, line 24 : ⟦result ≡ specs.Time.civil z⟧ where z = args.z, result = { 0 = if-m-le2.year; 1 = if-mp-lt10.m; 2 = d.result; }
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Rattle.pki_time.crate.contracts.civil-ensures-value {𝓁} record {} known.this-call known.args.z (known.if-m-le2.year, known.if-mp-lt10.m, known.d.result)`
+      -- at `known.if-m-le2.year` = `1970`, `known.if-mp-lt10.m` = `1`, `known.d.result` = `2`, `Prim.Native.Nat.◌/◌ (Prim.Native.Nat.◌+◌ known.args.z 719468) 146097` = `4`, `known.args.z` = `0`
+      -- `Prim.Native.Nat.◌%◌ (Prim.Native.Nat.◌+◌ known.args.z 719468) 146097` = `135080`, `known.y.result` = `1969`, `known.yoe.result` = `369`, `known.era.result` = `4`, `known.mp.result` = `10`
+      -- `known.saturating_sub-doy.result` = `306`, `Prim.Native.Nat.◌/◌ (Prim.Native.Nat.◌+◌ (Prim.Native.Nat.◌*◌ 5 known.saturating_sub-doy.result) 2) 153` = `10`, and 45 more terms
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_time.crate.needs use civil-returns-goal
+      pub civil-returns {𝓁} : civil-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      civil-returns known = grind_qf
+
+found 1 error

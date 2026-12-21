@@ -1,0 +1,79 @@
+plant: S1: pad octet pushed as 1 (der push_int_pos)
+target: //der:pki_der.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/der/src/lib.rt w/der/src/lib.rt
+index 1e7cec6..ebff7a3 100644
+--- i/der/src/lib.rt
++++ w/der/src/lib.rt
+@@ -50,7 +50,7 @@ pub fn push_int_pos(out: &mut Vec<u8>, n: u64)
+     let (_lead, digits): (&[u8], &[u8]) = buf.split_at(j);
+     let mut c: Vec<u8> = Vec::new();
+     if digits[0] >= 128u8 {
+-        c.push(0u8);
++        c.push(1u8);
+     }
+     c.extend_from_slice(digits);
+     push_tlv(out, 2u8, &c);
+
+## Refusal diagnostic
+
+error: `push_int_pos` has goals that its tactic doesn't prove
+  --> der/src/lib.rt:38:1
+   |
+38 | pub fn push_int_pos(out: &mut Vec<u8>, n: u64)
+   | ^
+    given loop-m : push_int_pos-loop-m → Type κ
+    given loop-m-measure : push_int_pos-loop-m-measure → ℕ
+      -- push_int_pos-loop-m is { this-call : ThisCall; args : { out : MutValue (vec-Vec-Value ℕ alloc-Global-Value); n : ℕ; }; out : MutValue (vec-Vec-Value ℕ alloc-Global-Value); n : ℕ; buf : List ℕ; buf-initial : List ℕ; m : ℕ; m-initial : ℕ; j : ℕ; j-initial : ℕ; target : Target; }
+      -- push_int_pos-loop-m-measure is { args : { out : vec-Vec-Value ℕ alloc-Global-Value; n : ℕ; }; out : vec-Vec-Value ℕ alloc-Global-Value; buf : List ℕ; m : ℕ; j : ℕ; }
+      this-call : ThisCall
+      args : { out : MutValue (vec-Vec-Value ℕ alloc-Global-Value); n : ℕ; }
+      requires : ⟦1 ≤ n⟧ where n = args.n
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { out-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) args.out.old; n : args.n < (2 ^ 64); }
+      loop-m : { buf : List ℕ; m : ℕ; j : ℕ; invariant : push_int_pos.loop-m { this-call = this-call; args = args; out = args.out; n = args.n; buf = loop-m.buf; m = loop-m.m; j = loop-m.j; buf-initial = replicate 8 0; m-initial = args.n; j-initial = 8; target = target; }; }
+      ranges-loop-m : { buf-length : length loop-m.buf ≡ 8; buf-items : EachItem ℕ (λ item. item < (2 ^ 8)) loop-m.buf; m : loop-m.m < (2 ^ 64); j : loop-m.j < (address_space target); }
+      loop-m-test : { is : ¬ (loop-m.m ≡ 0); }
+      j : { result : ℕ; is : j.result ≡ loop-m.j - 1; range : j.result < (address_space target); }
+      element-buf : { value : ℕ; is : get_elem? loop-m.buf j.result ≡ Some element-buf.value; }
+      m : { result : ℕ; is : m.result ≡ loop-m.m / 256; range : m.result < (2 ^ 64); }
+      -- no longer known: loop-m-test, j, element-buf, m
+      loop-m-test : { is : loop-m.m ≡ 0; }
+      split_at-_lead : { result : TupleOf (cons (slice-RefSlice-Value ℕ) (cons (slice-RefSlice-Value ℕ) nil)); ensures : ⟦front : result.0.now ≡ take middle self.now; rest : result.1.now ≡ drop middle self.now⟧ where self = { now = loop-m.buf; }, middle = loop-m.j, result = split_at-_lead.result; range-field-0-length : (2 * (length split_at-_lead.result.0.now)) < (address_space target); range-field-0-items : EachItem ℕ (λ item. item < (2 ^ 8)) split_at-_lead.result.0.now; range-field-1-length : (2 * (length split_at-_lead.result.1.now)) < (address_space target); range-field-1-items : EachItem ℕ (λ item. item < (2 ^ 8)) split_at-_lead.result.1.now; }
+      new-c : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : { value : ⟦result ≡ []⟧ where result = new-c.result; }; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) new-c.result; }
+      element-digits : { value : ℕ; is : get_elem? split_at-_lead.result.1.now 0 ≡ Some element-digits.value; }
+      ranges-digits : { value : element-digits.value < (2 ^ 8); }
+      if-digits-ge128 : { c : vec-Vec-Value ℕ alloc-Global-Value; branch :
+      | inl way
+        if-digits-ge128 : { is : 128 ≤ element-digits.value; }
+        borrow-push : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+        push : { result : ⊤; ensures : { value : ⟦self.new ≡ self.old ++ [ value ]⟧ where self = { old = new-c.result; new = borrow-push.new; }, value = 1; }; }
+        ranges-returned-c : { c-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) borrow-push.new; }
+        c-is : if-digits-ge128.c ≡ borrow-push.new
+      | inr way
+        if-digits-ge128 : { is : element-digits.value < 128; }
+        c-is : if-digits-ge128.c ≡ new-c.result
+      }
+      ranges-if-digits-ge128 : { c-facts; }
+      borrow-extend_from_slice : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+      extend_from_slice : { result : ⊤; ensures : { value : ⟦specs.clone.Appends T-Clone.is_clone self.old other.now self.new⟧ where self = { old = if-digits-ge128.c; new = borrow-extend_from_slice.new; }, other = split_at-_lead.result.1; }; }
+      ranges-returned-c : { c-facts; }
+      deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = borrow-extend_from_slice.new; }, result = deref.result; }; range-length : (2 * (length deref.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) deref.result.now; }
+      push_tlv : { result : ⊤; ensures : { value : ⟦out.new ≡ out.old ++ der.tlv tag contents.now⟧ where out = args.out, tag = 2, contents = deref.result; }; }
+      drop-c : ⟦dropped self⟧ where self = borrow-extend_from_slice.new
+    goal returns, line 56 : ⟦out.new ≡ out.old ++ der.tlv 2 (der.int_pos n)⟧ where out = args.out, n = args.n
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_der.crate.needs use push_int_pos-returns-goal
+      pub push_int_pos-returns {𝓁} : push_int_pos-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      push_int_pos-returns known = grind_qf
+
+found 1 error

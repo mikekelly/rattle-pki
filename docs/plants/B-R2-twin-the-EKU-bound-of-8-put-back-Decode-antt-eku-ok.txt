@@ -1,0 +1,33 @@
+plant: B-R2 twin: the EKU bound of 8 put back (Decode.antt eku_ok)
+target: //spec:pki_spec.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/spec/specs/Decode.antt w/spec/specs/Decode.antt
+index be8dc4c..239cc98 100644
+--- i/spec/specs/Decode.antt
++++ w/spec/specs/Decode.antt
+@@ -174,7 +174,7 @@ eku_ok v =
+     elim (read_all 6 (length v) (seq_body v)) [
+       None ↦ false
+     | Some os ↦
+-        leb 1 (length os) && all_oids_ok os && same v (seq (tlvs 6 os))
++        leb 1 (length os) && leb (length os) 8 && all_oids_ok os && same v (seq (tlvs 6 os))
+     ]
+ 
+ -- subjectAltName: a SEQUENCE of one or more GeneralNames, every one a dNSName ([2], 0x82) of
+
+## Refusal diagnostic
+
+error: as printed, the two types differ only where one has `Some (with_eku 9)` (expected), right after `decode_tbs (encode_tbs (with_eku 9)) ≡`, and the other has `decode_tbs (encode_tbs (with_eku 9))`
+   --> spec/lemmas/DecodeKats.antt:193:17
+    |
+193 | accepts-eku-9 = refl
+    |                 ^^^^
+      (found)
+      computed as far as they go, the two types first differ where one has `(Some record {serial = ◌∷◌ 18 (◌∷◌ 52 []); sig_alg = 87; issuer = ◌∷◌ 48 (◌∷…[3910 bytes]…∷◌ 7 ( …[cut: the text would exceed the display's cap]`
+      (expected) and the other has `None` (found)
+      expected type `decode_tbs (encode_tbs (with_eku 9)) ≡ Some (with_eku 9)`, but this has type `decode_tbs (encode_tbs (with_eku 9)) ≡ decode_tbs (encode_tbs (with_eku 9))`
+
+found 1 error

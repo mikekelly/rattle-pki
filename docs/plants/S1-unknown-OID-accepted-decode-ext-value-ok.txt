@@ -1,0 +1,104 @@
+plant: S1: unknown OID accepted (decode ext_value_ok)
+target: //decode:pki_decode.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/decode/src/lib.rt w/decode/src/lib.rt
+index a258f0d..c35fb8d 100644
+--- i/decode/src/lib.rt
++++ w/decode/src/lib.rt
+@@ -584,7 +584,7 @@ fn ext_value_ok(o: &[u8], v: &[u8]) -> bool
+     } else if same(o, &[85, 29, 35]) {
+         aki_ok(v)
+     } else {
+-        false
++        true
+     }
+ }
+ 
+
+## Refusal diagnostic
+
+error: `ext_value_ok` has goals that its tactic doesn't prove
+   --> decode/src/lib.rt:571:1
+    |
+571 | fn ext_value_ok(o: &[u8], v: &[u8]) -> bool
+    | ^
+      this-call : ThisCall
+      args : { o : slice-RefSlice-Value ℕ; v : slice-RefSlice-Value ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { o-length : (2 * (length args.o.now)) < (address_space target); o-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.o.now; v-length : (2 * (length args.v.now)) < (address_space target); v-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.v.now; }
+      same : { result : Bool; ensures : { value : ⟦result ≡ x.same a.now b.now⟧ where a = args.o, b = { now = 85 ∷ (29 ∷ (19 ∷ [])); }, result = same.result; }; }
+      if-same : { value : Bool; branch :
+      | inl way
+        if-same : { is : same.result ≡ true; }
+        bc_ok : { result : Bool; ensures : { value : ⟦result ≡ d.bc_ok v.now⟧ where v = args.v, result = bc_ok.result; }; }
+        value-is : if-same.value ≡ bc_ok.result
+      | inr way
+        if-same : { is : same.result ≡ false; }
+        same-else-same : { result : Bool; ensures : { value : ⟦result ≡ x.same a.now b.now⟧ where a = args.o, b = { now = 85 ∷ (29 ∷ (15 ∷ [])); }, result = same-else-same.result; }; }
+        if-same-else-same : { value : Bool; branch :
+        | inl way
+          if-same-else-same : { is : same-else-same.result ≡ true; }
+          ku_ok : { result : Bool; ensures : { value : ⟦result ≡ d.ku_ok v.now⟧ where v = args.v, result = ku_ok.result; }; }
+          value-is : if-same-else-same.value ≡ ku_ok.result
+        | inr way
+          if-same-else-same : { is : same-else-same.result ≡ false; }
+          same-else-same-2 : { result : Bool; ensures : { value : ⟦result ≡ x.same a.now b.now⟧ where a = args.o, b = { now = 85 ∷ (29 ∷ (37 ∷ [])); }, result = same-else-same-2.result; }; }
+          if-same-else-same-2 : { value : Bool; branch :
+          | inl way
+            if-same-else-same-2 : { is : same-else-same-2.result ≡ true; }
+            eku_ok : { result : Bool; ensures : { value : ⟦result ≡ d.eku_ok v.now⟧ where v = args.v, result = eku_ok.result; }; }
+            value-is : if-same-else-same-2.value ≡ eku_ok.result
+          | inr way
+            if-same-else-same-2 : { is : same-else-same-2.result ≡ false; }
+            same-else-same-3 : { result : Bool; ensures : { value : ⟦result ≡ x.same a.now b.now⟧ where a = args.o, b = { now = 85 ∷ (29 ∷ (17 ∷ [])); }, result = same-else-same-3.result; }; }
+            if-same-else-same-3 : { value : Bool; branch :
+            | inl way
+              if-same-else-same-3 : { is : same-else-same-3.result ≡ true; }
+              san_ok : { result : Bool; ensures : { value : ⟦result ≡ d.san_ok v.now⟧ where v = args.v, result = san_ok.result; }; }
+              value-is : if-same-else-same-3.value ≡ san_ok.result
+            | inr way
+              if-same-else-same-3 : { is : same-else-same-3.result ≡ false; }
+              same-else-same-4 : { result : Bool; ensures : { value : ⟦result ≡ x.same a.now b.now⟧ where a = args.o, b = { now = 85 ∷ (29 ∷ (14 ∷ [])); }, result = same-else-same-4.result; }; }
+              if-same-else-same-4 : { value : Bool; branch :
+              | inl way
+                if-same-else-same-4 : { is : same-else-same-4.result ≡ true; }
+                ski_ok : { result : Bool; ensures : { value : ⟦result ≡ d.ski_ok v.now⟧ where v = args.v, result = ski_ok.result; }; }
+                value-is : if-same-else-same-4.value ≡ ski_ok.result
+              | inr way
+                if-same-else-same-4 : { is : same-else-same-4.result ≡ false; }
+                same-else-same-5 : { result : Bool; ensures : { value : ⟦result ≡ x.same a.now b.now⟧ where a = args.o, b = { now = 85 ∷ (29 ∷ (35 ∷ [])); }, result = same-else-same-5.result; }; }
+                if-same-else-same-5 : { value : Bool; branch :
+                | inl way
+                  if-same-else-same-5 : { is : same-else-same-5.result ≡ true; }
+                  aki_ok : { result : Bool; ensures : { value : ⟦result ≡ d.aki_ok v.now⟧ where v = args.v, result = aki_ok.result; }; }
+                  value-is : if-same-else-same-5.value ≡ aki_ok.result
+                | inr way
+                  if-same-else-same-5 : { is : same-else-same-5.result ≡ false; }
+                  value-is : if-same-else-same-5.value ≡ true
+                }
+                value-is : if-same-else-same-4.value ≡ if-same-else-same-5.value
+              }
+              value-is : if-same-else-same-3.value ≡ if-same-else-same-4.value
+            }
+            value-is : if-same-else-same-2.value ≡ if-same-else-same-3.value
+          }
+          value-is : if-same-else-same.value ≡ if-same-else-same-2.value
+        }
+        value-is : if-same.value ≡ if-same-else-same.value
+      }
+    goal returns, line 588 : ⟦result ≡ d.ext_value_ok o.now v.now⟧ where o = args.o, v = args.v, result = if-same.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_decode.crate.needs use ext_value_ok-returns-goal
+      pub ext_value_ok-returns {𝓁} : ext_value_ok-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      ext_value_ok-returns known = grind_qf
+
+found 1 error

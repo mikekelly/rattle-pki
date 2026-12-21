@@ -1,0 +1,78 @@
+plant: S1: duplicate extension accepted (decode exts_ok)
+target: //decode:pki_decode.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/decode/src/lib.rt w/decode/src/lib.rt
+index a258f0d..85065c7 100644
+--- i/decode/src/lib.rt
++++ w/decode/src/lib.rt
+@@ -605,7 +605,7 @@ fn exts_ok(es: &[ExtOut]) -> bool
+     if es.len() == 0 {
+         return true;
+     }
+-    ext_value_ok(&es[0].oid, &es[0].value) && !oid_in(&es[0].oid, &es[1..]) && exts_ok(&es[1..])
++    ext_value_ok(&es[0].oid, &es[0].value) && exts_ok(&es[1..])
+ }
+ 
+ // ── Re-encoding and the decoders ────────────────────────────────────────────────────────────
+
+## Refusal diagnostic
+
+error: `exts_ok` has goals that its tactic doesn't prove
+   --> decode/src/lib.rt:602:1
+    |
+602 | fn exts_ok(es: &[ExtOut]) -> bool
+    | ^
+      this-call : ThisCall
+      args : { es : slice-RefSlice-Value ExtOut-Value; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { es-length : (length args.es.now) < (address_space target); }
+      len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.es, result = len.result; }; range : len.result < (address_space target); }
+      if-len-eq0 : { is : len.result ≡ 0; }
+      -- no longer known: if-len-eq0
+      if-len-eq0 : { is : ¬ (len.result ≡ 0); }
+      element-es : { value : ExtOut-Value; is : get_elem? args.es.now 0 ≡ Some element-es.value; }
+      fields_of-es : { oid : vec-Vec-Value ℕ alloc-Global-Value; critical : Bool; value : vec-Vec-Value ℕ alloc-Global-Value; is : element-es.value ≡ ExtOut-make-ExtOut fields_of-es.oid fields_of-es.critical fields_of-es.value; }
+      ranges-fields_of-es : { es-oid-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-es.oid; es-value-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 8)) (λ item. NoFact) fields_of-es.value; }
+      deref : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-es.oid; }, result = deref.result; }; range-length : (2 * (length deref.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) deref.result.now; }
+      fields_of-es-2 : { oid : vec-Vec-Value ℕ alloc-Global-Value; critical : Bool; value : vec-Vec-Value ℕ alloc-Global-Value; is : element-es.value ≡ ExtOut-make-ExtOut fields_of-es-2.oid fields_of-es-2.critical fields_of-es-2.value; }
+      ranges-fields_of-es-2 : { es-oid-facts; es-value-facts; }
+      deref-2 : { result : slice-RefSlice-Value ℕ; ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = fields_of-es-2.value; }, result = deref-2.result; }; range-length; range-items; }
+      ext_value_ok : { result : Bool; ensures : { value : ⟦result ≡ d.ext_value_ok o.now v.now⟧ where o = deref.result, v = deref-2.result, result = ext_value_ok.result; }; }
+      if-ext_value_ok : { is : ext_value_ok.result ≡ true; }
+      index : { result : slice-RefSlice-Value ExtOut-Value; ensures : { value : ⟦picks self slice result⟧ where self = { start = 1; }, slice = args.es, result = index.result; }; range-length : (length index.result.now) < (address_space target); }
+      -- no longer known: if-ext_value_ok, index
+      after-if-ext_value_ok : { value : Bool; branch :
+      | inl way
+        if-ext_value_ok : { is : ext_value_ok.result ≡ true; }
+        index : { result : slice-RefSlice-Value ExtOut-Value; ensures : { value : ⟦picks self slice result⟧ where self = { start = 1; }, slice = args.es, result = index.result; }; range-length : (length index.result.now) < (address_space target); }
+        exts_ok : { result : Bool; ensures : { value : ⟦result ≡ d.exts_ok es.now⟧ where es = index.result, result = exts_ok.result; }; }
+        if-exts_ok : { is : exts_ok.result ≡ true; }
+        value-is : after-if-ext_value_ok.value ≡ true
+      | inr way
+        not-then-ext_value_ok : { branch :
+        | inl way
+          if-ext_value_ok : { is : ext_value_ok.result ≡ false; }
+        | inr way
+          if-ext_value_ok : { is : ext_value_ok.result ≡ true; }
+          index : { result : slice-RefSlice-Value ExtOut-Value; ensures : { value : ⟦picks self slice result⟧ where self = { start = 1; }, slice = args.es, result = index.result; }; range-length : (length index.result.now) < (address_space target); }
+          exts_ok : { result : Bool; ensures : { value : ⟦result ≡ d.exts_ok es.now⟧ where es = index.result, result = exts_ok.result; }; }
+          if-exts_ok : { is : exts_ok.result ≡ false; }
+        }
+        value-is : after-if-ext_value_ok.value ≡ false
+      }
+    goal returns, line 608 : ⟦result ≡ d.exts_ok es.now⟧ where es = args.es, result = after-if-ext_value_ok.value
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_decode.crate.needs use exts_ok-returns-goal
+      pub exts_ok-returns {𝓁} : exts_ok-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      exts_ok-returns known = grind_qf
+
+found 1 error

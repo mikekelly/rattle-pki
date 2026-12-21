@@ -1,0 +1,51 @@
+plant: S1: serial counter not advanced (x509 take)
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/issue.rt w/x509/src/issue.rt
+index fd233b4..38232f8 100644
+--- i/x509/src/issue.rt
++++ w/x509/src/issue.rt
+@@ -166,7 +166,7 @@ impl SerialCounter {
+             return None;
+         }
+         let value: u64 = self.next;
+-        self.next = value + 1u64;
++        self.next = value;
+         Some(SerialAlloc { issuer: self.issuer, value: value })
+     }
+ 
+
+## Refusal diagnostic
+
+error: `issue-impl-SerialCounter-take` has goals that its tactic doesn't prove
+   --> x509/src/issue.rt:160:5
+    |
+160 |     pub fn take(&mut self) -> Option<SerialAlloc>
+    |     ^
+      this-call : ThisCall
+      args : { self : MutValue issue-SerialCounter-Value; }
+      fields_of-self : { issuer : ℕ; next : ℕ; is : args.self.old ≡ issue-SerialCounter-make-SerialCounter fields_of-self.issuer fields_of-self.next; }
+      ranges-fields_of-self : { self-issuer : fields_of-self.issuer < (2 ^ 64); self-next : fields_of-self.next < (2 ^ 64); }
+      invariant_of-self : issue-SerialCounter-invariant-SerialCounter-as-written fields_of-self.issuer fields_of-self.next
+      if-next-ge9223372036854775808 : { is : 9223372036854775808 ≤ fields_of-self.next; }
+      end-self : args.self.new ≡ args.self.old
+      -- no longer known: if-next-ge9223372036854775808, end-self
+      if-next-ge9223372036854775808 : { is : fields_of-self.next < 9223372036854775808; }
+      end-self : args.self.new ≡ issue-SerialCounter-make-SerialCounter fields_of-self.issuer fields_of-self.next
+    goal returns-clause-taken, line 170 : ⟦(a : ℕ × ℕ) → result ≡ Some a → (a ≡ self.old) × (self.new ≡ (self.old.0, self.old.1 + 1))⟧ where self = args.self, result = option-Option-make-Some issue-SerialAlloc-Value (issue-SerialAlloc-make-SerialAlloc fields_of-self.issuer fields_of-self.next)
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `std.Path.◌≡◌ known.args.self.new (known.args.self.old.0, Prim.Native.Nat.◌+◌ known.args.self.old.1 1)`
+      -- at `known.args.self.old.1` = `1`, `known.args.self.old.0` = `0`, `known.fields_of-self.next` = `1`, `known.fields_of-self.issuer` = `0`
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.pki_x509.crate.needs use issue-impl-SerialCounter-take-returns-clause-taken-goal
+      pub issue-impl-SerialCounter-take-returns-clause-taken {𝓁} : issue-impl-SerialCounter-take-returns-clause-taken-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      issue-impl-SerialCounter-take-returns-clause-taken known = grind_qf
+
+found 1 error

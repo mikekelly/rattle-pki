@@ -1,0 +1,57 @@
+plant: S1: root and intermediate serials swapped (x509 bootstrap_prepare)
+target: //x509:pki_x509.dev (tools/b run), exit 1
+verdict: caught-by-checker
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/x509/src/issue.rt w/x509/src/issue.rt
+index fd233b4..88b71c6 100644
+--- i/x509/src/issue.rt
++++ w/x509/src/issue.rt
+@@ -613,16 +613,16 @@ pub fn bootstrap_prepare(ids: &mut IssuerIds, run: &[u8; 16], t0: u64, root_key:
+         None => return Err(IssueError::Ids),
+         Some(a) => a,
+     };
+-    let root: PreparedCertificate = match prepare_root(run, s1, t0, root_key) {
+-        Err(e) => return Err(e),
+-        Ok(p) => p,
+-    };
+-    let rinfo: IssuerInfo = root_info(rid, run, t0, root_key);
+     let s2: SerialAlloc = match rc.take() {
+         None => return Err(IssueError::Ids),
+         Some(a) => a,
+     };
+-    let intermediate: PreparedCertificate = match prepare_intermediate(&rinfo, run, s2, t0, int_key) {
++    let root: PreparedCertificate = match prepare_root(run, s2, t0, root_key) {
++        Err(e) => return Err(e),
++        Ok(p) => p,
++    };
++    let rinfo: IssuerInfo = root_info(rid, run, t0, root_key);
++    let intermediate: PreparedCertificate = match prepare_intermediate(&rinfo, run, s1, t0, int_key) {
+         Err(e) => return Err(e),
+         Ok(p) => p,
+     };
+
+## Refusal diagnostic
+
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+   --> x509/src/issue.rt:617:17
+    |
+617 |         None => return Err(IssueError::Ids),
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: the value is at x509/src/issue.rt:612:9
+    |
+612 |     let s1: SerialAlloc = match rc.take() {
+    |         ^^
+
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+   --> x509/src/issue.rt:621:19
+    |
+621 |         Err(e) => return Err(e),
+    |                   ^^^^^^^^^^^^^
+note: the value is at x509/src/issue.rt:612:9
+    |
+612 |     let s1: SerialAlloc = match rc.take() {
+    |         ^^
+
+found 2 errors

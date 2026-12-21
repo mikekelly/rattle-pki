@@ -1,0 +1,54 @@
+plant: B-R2 twin: an extension failure classified as Malformed (Path.antt decoded_check)
+target: //spec:pki_spec.dev (tools/b run), exit 1
+verdict: caught-by-proof
+commit: 922d24d
+
+## Exact diff (reverted after the run)
+diff --git i/spec/specs/Path.antt w/spec/specs/Path.antt
+index b655cb1..468ba91 100644
+--- i/spec/specs/Path.antt
++++ w/spec/specs/Path.antt
+@@ -146,7 +146,7 @@ models_check a l i expected now =
+ abbrev pub decoded_check : Anchor → Tbs → Tbs → List ℕ → ℕ → Option ℕ
+ decoded_check a l i expected now =
+     cond (not (algs_ok l i)) (Some 2)
+-    (cond (not (exts_ok l.exts && exts_ok i.exts)) (Some 3)
++    (cond (not (exts_ok l.exts && exts_ok i.exts)) (Some 1)
+     (models_check a l i expected now))
+ 
+ -- The first failing check on [leaf, intermediate] as octets, in the order Malformed (1),
+
+## Refusal diagnostic
+
+error: computed as far as they go, the two types differ only where one has `1` (expected) and the other has `3` (found)
+   --> spec/lemmas/DecodeCore.antt:132:10
+    |
+132 |     pc ∙ dc (algs_ok l.0 i.0) (exts_ok l.0.exts && exts_ok i.0.exts) (models_check a l.0 i.0 e now) xx
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      as printed, the two types differ only where one has `decoded_check a l.0 i.0 e now`
+      (expected), at the start, and the other has `cond (not (algs_ok l.0 i.0)) (Some 2) (cond (not (exts_ok l.0.exts && exts_ok i.0.exts)) (Some 3) (models_check a l.0 i.0 e now))` (found)
+      the slip may lie here, or in `pc`, which decided the implicit argument {b} of `◌∙◌` (a path library's `sym` turns a path round)
+      `algs_ok` does not unfold here: if the body needs it, name it on an `unfolding` line under this declaration's signature (in a `mutual` block: first inside the block; a definition unfolds by itself only if it is marked `abbrev` and unfolds nothing itself; a line can name it in its own module and those below it, and everywhere if it is marked `unfoldable`)
+      expected type `decoded_check a l.0 i.0 e now ≡ models_check a l.0 i.0 e now`
+      but this has type `cond (not (algs_ok l.0 i.0)) (Some 2) (cond (not (exts_ok l.0.exts && exts_ok i.0.exts)) (Some 3) (models_check a l.0 i.0 e now)) ≡ models_check a l.0 i.0 e now`
+      `not (algs_ok l.0 i.0)` computes no further: `not` matches on `algs_ok l.0 i.0`; `exts_ok l.0.exts` computes no further: `exts_ok` matches on `l.0.exts`
+
+error: expected type `Path (Option ℕ) (Some 1) (Some 3)`, but this has type `◌≡◌ {A = Option ℕ} (Some 1) (Some 1)`
+   --> spec/lemmas/DecodeCore.antt:140:76
+    |
+140 | path_check-extensions a leaf int e now l i hl hi al x = rw (hl, hi, al, x) refl
+    |                                                                            ^^^^
+      computed as far as they go, the two types are `Path (Option ℕ) (Some 1) (Some 3)` (expected) and `Path (Option ℕ) (Some 1) (Some 1)` (found)
+      both types are shown computed, as a hole's goal is
+
+error: list a lemma about the terms that it did not look into; list the hypothesis that the call needs, or take `only` out — under `only` the hypotheses are just those that the goal binds
+   --> spec/lemmas/DecodeCore.antt:154:48
+    |
+154 | decoded_check-not-1 a l i e now = λ h. absurd (grind only (h))
+    |                                                ^^^^^^^^^^^^^^
+      `grind` found no proof. It did not look into `exts_ok l.exts`, `exts_ok i.exts`, `length i.exts`, so these may not break the goal: the goal fails, where it asks for `⊥`, at `now` = `1`, `i.key_alg` = `87`, `compare i.key_alg 87` = `eq`, `eqb i.key_alg 87` = `true`, `i.sig_alg` = `87`, `compare i.sig_alg 87` = `eq`, `eqb i.sig_alg 87` = `true`, `eqb i.key_alg 87 && eqb i.sig_alg 87` = `true`,
+        `l.key_alg` = `65`, `compare l.key_alg 65` = `eq`, `eqb l.key_alg 65` = `true`, `eqb i.key_alg 87 && eqb i.sig_alg 87 && eqb l.key_alg 65` = `true`, and 103 more terms
+      these don't unfold here, and an `unfolding` line may name them: `Rattle.pki_spec.specs.Path.eku_server`, `Rattle.pki_spec.specs.Path.san_one`
+      (to paste this, add: from Prim.Native.Nat use compare, eq)
+
+found 3 errors
