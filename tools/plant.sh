@@ -11,6 +11,9 @@
 #   NOT-CAUGHT        the trial passed;
 #   INCONCLUSIVE      a timeout (exit 124), a signal, a Bazel analysis/loading/server or slice
 #                     lock failure (checked first), or anything else: never counted as a catch.
+#                     A refusal only because a hand proof names a fact or a goal that the plant
+#                     removed (`has no field`, `has no …-goal`) is INCONCLUSIVE: it does not show
+#                     that the property is used.
 # The first refusal line is printed after the verdict. Each run also writes a record,
 # docs/plants/NAME-SLUG.txt (or under $PLANT_RECORDS): the target, the verdict, the exact diff of
 # the plant against the committed file, and the trial's refusal diagnostic (its first 40 `error`
@@ -39,7 +42,7 @@ if [ "$code" -eq 124 ] || [ "$code" -ge 126 ] || echo "$out" | grep -qE "^(ERROR
   verdict="INCONCLUSIVE (exit $code)"
 elif echo "$out" | grep -q 'passes its trial'; then
   verdict="NOT-CAUGHT"
-elif echo "$out" | grep -qE "has goals that|this hole|the two types|the two sides|but this has type|grind|rw\`|no longer|does not follow|needs \`|answer each goal|no \`.*-goal\`"; then
+elif echo "$out" | grep -qE "has goals that|this hole|the two types|the two sides|but this has type|grind|rw\`|no longer|does not follow|needs \`|answer each goal"; then
   verdict="caught-by-proof"
 elif echo "$out" | grep -qE "^error: (a value that can't be dropped|mismatched types|expected|cannot|unresolved|private)"; then
   verdict="caught-by-checker"

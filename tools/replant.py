@@ -82,6 +82,12 @@ ROUND = [
      "edits": [("    up.extend_from_slice(root.public());\n    Ok(PreparedCertificate { tbs: tbs, issuer: issuer, serial: value, subject_public: public, role: 1u8, issuer_public: up })",
                 "    up.extend_from_slice(root.public());\n    let up: Vec<u8> = public.clone();\n    Ok(PreparedCertificate { tbs: tbs, issuer: issuer, serial: value, subject_public: public, role: 1u8, issuer_public: up })")],
      "expect": "caught-by-proof"},
+    {"name": "R5 S1 (name-stable): trailing octets after the outer SEQUENCE accepted (n shadowed by e)",
+     "row": "Session-1 'trailing octets after the outer SEQUENCE accepted', name-stable: `let n: usize = e;` before the test, so the outer TLV need not end the input (the plain removal only removes the goal and fact a hand proof names)",
+     "file": "span/src/lib.rt", "target": "//span:pki_span",
+     "edits": [("            if e != n {\n                return None;\n            }\n            match first_at(der, s) {",
+                "            let n: usize = e;\n            if e != n {\n                return None;\n            }\n            match first_at(der, s) {")],
+     "expect": "caught-by-proof"},
     # ── The round trip over the producers (validate/lemmas/RoundTrip.antt) ──────────────────
     {"name": "R5 round trip: issued-chain without the premise that the root info names the root",
      "row": "roadmap: `ri.1 ≡ root_name run` (root_info's ensures) replaced by a vacuous premise; the intermediate's issuer then need not be the anchor's subject",
