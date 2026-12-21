@@ -35,6 +35,13 @@ The last result at the final pins, and the historical hashes, are in `docs/HANDO
 
 ## Reproduce
 
+**Checkouts.** Only a sibling checkout of [Rattle](https://github.com/anthropics/rattle) at
+`3237c1496bb7566637d2bacf51c67d8c984d4e56` is needed next to this repository (the `rattle` module's
+`local_path_override` is `../rattle/rattle`); every other dependency, the rattle-http shared crate
+included, is fetched by Bazel from its pinned GitHub commit. `tools/b` is the programme's build-host
+wrapper (it takes rattle-http's `tools/slice-lock`); elsewhere run `bazel build //...` directly. Paths
+under `/home/ubuntu/code` in these documents refer to that build host and are not published.
+
 ```sh
 tools/b build //cli:pkicli                 # verdict: slice-lock 24-31, Bazel, Rattle f33002fb…
 python3 -I tests/i1_chain.py               # chain made through I1, verified by OpenSSL 3.5.5
