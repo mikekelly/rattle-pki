@@ -14,12 +14,15 @@ local_path_override(
     path = "../rattle/rattle",
 )
 
-# SHA-384 (FIPS 180-4) for subject key identifiers (RFC 7093 method 2), from the programme pin
-# set (rattle-http/docs/CONVENTIONS.md).
+# SHA-384 (FIPS 180-4) for subject key identifiers (RFC 7093 method 2). rattle-sha2's main at
+# 917a2f2, the revision rattle-jose and rattle-cat pin (roadmap item 1). It differs from the
+# programme pin set's c8a2f37 (rattle-http/docs/CONVENTIONS.md) only by additions: one-shot
+# SHA-256 (sha2/src/hacl256.rt, fips180/specs/Sha256.antt) and its tests; the SHA-384 code,
+# twin and contract that this repository uses are unchanged.
 bazel_dep(name = "rattle_sha2")
 git_override(
     module_name = "rattle_sha2",
-    commit = "c8a2f372bf1d2ef11ce38808f30d88265876072d",
+    commit = "917a2f28aa20026a19ffb1c5fb2e102ed3e6b0c3",
     remote = "https://github.com/mikekelly/rattle-sha2.git",
 )
 
