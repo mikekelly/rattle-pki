@@ -1,20 +1,47 @@
 -- The issuance-to-validation round trip (INTERFACES.md I2 `validate_server` completeness;
--- docs/PLAN.md §5.3): for the intermediate and leaf that `prepare_intermediate` and
--- `prepare_leaf_tbs` write (the bootstrap leaf included), each at its own preparation time, with any ML-DSA-87-length signatures,
--- under the anchor of the issuing root, for the leaf's canonical name and any time inside both
--- validities, validate_server's structural check passes (`check … ≡ None`). Its `signed` clause
--- then gives exactly one of the five framings: with room for two entries, `Ok` exactly when both
--- appended Verify entries are `ok`.
+-- docs/PLAN.md §5.3).
+--
+-- `round-trip` (the twin level): for the intermediate and leaf that `prepare_intermediate` and
+-- `prepare_leaf_tbs` write (the bootstrap leaf included), each at its own preparation time, with
+-- any ML-DSA-87-length signatures, under the anchor of the issuing root, for the leaf's canonical
+-- name and any time inside both validities, validate_server's structural check passes
+-- (`check … ≡ None`).
+--
+-- `round-trip-producers` (over the Rattle producers' contracts): the same, with every premise
+-- one that a producer's `ensures` clause gives, and the conclusion carried through
+-- validate_server's own `signed` clause: the anchor that `anchor_from_root` returns for the root
+-- certificate that `issue_by_root` returns, the chain [leaf, intermediate] that `issue_by_root`
+-- and `issue_by_intermediate` return, the leaf's name and a time inside both validities; then
+-- with room for two entries, validate_server returns `Ok` exactly when both appended Verify
+-- entries are `ok`, and those entries are over exactly the keys, TBS octets and signatures that
+-- the issuance's two Sign entries recorded. Nothing here is about what ML-DSA accepts: that an
+-- `ok` Sign entry's signature makes an `ok` Verify entry is FIPS 204 correctness, which rests on
+-- H-WRAP-SIGN, H-WRAP-VERIFY and H-MLDSA-* (docs/CLAIMS.md).
 
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    max, min, ◌^◌, List, None, Option, Some, [], length, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, true
+    max, min, ◌^◌, Bool, Err, List, None, Ok, Option, Result, Some, [], false, inl, inr, length, refl,
+    true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+from std.Option use some-injective
 from Rattle.pki_time.specs.Time use T2050
-from Rattle.pki_spec.specs.X509 use DER_CAP, IssuerInfo, encode_cert, encode_tbs, int_model, int_name, leaf_model, leaf_na, leaf_nb, ski
-from Rattle.pki_spec.specs.Decode use issuer_ok, name_ok, printable
+from Rattle.pki_spec.specs.X509 use
+    DER_CAP, IssuerInfo, NAME_EMPTY, ROOT_CN_PREFIX, Tbs, encode_cert, encode_tbs, info, int_model, int_name,
+    leaf_model, leaf_na, leaf_nb, root_model, root_name, same, ski, spki
+from Rattle.pki_spec.specs.Decode use decode_cert, issuer_ok, name_ok, printable, wf_tbs
 from Rattle.pki_dns.specs.Dns use canonical
-from Rattle.pki_spec.specs.Lemmas.ChainOk use path-ok
-from Rattle.pki_validate.specs use check
+from Rattle.pki_spec.specs.Lemmas.ChainOk use path-ok, chain-ok
+from Rattle.pki_spec.specs.Lemmas.DecodeCore use path_check-strict
+from Rattle.pki_spec.specs.Lemmas.DecodeModel use decode_cert-model
+from Rattle.pki_spec.specs.Lemmas.DecodeRoles use name_cn-nonempty
+from Rattle.pki_spec.specs.Lemmas.Ir use cert-cap
+from Rattle.pki_spec.specs.Path use path_check
+from Rattle.pki_decode.specs use anchor
+from Rattle.pki_validate.specs use Framed, Peer, check, e0, e1, key_of, peer_ok, root_anchor, sig_of, tbs_span
+from Rattle.pki_validate.types use BadSignature, ValidationError
+from Rattle.rattle_http_shared.specs.Sig use Entry, entry
+from Rattle.rattle_http_shared.specs.Msg use tbs
+from Rattle.rattle_http_shared.types use CertIssue, Verify
 
 pub round-trip : (r ii : IssuerInfo) (rk spk run ik lk dns s0 s1 : List ℕ) (si sl ni nl t : ℕ)
     → ii.name ≡ int_name run → ii.key_id ≡ ski ik → length (ski ik) ≡ 20 → length run ≡ 16
@@ -36,3 +63,188 @@ round-trip r ii rk spk run ik lk dns s0 s1 si sl ni nl t hn hk lk20 lr l1 l2 hc 
     i0 i1 rn rk20 tn rnb rna lik pr  e0 e1 nn ik20 tnb tna llk pd  ls0 ls1 cap0 cap1 =
     path-ok r ii [] run ik lk dns s0 s1 si sl ni nl t hn hk lk20 lr l1 l2 hc ta tb tc td
       i0 i1 rn rk20 tn rnb rna lik pr  e0 e1 nn ik20 tnb tna llk pd  ls0 ls1 cap0 cap1
+
+-- ── Over the producers' contracts ─────────────────────────────────────────────────────────
+
+-- A canonical name is not empty (it has at least two labels).
+pub canonical-nonempty : (d : List ℕ) → canonical d ≡ true → 1 ≤ length d
+canonical-nonempty [] h = absurd (grind only (h))
+canonical-nonempty (c ∷ cs) h = grind
+
+-- A canonical name has at most 253 octets.
+pub canonical-length : (d : List ℕ) → canonical d ≡ true → length d ≤ 253
+canonical-length d h = grind (h)
+
+-- An issuer's information, as the model of `pki_x509::issue::IssuerInfo` (id, Name, key
+-- identifier, notBefore, notAfter, public key, role), and the twin's IssuerInfo that the
+-- preparers' contracts pass on (`x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4`).
+abbrev pub Info : Type 0
+Info = ℕ × List ℕ × List ℕ × ℕ × ℕ × List ℕ × ℕ
+
+abbrev pub as_info : Info → IssuerInfo
+as_info i = info i.1 i.2 i.3 i.4
+
+-- The intermediate's model as `prepare_intermediate`'s `ok` states it, under the root `ri`, and
+-- the leaf's as `prepare_leaf_tbs`'s `ok` (and I2 `prepare_leaf`'s) states it, under `ii`.
+abbrev pub int_of : Info → List ℕ → ℕ → ℕ → List ℕ → Tbs
+int_of ri run si ni ik = int_model (as_info ri) run si ni ik
+
+abbrev pub leaf_of : Info → ℕ → ℕ → List ℕ → List ℕ → Tbs
+leaf_of ii sl nl lk dns = leaf_model (as_info ii) sl (leaf_nb nl) (leaf_na (as_info ii) nl) lk dns
+
+-- A certificate as `issue_by_*`'s `issued` clause gives its DER: the prepared TBS and the
+-- signature t of the Sign entry.
+abbrev pub cert_of : Tbs → List ℕ → List ℕ
+cert_of m t = encode_cert (encode_tbs m) 87 t
+
+-- The Verify entry over the key k, a model's TBS octets and the signature t: what the Sign
+-- entry of `issue_by_*` (`entry Sign CertIssue k (tbs p.0) t true`) becomes when checked.
+abbrev pub verify_of : List ℕ → Tbs → List ℕ → Bool → Entry
+verify_of k m t b = entry Verify CertIssue k (tbs (encode_tbs m)) t b
+
+-- What validate_server's specs read from a certificate that decodes.
+pub tbs_span-of : (d : List ℕ) (r : Tbs × ℕ × List ℕ) → decode_cert d ≡ Some r → tbs_span d ≡ encode_tbs r.0
+tbs_span-of d r h = rw (h) refl
+
+pub sig_of-of : (d : List ℕ) (r : Tbs × ℕ × List ℕ) → decode_cert d ≡ Some r → sig_of d ≡ r.2
+sig_of-of d r h = rw (h) refl
+
+pub key_of-of : (d : List ℕ) (r : Tbs × ℕ × List ℕ) → decode_cert d ≡ Some r → key_of d ≡ r.0.key
+key_of-of d r h = rw (h) refl
+
+-- The root certificate that `prepare_root` and `issue_by_root` make gives exactly its anchor:
+-- `anchor_from_root` returns (its Name, its key, that key's SPKI).
+pub root-anchor : (run rk tr : List ℕ) (sr t0 : ℕ)
+    → wf_tbs (root_model run sr t0 rk) ≡ true
+    → length (encode_tbs (root_model run sr t0 rk)) ≤ 3543 → length tr ≡ 4627
+    → root_anchor (cert_of (root_model run sr t0 rk) tr) ≡ Some (root_name run, rk, spki 87 rk)
+root-anchor run rk tr sr t0 w lt ls =
+    let m : Tbs = root_model run sr t0 rk in
+    let d : decode_cert (encode_cert (encode_tbs m) 87 tr) ≡ Some (m, 87, tr) =
+        decode_cert-model m tr w ls (cert-cap (encode_tbs m) tr ls lt) in
+    let ne : same (root_name run) NAME_EMPTY ≡ false = name_cn-nonempty (ROOT_CN_PREFIX ++ run) in
+    rw (d) (grind (ne))
+
+-- With room for both entries, validate_server's framing (its `signed` clause) is one of three
+-- outcomes: Ok with both entries `ok`, or BadSignature at e0 or at e1.
+pub framed-room : (a : List ℕ × List ℕ × List ℕ) (c : List (List ℕ)) (e : List ℕ) (old new : List Entry)
+    (r : Result Peer ValidationError) (limit : ℕ)
+    → Framed a c e old new r limit → length old + 2 ≤ limit
+    → ((p : Peer) × (r ≡ Ok p) × (new ≡ old ++ [ e0 a c true, e1 c true ]) × peer_ok a c e (length old) p)
+      ⊎ ((r ≡ Err BadSignature) × (new ≡ old ++ [ e0 a c false ]))
+      ⊎ ((r ≡ Err BadSignature) × (new ≡ old ++ [ e0 a c true, e1 c false ]))
+framed-room a c e old new r limit f room =
+    elim f [
+      inl x1 ↦ absurd (omega only (x1.0, room))
+    | inr y1 ↦ elim y1 [
+        inl x2 ↦ inr (inl (x2.1, x2.2))
+      | inr y2 ↦ elim y2 [
+          inl x3 ↦ absurd (omega only (x3.0, room))
+        | inr y3 ↦ elim y3 [
+            inl x4 ↦ inr (inr (x4.1, x4.2))
+          | inr x5 ↦ inl (x5.2, x5.3, x5.1, x5.4)
+          ]
+        ]
+      ]
+    ]
+
+-- The structural part over the producers. Each premise is a producer's contract:
+--   root:          prepare_root `wf`, its `ok` bound `length p.0 ≤ 3543`; the signature's length
+--                  (IssuedCertificate::signature `assembled`); `anchor_from_root` returned `Some a`
+--                  on the DER that issue_by_root's `issued` gives;
+--   root info:     root_info's ensures (`ri.1 ≡ root_name run`);
+--   intermediate:  prepare_intermediate `wf`, `ok_size`; the signature's length; the run-id's
+--                  16 octets (its type `[u8; 16]`);
+--   int info:      int_info's ensures for the same run-id and key (`ii.1`, `ii.2`), with
+--                  IssuerInfo::key_id `size`;
+--   leaf:          prepare_leaf_tbs `wf`, `ok_size`, `ok_when` (canonical; for I2 prepare_leaf,
+--                  VerifiedCsr::name `canonical`); the signature's length;
+--   time:          t inside the intermediate's and the leaf's validities as prepared.
+-- Then: the anchor is the root's, the structural check passes, and e0 and e1 are the Verify
+-- entries over the intermediate's and the leaf's TBS octets and signatures, under the root key
+-- and the intermediate's key.
+pub issued-chain : (run rk tr : List ℕ) (sr t0 : ℕ) (ri : Info) (runi ik ti : List ℕ) (si ni : ℕ)
+    (ii : Info) (lk dns tl : List ℕ) (sl nl t : ℕ) (a : List ℕ × List ℕ × List ℕ)
+    → wf_tbs (root_model run sr t0 rk) ≡ true → length (encode_tbs (root_model run sr t0 rk)) ≤ 3543
+    → length tr ≡ 4627 → root_anchor (cert_of (root_model run sr t0 rk) tr) ≡ Some a
+    → ri.1 ≡ root_name run
+    → wf_tbs (int_of ri runi si ni ik) ≡ true → length (encode_tbs (int_of ri runi si ni ik)) ≤ 3543
+    → length ti ≡ 4627 → length runi ≡ 16
+    → ii.1 ≡ int_name runi → ii.2 ≡ ski ik → length ii.2 ≡ 20
+    → wf_tbs (leaf_of ii sl nl lk dns) ≡ true → length (encode_tbs (leaf_of ii sl nl lk dns)) ≤ 3543
+    → length tl ≡ 4627 → canonical dns ≡ true
+    → max (ni - 60) ri.3 ≤ t → t ≤ min (ni + 86400) ri.4 → nl - 60 ≤ t → t ≤ min (nl + 86400) ii.4
+    → (a ≡ (root_name run, rk, spki 87 rk))
+      × (check a [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] dns t ≡ None)
+      × ((b : Bool) → e0 a [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] b
+            ≡ verify_of rk (int_of ri runi si ni ik) ti b)
+      × ((b : Bool) → e1 [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] b
+            ≡ verify_of ik (leaf_of ii sl nl lk dns) tl b)
+issued-chain run rk tr sr t0 ri runi ik ti si ni ii lk dns tl sl nl t a
+    wr lr ltr ha hr wi li lti lrun hn hk lk20 wl ll ltl hc ta tb tc td =
+    let ea : a ≡ (root_name run, rk, spki 87 rk) = some-injective _ _ (sym ha ∙ root-anchor run rk tr sr t0 wr lr ltr) in
+    let L : Tbs = leaf_of ii sl nl lk dns in
+    let I : Tbs = int_of ri runi si ni ik in
+    let hl : decode_cert (cert_of L tl) ≡ Some (L, 87, tl) =
+        decode_cert-model L tl wl ltl (cert-cap (encode_tbs L) tl ltl ll) in
+    let hi : decode_cert (cert_of I ti) ≡ Some (I, 87, ti) =
+        decode_cert-model I ti wi lti (cert-cap (encode_tbs I) ti lti li) in
+    let ls20 : length (ski ik) ≡ 20 = subst (λ k. length k ≡ 20) hk lk20 in
+    let P : path_check (anchor ri.1) (cert_of L tl) (cert_of I ti) dns t ≡ None =
+        path_check-strict (anchor ri.1) (cert_of L tl) (cert_of I ti) dns t (L, 87, tl) (I, 87, ti) hl hi
+          ∙ chain-ok (as_info ri) (as_info ii) [] runi ik lk dns si sl ni nl t hn hk ls20 lrun
+              (canonical-nonempty dns hc) (canonical-length dns hc) hc ta tb tc td in
+    let a0 : a.0 ≡ ri.1 = ap (λ x. x.0) ea ∙ sym hr in
+    let a1 : a.1 ≡ rk = ap (λ x. x.1) ea in
+    (ea,
+     subst (λ s. path_check (anchor s) (cert_of L tl) (cert_of I ti) dns t ≡ None) (sym a0) P,
+     λ b. rw (tbs_span-of (cert_of I ti) (I, 87, ti) hi, sig_of-of (cert_of I ti) (I, 87, ti) hi, a1) refl,
+     λ b. rw (tbs_span-of (cert_of L tl) (L, 87, tl) hl, sig_of-of (cert_of L tl) (L, 87, tl) hl,
+              key_of-of (cert_of I ti) (I, 87, ti) hi) refl)
+
+-- The round trip over the Rattle producers, as one theorem. The premises are those of
+-- `issued-chain` (each a producer's contract), and validate_server's own `signed` clause for
+-- this anchor, this chain, the leaf's name and t, over a log with room for two entries. Then the
+-- anchor is the root's, and validate_server's result and log are exactly one of: `Ok p` with
+-- both Verify entries `ok` (and `p` the validated peer of this chain); `BadSignature` with the
+-- intermediate's entry not `ok`; `BadSignature` with the intermediate's `ok` and the leaf's not.
+-- The two Verify entries are over exactly the key (the root's, then the intermediate's), the TBS
+-- octets and the signature that `issue_by_root` and `issue_by_intermediate` recorded in their
+-- Sign entries: in particular, no structural refusal, no `LogFull`, and no other outcome.
+pub round-trip-producers : (run rk tr : List ℕ) (sr t0 : ℕ) (ri : Info) (runi ik ti : List ℕ) (si ni : ℕ)
+    (ii : Info) (lk dns tl : List ℕ) (sl nl t : ℕ) (a : List ℕ × List ℕ × List ℕ)
+    (old new : List Entry) (r : Result Peer ValidationError) (limit : ℕ)
+    → wf_tbs (root_model run sr t0 rk) ≡ true → length (encode_tbs (root_model run sr t0 rk)) ≤ 3543
+    → length tr ≡ 4627 → root_anchor (cert_of (root_model run sr t0 rk) tr) ≡ Some a
+    → ri.1 ≡ root_name run
+    → wf_tbs (int_of ri runi si ni ik) ≡ true → length (encode_tbs (int_of ri runi si ni ik)) ≤ 3543
+    → length ti ≡ 4627 → length runi ≡ 16
+    → ii.1 ≡ int_name runi → ii.2 ≡ ski ik → length ii.2 ≡ 20
+    → wf_tbs (leaf_of ii sl nl lk dns) ≡ true → length (encode_tbs (leaf_of ii sl nl lk dns)) ≤ 3543
+    → length tl ≡ 4627 → canonical dns ≡ true
+    → max (ni - 60) ri.3 ≤ t → t ≤ min (ni + 86400) ri.4 → nl - 60 ≤ t → t ≤ min (nl + 86400) ii.4
+    → (length [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] ≡ 2
+       → check a [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] dns t ≡ None
+       → Framed a [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] dns old new r limit)
+    → length old + 2 ≤ limit
+    → (a ≡ (root_name run, rk, spki 87 rk))
+      × ( ((p : Peer) × (r ≡ Ok p)
+             × (new ≡ old ++ [ verify_of rk (int_of ri runi si ni ik) ti true, verify_of ik (leaf_of ii sl nl lk dns) tl true ])
+             × peer_ok a [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] dns (length old) p)
+        ⊎ ((r ≡ Err BadSignature) × (new ≡ old ++ [ verify_of rk (int_of ri runi si ni ik) ti false ]))
+        ⊎ ((r ≡ Err BadSignature)
+             × (new ≡ old ++ [ verify_of rk (int_of ri runi si ni ik) ti true, verify_of ik (leaf_of ii sl nl lk dns) tl false ])) )
+round-trip-producers run rk tr sr t0 ri runi ik ti si ni ii lk dns tl sl nl t a old new r limit
+    wr lr ltr ha hr wi li lti lrun hn hk lk20 wl ll ltl hc ta tb tc td signed room =
+    let C = issued-chain run rk tr sr t0 ri runi ik ti si ni ii lk dns tl sl nl t a
+        wr lr ltr ha hr wi li lti lrun hn hk lk20 wl ll ltl hc ta tb tc td in
+    let ch : List (List ℕ) = [ cert_of (leaf_of ii sl nl lk dns) tl, cert_of (int_of ri runi si ni ik) ti ] in
+    let R = framed-room a ch dns old new r limit (signed refl C.1) room in
+    (C.0,
+     elim R [
+       inl ok ↦ inl (ok.0, ok.1, ok.2 ∙ rw (C.2 true, C.3 true) refl, ok.3)
+     | inr bad ↦ elim bad [
+         inl b0 ↦ inr (inl (b0.0, b0.1 ∙ rw (C.2 false) refl))
+       | inr b1 ↦ inr (inr (b1.0, b1.1 ∙ rw (C.2 true, C.3 false) refl))
+       ]
+     ])
