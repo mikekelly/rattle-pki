@@ -99,6 +99,13 @@ ROUND = [
      "file": RT, "target": "//validate:pki_validate",
      "edits": [("t ≤ min (nl + 86400) ii.4\n    → (length [", "t ≤ min (nl + 86400) ii.4 + 1\n    → (length [")],
      "expect": "caught-by-proof"},
+    # ── assemble's key binding (pki/src/lib.rt `bound`) ─────────────────────────────────────
+    {"name": "R5 assemble bound: issue_by_root without the key comparison and its claim",
+     "row": "roadmap: issue_by_root checks only the role, and its prove! of the binding is gone, so assemble is called on a preparation whose recorded issuer key need not be the signing key",
+     "file": "pki/src/lib.rt", "target": "//pki:pki_api",
+     "edits": [("    if p.role() > 1u8 || !same_bytes(p.issuer_public(), &kp) {\n        return Err(IssueRefusal::Binding);\n    }\n    prove! { (p.5 ≡ k.now) × ((p.4 ≡ 0) ⊎ (p.4 ≡ 1)) };",
+                "    if p.role() > 1u8 {\n        return Err(IssueRefusal::Binding);\n    }")],
+     "expect": "caught-by-proof"},
     # ── The exported serial bound (x509/src/issue.rt `serial8`) ─────────────────────────────
     {"name": "R5 serial8: SerialAlloc's range widened to 2^64",
      "row": "roadmap: the token's invariant no longer carries the counter's 2^63 stop, so the preparers cannot export 1 ≤ serial < 2^63 and ≤ 8 octets",

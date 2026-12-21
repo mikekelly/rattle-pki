@@ -30,9 +30,9 @@ history of how each plant was first measured, and keep their own wording.
 
 Made on 21 Dec, 12:03–12:11 UTC, by `tools/replant.py` in a disposable clone at `922d24d` (the
 code of the roadmap round's contracts, with `serial8`, `assemble`'s `bound` and the round-trip
-lemmas), which no other build read, with the shared disk cache. **109 plants: 105 caught by proof,
-2 caught by the checker (the two linearity rows, as recorded in session 1), and 2 inconclusive.**
-No plant passed its trial.
+lemmas), which no other build read, with the shared disk cache; the plant on `assemble`'s `bound` was added
+and run the same way at `99e0e84`. **110 plants: 106 caught by proof, 2 caught by the checker (the
+two linearity rows, as recorded in session 1), and 2 inconclusive.** No plant passed its trial.
 
 - **The five B-R4 plants that were inconclusive are now conclusive** (`R5 …` rows). Each B-R4
   version removed or rewrote the very step whose fact a hand proof names, so the trial stopped at
@@ -53,8 +53,9 @@ No plant passed its trial.
   vacuous premise in place of "the root info names the root", the leaf's Verify entry stated
   under the root key, and a leaf time premise one second wider. The preparers' `serial8` refuses
   a `SerialAlloc` whose range no longer stops at 2^63, and a 7-octet bound for the intermediate.
-  `assemble`'s `bound` is among the goals that "issue_by_root no longer compares the issuer key"
-  (B-R3 round) leaves open.
+  `assemble`'s `bound` is the first goal left open when `issue_by_root` checks only the role and
+  drops its claim of the binding (`R5 assemble bound`); with the claim kept, the B-R3 round's
+  plant stops at the claim itself.
 
 | Plant | Trial | Verdict | Record | First refusal line |
 |---|---|---|---|---|
@@ -68,6 +69,7 @@ No plant passed its trial.
 | R5 round trip: issued-chain without the premise that the root info names the root | `//validate:pki_validate` | caught-by-proof | [R5-round-trip-issued-chain-without-the-p…](plants/R5-round-trip-issued-chain-without-the-premise-that-the-root-info-names-the-root.txt) | as printed, the two types first differ where one has root_name run (expected), at the start, and the other … |
 | R5 round trip: issued-chain claims e1 under the root key | `//validate:pki_validate` | caught-by-proof | [R5-round-trip-issued-chain-claims-e1-und…](plants/R5-round-trip-issued-chain-claims-e1-under-the-root-key.txt) | expected type record {op = Verify; purpose = CertIssue; public = (int_of ri runi si ni ik).key; message = e… |
 | R5 round trip: round-trip-producers admits the leaf's notAfter + 1 | `//validate:pki_validate` | caught-by-proof | [R5-round-trip-round-trip-producers-admit…](plants/R5-round-trip-round-trip-producers-admits-the-leaf-s-notAfter-1.txt) | expected type t ≤ min (nl + 86400) ii.4, but this has type t ≤ min (nl + 86400) ii.4 + 1 — omega may prove … |
+| R5 assemble bound: issue_by_root without the key comparison and its claim | `//pki:pki_api` | caught-by-proof | [R5-assemble-bound-issue-by-root-without-…](plants/R5-assemble-bound-issue-by-root-without-the-key-comparison-and-its-claim.txt) | issue_by_root has goals that its tactic doesn't prove |
 | R5 serial8: SerialAlloc's range widened to 2^64 | `//x509:pki_x509` | caught-by-proof | [R5-serial8-SerialAlloc-s-range-widened-t…](plants/R5-serial8-SerialAlloc-s-range-widened-to-2-64.txt) | prove a part of the goal as a lemma of its own, with fewer hypotheses in reach; name the hypotheses that th… |
 | R5 serial8: prepare_intermediate claims 7 octets | `//x509:pki_x509` | caught-by-proof | [R5-serial8-prepare-intermediate-claims-7…](plants/R5-serial8-prepare-intermediate-claims-7-octets.txt) | issue-prepare_intermediate has goals that its tactic doesn't prove |
 | S1: signature accepted with a non-zero unused-bits octet (span sig_at) | `//span:pki_span` | INCONCLUSIVE (exit 1) | [S1-signature-accepted-with-a-non-zero-un…](plants/S1-signature-accepted-with-a-non-zero-unused-bits-octet-span-sig-at.txt) | record {in-Some : record {field-0 : TupleOf (cons ℕ (cons ℕ (cons ℕ (nil {A = Type 0})))); is : Equal {𝓁} (… |
