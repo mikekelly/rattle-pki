@@ -5,7 +5,8 @@
 # trial (`tools/b run TARGET.dev`), restore the file from git, and report one line: NAME, the
 # file, and how the build answered:
 #   caught-by-proof   the trial printed a Rattle/AnTT refusal (an open goal, a hand proof that
-#                     no longer checks, a type mismatch in a proof);
+#                     no longer checks, a type mismatch in a proof, including AnTT's "expected
+#                     type …, but this has type …");
 #   caught-by-checker the compiler refused the code itself (linearity, types, privacy);
 #   NOT-CAUGHT        the trial passed;
 #   INCONCLUSIVE      a timeout (exit 124), a signal, a Bazel analysis/loading/server or slice
@@ -38,7 +39,7 @@ if [ "$code" -eq 124 ] || [ "$code" -ge 126 ] || echo "$out" | grep -qE "^(ERROR
   verdict="INCONCLUSIVE (exit $code)"
 elif echo "$out" | grep -q 'passes its trial'; then
   verdict="NOT-CAUGHT"
-elif echo "$out" | grep -qE "has goals that|this hole|the two types|the two sides|grind|rw\`|no longer|does not follow|needs \`|answer each goal|no \`.*-goal\`"; then
+elif echo "$out" | grep -qE "has goals that|this hole|the two types|the two sides|but this has type|grind|rw\`|no longer|does not follow|needs \`|answer each goal|no \`.*-goal\`"; then
   verdict="caught-by-proof"
 elif echo "$out" | grep -qE "^error: (a value that can't be dropped|mismatched types|expected|cannot|unresolved|private)"; then
   verdict="caught-by-checker"
