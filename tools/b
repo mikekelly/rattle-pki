@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
-# tools/b BAZEL-ARGS...: run one Bazel command on B's slice (24-31) through rattle-http's
-# slice-lock, with the lock's descriptor closed for Bazel itself, so that the Bazel server the
-# command may start does not inherit it and hold the slice after the command ends.
+# tools/b BAZEL-ARGS...: an optional helper. It checks that the Rattle compiler in the sibling
+# checkout is the pinned one, then runs one Bazel command.
+#
+# If RATTLE_CPUS is set (a `taskset` CPU list, such as 0-7) and the sibling checkout
+# ../rattle-http has tools/slice-lock, Bazel runs through that lock, pinned to those CPUs, with
+# the lock's descriptor closed for Bazel itself, so that the Bazel server the command may start
+# does not inherit it and hold the lock after the command ends. Otherwise Bazel runs directly.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ "$(sha256sum ../rattle/rattle/build/rattle | cut -d' ' -f1)" = f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0 ] || { echo "tools/b: wrong rattle compiler" >&2; exit 3; }
-exec ../rattle-http/tools/slice-lock 24-31 -- bash -c 'bazel "$@" 9>&-' bazel "$@"
+if [ -n "${RATTLE_CPUS:-}" ]; then
+  if [ -x ../rattle-http/tools/slice-lock ]; then
+    exec ../rattle-http/tools/slice-lock "$RATTLE_CPUS" -- bash -c 'bazel "$@" 9>&-' bazel "$@"
+  fi
+  echo "tools/b: RATTLE_CPUS is set but ../rattle-http/tools/slice-lock is missing; running bazel directly" >&2
+fi
+exec bazel "$@"
