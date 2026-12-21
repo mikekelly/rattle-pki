@@ -85,7 +85,9 @@ impl IssuedCertificate {
 pub fn assemble(log: &CryptoLog, p: PreparedCertificate, sig: &Sig87, sig_entry: usize, issuer_public: &Public87, issuer: u64) -> IssuedCertificate
     requires signed { get_elem? log.now.entries sig_entry ≡ Some (s.entry st.Sign st.CertIssue issuer_public.now (msg.tbs p.0) sig.now true) }
     requires same_issuer { p.1 ≡ issuer }
+    requires bound { p.5 ≡ issuer_public.now }
     ensures { result ≡ (x.encode_cert p.0 87 sig.now, p, sig.now, sig_entry) }
+    ensures keyed { (result.1.5 ≡ issuer_public.now) × (length result.2 ≡ 4627) }
 {
     let bytes: [u8; 4627] = sig.to_bytes();
     let der: Vec<u8> = pki_x509::encode_cert(p.tbs(), 87u8, &bytes);

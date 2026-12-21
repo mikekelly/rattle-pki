@@ -54,6 +54,10 @@ pub fn prepare_leaf(csr: &VerifiedCsr, issuer: &IssuerInfo, serial: SerialAlloc,
                 (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) x.NAME_EMPTY 65 csr.now.1
                 (x.leaf_exts csr.now.2 issuer.now.2)
     }
+    ensures serial8 {
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (1 ≤ p.2) × (p.2 < 2 ^ 63) × (length (der.int_pos p.2) ≤ 8)
+    }
     ensures cert {
         (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → (s : List ℕ) → length s ≡ 4627 → length (x.encode_cert p.0 87 s) ≤ 8192
     }

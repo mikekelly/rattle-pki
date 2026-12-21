@@ -87,6 +87,25 @@ def main():
     for k, n in (("root", 1), ("int", 2), ("boot", 1), ("leaf", 2)):
         s = openssl("x509", "-in", path(k + ".pem"), "-noout", "-serial").stdout.decode().strip()
         check(s == "serial=%02X" % n, "%s serial %d (%s)" % (k, n, s))
+    # The largest CSR (B-R3 finding 8): a 253-octet canonical name, through the driver in its own
+    # process. build_csr proves length ≤ 5,617 (Ir.csr-max); this one has exactly that length,
+    # and OpenSSL verifies it and the 253-octet-name leaf.
+    big = ".".join(["a" * 63, "b" * 63, "c" * 63, "d" * 61])
+    p = subprocess.run([DRIVER], input=("chain %d %s %s\n" % (T0, RUN, big)).encode(), capture_output=True)
+    parts = p.stdout.decode().split()
+    check(len(big) == 253 and p.returncode == 0 and len(parts) == 5, "driver chain for a 253-octet name: five objects, exit 0")
+    if len(parts) == 5:
+        big_der = dict(zip(names, (bytes.fromhex(x) for x in parts)))
+        for k in ("int", "leaf", "csr"):
+            open(path("big-" + k + ".pem"), "w").write(pem(big_der[k], "CERTIFICATE REQUEST" if k == "csr" else "CERTIFICATE"))
+        print("size big-csr %d octets, big-leaf %d octets" % (len(big_der["csr"]), len(big_der["leaf"])))
+        check(len(big_der["csr"]) == 5617, "the 253-octet-name CSR from build_csr: exactly 5,617 octets, the proved maximum")
+        r = openssl("req", "-in", path("big-csr.pem"), "-verify", "-noout")
+        check(r.returncode == 0 and b"verify OK" in (r.stdout + r.stderr), "openssl req -verify accepts the 5,617-octet CSR")
+        open(path("big-root.pem"), "w").write(pem(big_der["root"], "CERTIFICATE"))
+        r = openssl("verify", "-x509_strict", "-purpose", "sslserver", "-no-CApath", "-no-CAstore", "-CAfile", path("big-root.pem"),
+                    "-untrusted", path("big-int.pem"), "-attime", str(T0), "-verify_hostname", big, path("big-leaf.pem"))
+        check(r.returncode == 0 and len(big_der["leaf"]) <= 8192, "openssl verify: the 253-octet-name leaf (%d octets)" % len(big_der["leaf"]))
     print("files in", d)
     print("%d failure(s)" % len(failures))
     return 1 if failures else 0

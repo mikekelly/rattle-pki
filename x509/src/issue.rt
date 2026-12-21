@@ -10,6 +10,7 @@ ghost { use Rattle.pki_time.specs.Time as time };
 ghost { use Rattle.pki_spec.specs.X509 as x };
 ghost { use Rattle.pki_dns.specs.Dns as dn };
 ghost { use Rattle.pki_spec.specs.Decode as dec };
+ghost { use Rattle.pki_der.specs.Der as der };
 
 /// Why a preparation was refused.
 #[derive(Clone, Copy, Drop)]
@@ -351,6 +352,10 @@ pub fn prepare_root(run: &[u8; 16], serial: SerialAlloc, t0: u64, key: &[u8; 259
         × (length p.0 ≤ 3543) × (60 ≤ t0) × (t0 + 86400 < time.T2050) × (specs.run_ok run.now ≡ true) × (serial.1 ≡ 1)
     }
     ensures wf { (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → dec.wf_tbs (x.root_model run.now serial.1 t0 key.now) ≡ true }
+    ensures serial8 {
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (1 ≤ p.2) × (p.2 < 2 ^ 63) × (length (der.int_pos p.2) ≤ 8)
+    }
     ensures refused {
         (e : types.issue-IssueError) → result ≡ Err e →
         ((e ≡ types.issue-IssueError.Validity) × ((t0 < 60) ⊎ (time.T2050 ≤ t0 + 86400)))
@@ -421,6 +426,10 @@ pub fn prepare_intermediate(root: &IssuerInfo, run: &[u8; 16], serial: SerialAll
         dec.wf_tbs (x.int_model (x.info root.now.1 root.now.2 root.now.3 root.now.4) run.now serial.1 now key.now) ≡ true
     }
     ensures ok_size { (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543 }
+    ensures serial8 {
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (1 ≤ p.2) × (p.2 < 2 ^ 63) × (length (der.int_pos p.2) ≤ 8)
+    }
     ensures ok_when {
         (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
         (serial.0 ≡ root.now.0) × (specs.run_ok run.now ≡ true) × (60 ≤ now) × (now < time.T2050) × (max (now - 60) root.now.3 < min (now + 86400) root.now.4)
@@ -477,6 +486,10 @@ pub fn prepare_leaf_tbs(issuer: &IssuerInfo, serial: SerialAlloc, now: u64, key:
         dec.wf_tbs (x.leaf_model (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) serial.1 (x.leaf_nb now) (x.leaf_na (x.info issuer.now.1 issuer.now.2 issuer.now.3 issuer.now.4) now) key.now dns.now) ≡ true
     }
     ensures ok_size { (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p → length p.0 ≤ 3543 }
+    ensures serial8 {
+        (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
+        (1 ≤ p.2) × (p.2 < 2 ^ 63) × (length (der.int_pos p.2) ≤ 8)
+    }
     ensures ok_when {
         (p : List ℕ × ℕ × ℕ × List ℕ × ℕ × List ℕ) → result ≡ Ok p →
         (serial.0 ≡ issuer.now.0) × (dn.canonical dns.now ≡ true) × (60 ≤ now) × (now < time.T2050) × (now - 60 < min (now + 86400) issuer.now.4)

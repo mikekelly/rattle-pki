@@ -113,6 +113,23 @@ def main():
     check(validate(root, leaf, inter, "other.test") == "wrongname", "another name: wrongname")
     check(validate(root, leaf, inter, "test") == "wrongname" or validate(root, leaf, inter, "test").startswith("invalid"), "a suffix of the name: refused")
     check(validate(root, leaf, inter, "example.tes") == "wrongname", "a prefix of the name: wrongname")
+    # Both SAN directions with canonical names (B-R3 finding 8): the SAN a proper suffix of the
+    # expected name, label-aligned or not, and the expected name a proper suffix of the SAN (a
+    # leaf for www.example.test, made by the driver in its own process); the SAN a proper prefix
+    # of the expected name, and the expected name a label-aligned prefix of the SAN.
+    check(validate(root, leaf, inter, "www.example.test") == "wrongname", "the SAN example.test, a canonical suffix of www.example.test: wrongname")
+    check(validate(root, leaf, inter, "xample.test") == "wrongname", "xample.test, a canonical suffix of the SAN example.test not on a label boundary: wrongname")
+    check(validate(root, leaf, inter, "example.test.example") == "wrongname", "the SAN example.test, a canonical prefix of example.test.example: wrongname")
+    p = subprocess.run([DRIVER], input=("chain %d 0123456789abcdef www.example.test\n" % T0).encode(), capture_output=True)
+    w = [bytes.fromhex(x) for x in p.stdout.decode().split()]
+    check(p.returncode == 0 and len(w) == 5, "driver chain for www.example.test: five objects")
+    if len(w) == 5:
+        w_root, w_int, w_leaf = w[0], w[1], w[3]
+        check(validate(w_root, w_leaf, w_int, "www.example.test") == "valid", "the www.example.test leaf: valid for www.example.test")
+        check(validate(w_root, w_leaf, w_int, "example.test") == "wrongname", "example.test, a canonical suffix of the SAN www.example.test: wrongname")
+        check(validate(w_root, w_leaf, w_int, "w.example.test") == "wrongname", "w.example.test, a canonical suffix of the SAN not on a label boundary: wrongname")
+        check(validate(w_root, w_leaf, w_int, "www.example") == "wrongname", "www.example, a canonical prefix of the SAN www.example.test: wrongname")
+        check(validate(w_root, w_leaf, w_int, "Www.Example.Test") == "wrongname", "the expected name is not folded (it must be canonical): wrongname")
     check(validate(root, boot, inter, "example.test") == "wrongname", "the bootstrap leaf for example.test: wrongname")
     o_root, o_int, o_leaf = load("chain1/o-root"), load("chain1/o-int"), load("chain1/o-leaf")
     # OpenSSL's own chain (OpenSSL-signed, OpenSSL-encoded): the programme's milestone check.
