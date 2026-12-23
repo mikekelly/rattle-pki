@@ -136,3 +136,11 @@ and fast-forwarded to `main`.
 | 12 | Driver does not call `signature()`, `spki()`, `leaf_der()`, `intermediate_der()`, `leaf_public()`, `sig_alg()`; last result predates B-CR9 | **Fixed.** `issue` prints the leaf's `signature()`; `peer` prints `spki()`, `leaf_der()`, `intermediate_der()`, `leaf_public()`; `decode` prints `TbsOut::sig_alg()`. Tests check each against independent values. Verdict and every suite rerun at the final pins (HANDOFF) |
 | 13 | Mutation evidence not reproducible; `check_enrolled` location | **Fixed for this round and the mandatory set; earlier prose rows kept as history.** `tools/plant.sh` now writes `docs/plants/*.txt` with the exact diff and the refusal diagnostic; the binding plants (plus a control against the old contracts, NOT-CAUGHT as intended) and the mandatory plants were re-run that way in the disposable worktree: 27 records, 21 caught by proof, 5 inconclusive. In the inconclusive runs the patch breaks a hand proof's named fact, so the code-side "anchor signature skipped" and "leaf ok ignored" are shown only in the twin. The `check_enrolled` row is corrected to `validate/src/lib.rt` |
 | 14 | `tools/b` hard-codes an absolute path of the build host; stale status; historical vs final hashes | **Fixed.** `tools/b` uses `../rattle-http/tools/slice-lock` (sibling); README status and Open table updated (CR-1 dispositions, deviations D-X3–D-X5, milestones as history); HANDOFF separates historical hashes from the final-pin result |
+
+## CR-13 acknowledgement, 23 December 2026
+
+The [I2 evidence update](https://github.com/mikekelly/rattle-http/blob/935ce40cd5472c8e1a3879c0a9a06ccf738dc525/docs/INTERFACES.md)
+records the existing issuer-key premise of `assemble` at `c397699`. The caller must
+establish `bound`, and the issued result retains that key. The `issue_by_*` wrappers
+check roles. The producer round trip still allows `BadSignature`. The contracts
+of the five wrapper callers cover returning calls. No PKI code changed.
